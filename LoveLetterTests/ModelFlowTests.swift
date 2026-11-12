@@ -86,6 +86,17 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertFalse(thread(key("demo-1"))!.labelIds.contains("INBOX"), "undo after the window does nothing")
     }
 
+    func testArchiveFromReadingPaneWithoutAListStillArchives() async {
+        let k = key("demo-1")
+        model.showThread(k)
+        model.requestTriageOfOpenThread(.archive)
+        await wait(50)
+        XCTAssertFalse(thread(k)?.labelIds.contains("INBOX") ?? true)
+        XCTAssertEqual(model.pendingTriage?.kind, .archive)
+        model.undoTriage()
+        XCTAssertTrue(thread(k)?.labelIds.contains("INBOX") ?? false)
+    }
+
     func testStarAndUnreadToggles() {
         let k = key("demo-3")
         let before = inboxUnread()

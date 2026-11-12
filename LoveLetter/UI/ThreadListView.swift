@@ -94,6 +94,12 @@ struct ThreadListView: View {
         .animation(Motion.gentle(reduceMotion), value: threads.isEmpty)
         .background(ListKeyMonitor { handleKey($0) })
         .background(SwipeScrollMonitor(controller: swipe) { key, edge in commitSwipe(key, edge) })
+        // Archive / delete from the reading pane's icons slide the card out like e / #.
+        .onChange(of: model.triageRequest) { _, request in
+            guard let request, threads.contains(where: { $0.key == request.threadKey }) else { return }
+            model.takeTriageRequest(request)
+            commitSwipe(request.threadKey, request.kind == .archive ? .trailing : .leading)
+        }
         .onAppear { swipe.reduceMotion = reduceMotion }
         .onDisappear { swipe.onCommit = nil }
     }

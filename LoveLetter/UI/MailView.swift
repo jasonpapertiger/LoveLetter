@@ -36,7 +36,12 @@ struct MailView: View {
 
             VStack(spacing: 0) {
                 ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) {
-                    if collapsed { refresh }
+                    HStack(spacing: Theme.chromeIconSpacing) {
+                        if collapsed { refresh }
+                        QuietIconButton(systemName: "square.and.pencil", label: "New message", shortcut: "C") {
+                            withAnimation(Motion.flow(reduceMotion)) { model.startNewMessage() }
+                        }
+                    }
                 }
                 if model.searchQuery != nil {
                     SearchLine()
@@ -68,7 +73,15 @@ struct MailView: View {
             .padding(.trailing, Theme.paneGutter)
 
             VStack(spacing: 0) {
-                ChromeBar(centerY: Theme.readerControlsCenterY) { ReaderControls() }
+                ChromeBar(centerY: Theme.readerControlsCenterY) {
+                    HStack(spacing: Theme.chromeIconSpacing) {
+                        if model.openThread != nil && model.composer?.isNewMessage != true {
+                            ThreadTriageButtons().transition(.opacity)
+                        }
+                        ReaderControls()
+                    }
+                    .animation(Motion.gentle(reduceMotion), value: model.openThread == nil)
+                }
                 ReadingPane()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

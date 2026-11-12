@@ -506,6 +506,31 @@ final class AppModel {
         }
     }
 
+    /// Archive / delete asked for from the reading pane: the list slides the card out (and picks the next thread)
+    /// when it shows the thread; otherwise it's triaged directly.
+    struct TriageRequest: Equatable {
+        let id = UUID()
+        let kind: TriageKind
+        let threadKey: String
+    }
+    private(set) var triageRequest: TriageRequest?
+
+    func requestTriageOfOpenThread(_ kind: TriageKind) {
+        guard let key = openThread?.key ?? selectedThreadKey else { return }
+        let request = TriageRequest(kind: kind, threadKey: key)
+        triageRequest = request
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.triageRequest == request else { return }
+            self.triageRequest = nil
+            self.triage(kind, key, next: nil)
+        }
+    }
+
+    /// The list took the request (it runs the slide-out and triage itself).
+    func takeTriageRequest(_ request: TriageRequest) {
+        if triageRequest == request { triageRequest = nil }
+    }
+
     func undoTriage() {
         guard let pending = pendingTriage, let thread = cachedThread(pending.threadKey) else { return }
         triageTask?.cancel()

@@ -247,6 +247,23 @@ struct MessageActions: View {
     }
 }
 
+/// Archive and delete for the open thread, beside "Aa". Same undo as e / # in the list.
+struct ThreadTriageButtons: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: Theme.chromeIconSpacing) {
+            QuietIconButton(systemName: "archivebox", label: "Archive", shortcut: "E") {
+                model.requestTriageOfOpenThread(.archive)
+            }
+            QuietIconButton(systemName: "trash", label: "Delete", shortcut: "#") {
+                model.requestTriageOfOpenThread(.delete)
+            }
+        }
+    }
+}
+
 /// A quiet "Aa" button that opens the reading settings, laid out like a Kindle quick-settings panel.
 struct ReaderControls: View {
     @Environment(AppModel.self) private var model

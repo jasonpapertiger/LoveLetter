@@ -330,6 +330,7 @@ enum Theme {
     static let chromeSidebarTrailingInset: CGFloat = 7
     static let chromeControlHeight: CGFloat = 22
     static let chromeIconSize: CGFloat = 12
+    static let chromeIconSpacing: CGFloat = 4
     /// Icon rows in the reading column start this far left, so the first glyph sits on the text edge.
     static let iconRowLeadingInset: CGFloat = -7
     // In-window panels
