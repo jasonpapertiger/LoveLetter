@@ -32,7 +32,8 @@ struct ReadingColumn: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text(thread.subject)
-                    .font(Theme.readingSubject)
+                    .font(Theme.readingSubject(bodySize))
+                    .exactLineHeight(Theme.readingSubjectLineHeightPoints(bodySize))
                     .foregroundStyle(palette.fg)
                     .textSelection(.enabled)
                     .padding(.bottom, Theme.readingMessageSpacing)

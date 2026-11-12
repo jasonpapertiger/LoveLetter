@@ -77,7 +77,7 @@ struct ThreadRow: View {
                         .foregroundStyle(palette.muted)
                 }
                 Text(thread.subject)
-                    .font(thread.isUnread ? Theme.bodyStrong : Theme.body)
+                    .font(thread.isUnread ? Theme.listSubjectUnread : Theme.listSubject)
                     .foregroundStyle(thread.isUnread ? palette.fg : palette.fg.opacity(0.7))
                     .lineLimit(1)
                 Text(thread.snippet)

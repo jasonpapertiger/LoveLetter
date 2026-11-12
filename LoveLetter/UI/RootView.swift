@@ -18,6 +18,7 @@ struct RootView: View {
         .foregroundStyle(palette.fg)
         .font(Theme.body)
         .environment(\.palette, palette)
+        .windowChrome(palette)
         .preferredColorScheme(palette.colorScheme)
         .alert("Something went wrong", isPresented: errorShown) {
             Button("OK") {}

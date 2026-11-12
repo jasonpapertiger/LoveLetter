@@ -18,8 +18,21 @@ enum Theme {
     static let caption = font(12)
     static let tiny = font(11, .medium)
 
+    // Thread list subject: the body serif, heavier when unread.
+    static let listSubject = bodySerif(size: 15, weight: 450)
+    static let listSubjectUnread = bodySerif(size: 15, weight: 550)
+
     // Reading pane
-    static let readingSubject = font(20, .medium)
+    /// Subject at the top of the reading pane: the body serif at weight 500, 1.5x the body size, 1.2x line height.
+    static let readingSubjectScale: Double = 1.5
+    static let readingSubjectWeight: Double = 500
+    static let readingSubjectLineHeight: Double = 1.2
+    static func readingSubject(_ bodySize: Double) -> Font {
+        bodySerif(size: bodySize * readingSubjectScale, weight: readingSubjectWeight)
+    }
+    static func readingSubjectLineHeightPoints(_ bodySize: Double) -> CGFloat {
+        bodySize * readingSubjectScale * readingSubjectLineHeight
+    }
     static let readingSender = font(13, .medium)
     static let readingDate = font(12)
     /// Message bodies: Baskervville at weight 450 (variable axis), New York if it isn't available.
@@ -33,9 +46,9 @@ enum Theme {
     /// About one line of space between paragraphs.
     static func readingParagraphSpacing(_ size: Double) -> CGFloat { (size * readingLineHeight).rounded() }
 
-    static func bodySerif(size: Double) -> Font {
-        if let font = BodySerif.nsFont(size: size) { return Font(font) }
-        return .system(size: size, design: .serif)
+    static func bodySerif(size: Double, weight: Double = BodySerif.weight) -> Font {
+        if let font = BodySerif.nsFont(size: size, weight: weight) { return Font(font) }
+        return .system(size: size, weight: weight > 480 ? .medium : .regular, design: .serif)
     }
     static let readingColumnWidth: CGFloat = 620
     static let readingHorizontalMargin: CGFloat = 56
@@ -78,14 +91,14 @@ enum BodySerif {
     }
 
     /// The face's own line height (ascender + descender + line gap) at this size, for whichever font is in use.
-    static func naturalLineHeight(size: Double) -> Double {
-        let font = nsFont(size: size)
+    static func naturalLineHeight(size: Double, weight: Double = weight) -> Double {
+        let font = nsFont(size: size, weight: weight)
             ?? NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) }
             ?? NSFont.systemFont(ofSize: size)
         return Double(font.ascender - font.descender + font.leading)
     }
 
-    static func nsFont(size: Double) -> NSFont? {
+    static func nsFont(size: Double, weight: Double = weight) -> NSFont? {
         let descriptor = NSFontDescriptor(fontAttributes: [
             .family: family,
             .variation: [wghtAxis: NSNumber(value: weight)],
@@ -103,7 +116,7 @@ enum BodySerif {
 struct Palette {
     /// Sidebar and thread list.
     let bg: Color
-    /// Reading pane.
+    /// Reading pane and popovers. Same as `bg`, kept separate so it can diverge later.
     let paper: Color
     let fg: Color
     let muted: Color
@@ -119,8 +132,10 @@ struct Palette {
             / (warmthRange.upperBound - warmthRange.lowerBound)
         let (cool, warm) = darkMode ? (Stops.darkNeutral, Stops.darkWarm) : (Stops.lightCream, Stops.lightSepia)
         let fg = cool.fg.mix(warm.fg, t)
-        return Palette(bg: cool.bg.mix(warm.bg, t).color,
-                       paper: cool.paper.mix(warm.paper, t).color,
+        let bg = cool.bg.mix(warm.bg, t).color
+        // The reading pane uses the same tone as the sidebar and list; only hairlines separate the panes.
+        return Palette(bg: bg,
+                       paper: bg,
                        fg: fg.color,
                        muted: cool.muted.mix(warm.muted, t).color,
                        line: cool.line.mix(warm.line, t).color,
@@ -129,16 +144,16 @@ struct Palette {
                        colorScheme: darkMode ? .dark : .light)
     }
 
-    private struct Stop { let bg, paper, fg, muted, line: RGB }
+    private struct Stop { let bg, fg, muted, line: RGB }
 
     private enum Stops {
-        static let lightCream = Stop(bg: RGB(0xF4EEE2), paper: RGB(0xF8F3E9), fg: RGB(0x2E2922),
+        static let lightCream = Stop(bg: RGB(0xF4EEE2), fg: RGB(0x2E2922),
                                      muted: RGB(0x8C8273), line: RGB(0xE4DACA))
-        static let lightSepia = Stop(bg: RGB(0xE9DABF), paper: RGB(0xEFE2C9), fg: RGB(0x3A2E21),
+        static let lightSepia = Stop(bg: RGB(0xE9DABF), fg: RGB(0x3A2E21),
                                      muted: RGB(0x85725A), line: RGB(0xD6C3A2))
-        static let darkNeutral = Stop(bg: RGB(0x1C1B19), paper: RGB(0x22211F), fg: RGB(0xDFDAD2),
+        static let darkNeutral = Stop(bg: RGB(0x1C1B19), fg: RGB(0xDFDAD2),
                                       muted: RGB(0x8C8780), line: RGB(0x32302D))
-        static let darkWarm = Stop(bg: RGB(0x1D1711), paper: RGB(0x251D15), fg: RGB(0xEBD3AC),
+        static let darkWarm = Stop(bg: RGB(0x1D1711), fg: RGB(0xEBD3AC),
                                    muted: RGB(0x957F63), line: RGB(0x3B2F23))
     }
 }
@@ -354,5 +369,33 @@ struct ReaderSlider: View {
         let stepped = (newValue / step).rounded() * step
         let clamped = min(max(stepped, range.lowerBound), range.upperBound)
         if clamped != value { value = clamped }
+    }
+}
+
+extension View {
+    /// Exact baseline-to-baseline line height. Baskervville's own line height (~1.3x) is taller than tight
+    /// display settings, so lineSpacing can't reach them; macOS 26+ sets it exactly, older systems keep the natural height.
+    @ViewBuilder
+    func exactLineHeight(_ points: CGFloat) -> some View {
+        if #available(macOS 26.0, *) {
+            lineHeight(.exact(points: points))
+        } else {
+            self
+        }
+    }
+}
+
+extension View {
+    /// Paints the window's toolbar/title bar area and container with the palette background, so there's no band at the top.
+    @ViewBuilder
+    func windowChrome(_ palette: Palette) -> some View {
+        let base = self
+            .toolbarBackground(palette.bg, for: .windowToolbar)
+            .toolbarBackground(.visible, for: .windowToolbar)
+        if #available(macOS 15.0, *) {
+            base.containerBackground(palette.bg, for: .window)
+        } else {
+            base
+        }
     }
 }
