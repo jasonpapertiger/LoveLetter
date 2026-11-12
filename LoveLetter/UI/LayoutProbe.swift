@@ -78,6 +78,17 @@ enum LayoutProbe {
             let footer = frames["composerFooter"] ?? .null
             log.notice("composer \(mode.rawValue, privacy: .public): action row bottom \(footer.maxY) -> \(800 - footer.maxY)pt above the window bottom")
             log.notice("composer \(mode.rawValue, privacy: .public): last message \(NSStringFromRect(last), privacy: .public) composer \(NSStringFromRect(composer), privacy: .public) below \(composer.minY >= last.maxY) to \(model.composer?.recipientSummary ?? "-", privacy: .public) subject \(model.composer?.subject ?? "-", privacy: .public)")
+            if mode == .forward {
+                var fields: [PlainTextField.Field] = []
+                func walk(_ view: NSView) {
+                    if let field = view as? PlainTextField.Field { fields.append(field) }
+                    view.subviews.forEach(walk)
+                }
+                walk(host)
+                let editor = window.firstResponder as? NSTextView
+                let focused = fields.firstIndex { editor?.delegate === $0 }
+                log.notice("forward focus: \(fields.count) fields, focused index \(focused.map(String.init) ?? "none", privacy: .public) (0 = To), caret \((editor?.insertionPointColor.usingColorSpace(.sRGB)).map { String(format: "#%02X%02X%02X", Int($0.redComponent*255), Int($0.greenComponent*255), Int($0.blueComponent*255)) } ?? "-", privacy: .public)")
+            }
             model.discardComposer()
         }
 

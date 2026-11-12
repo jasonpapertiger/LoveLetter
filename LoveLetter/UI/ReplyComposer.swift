@@ -59,6 +59,8 @@ struct ComposerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            Hairline()
+                .padding(.bottom, Theme.composerRuleBottomSpacing)
             recipients
                 .padding(.bottom, Theme.readingParagraphSpacing(bodySize))
 
@@ -189,8 +191,6 @@ struct RecipientField: View {
     let autoFocus: Bool
     let onChange: (String) -> Void
     @Environment(\.palette) private var palette
-    @FocusState private var focused: Bool
-    @State private var draft = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -199,17 +199,8 @@ struct RecipientField: View {
                     .font(Theme.composerFieldFont)
                     .foregroundStyle(palette.muted)
                     .frame(width: 22, alignment: .leading)
-                TextField("", text: $draft)
-                    .textFieldStyle(.plain)
-                    .font(Theme.composerFieldFont)
-                    .foregroundStyle(palette.fg)
-                    .focused($focused)
-                    .onChange(of: draft) { _, value in onChange(value) }
+                PlainTextField(text: text, color: NSColor(palette.fg), autoFocus: autoFocus, onChange: onChange)
             }
-        }
-        .onAppear {
-            draft = text
-            if autoFocus { DispatchQueue.main.async { focused = true } }
         }
     }
 }
@@ -729,5 +720,67 @@ struct QuotedFold: View {
                     .revealRow(index: 0)
             }
         }
+    }
+}
+
+/// A borderless one-line field: no focus ring, no bezel, caret in fg (not the system accent).
+struct PlainTextField: NSViewRepresentable {
+    let text: String
+    let color: NSColor
+    let autoFocus: Bool
+    let onChange: (String) -> Void
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var onChange: (String) -> Void = { _ in }
+        func controlTextDidChange(_ note: Notification) {
+            guard let field = note.object as? NSTextField else { return }
+            onChange(field.stringValue)
+        }
+    }
+
+    final class Field: NSTextField {
+        var caret: NSColor = .textColor
+        var focusOnAppear = false
+
+        override func becomeFirstResponder() -> Bool {
+            let became = super.becomeFirstResponder()
+            (currentEditor() as? NSTextView)?.insertionPointColor = caret
+            return became
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard focusOnAppear, let window else { return }
+            focusOnAppear = false
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                window.makeFirstResponder(self)
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> Field {
+        let field = Field()
+        field.isBordered = false
+        field.isBezeled = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = Theme.composerFieldNSFont
+        field.lineBreakMode = .byTruncatingTail
+        field.cell?.usesSingleLineMode = true
+        field.stringValue = text
+        field.delegate = context.coordinator
+        field.focusOnAppear = autoFocus
+        return field
+    }
+
+    func updateNSView(_ field: Field, context: Context) {
+        context.coordinator.onChange = onChange
+        field.textColor = color
+        field.caret = color
+        (field.currentEditor() as? NSTextView)?.insertionPointColor = color
+        if field.currentEditor() == nil, field.stringValue != text { field.stringValue = text }
     }
 }

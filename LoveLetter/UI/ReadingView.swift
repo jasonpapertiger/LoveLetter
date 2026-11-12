@@ -104,7 +104,7 @@ struct ReadingColumn: View {
             }
             if let composer = model.composer, composer.threadKey == thread.key {
                 ComposerView(composer: composer, bodySize: bodySize)
-                    .padding(.top, Theme.readingMessageGap)
+                    .padding(.top, Theme.composerRuleTopSpacing)
                     #if DEBUG
                     .modifier(LayoutProbe.FrameLogger(name: "composer"))
                     #endif

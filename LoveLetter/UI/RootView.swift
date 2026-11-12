@@ -21,6 +21,8 @@ struct RootView: View {
         .environment(\.palette, palette)
         .windowChrome(palette)
         .preferredColorScheme(palette.colorScheme)
+        // No system blue anywhere: accents, carets and focus follow the text color.
+        .tint(palette.fg)
         .animation(Motion.palette(reduceMotion), value: model.reader.darkMode)
         .animation(Motion.palette(reduceMotion), value: model.reader.warmth)
         .alert("Something went wrong", isPresented: errorShown) {
