@@ -248,7 +248,7 @@ struct Palette {
         let tones = Tones(darkMode: darkMode, t: t)
         // Every tint is an opaque blend of bg/fg with a warm tone that itself follows warmth.
         // (Low-alpha fg or pure white over sepia reads gray.) The reading pane shares bg with the other panes.
-        let lifted = bg.mix(tones.lift, darkMode ? 0.075 : 0.5)
+        let lifted = bg.mix(tones.lift, darkMode ? 0.11 : 0.72)
         return Palette(bg: bg.color,
                        paper: bg.color,
                        fg: fg.color,
@@ -259,7 +259,7 @@ struct Palette {
                        hover: bg.mix(tones.shade, darkMode ? 0.08 : 0.10).color,
                        alert: Color(hex: darkMode ? 0xD9705F : 0xC0392B),
                        colorScheme: darkMode ? .dark : .light,
-                       card: bg.mix(tones.lift, darkMode ? 0.04 : 0.25).color,
+                       card: bg.mix(tones.lift, darkMode ? 0.06 : 0.42).color,
                        cardHover: lifted.color,
                        cardSelected: lifted.color,
                        outline: outlineRGB(darkMode: darkMode, warmth: warmth).color,
