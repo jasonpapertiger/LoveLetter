@@ -358,8 +358,18 @@ enum Theme {
     static let chromeTrashInkWidth: CGFloat = 11
     /// chevron.left's ink starts this far inside its box (so the ink sits on the column's left edge).
     static let backChevronInkInset: CGFloat = 10
+    /// The back arrow hangs this far left of the subject (ink to text).
+    static let backArrowGap: CGFloat = 12
+    /// The pinned subject: room under it, and the fade the messages scroll into.
+    static let subjectHeaderBottomSpacing: CGFloat = 12
+    static let subjectHeaderFade: CGFloat = 18
     /// List layout: the stacked cards' width, and how far the list recedes while an email is open over it.
-    static let stackedListWidth: CGFloat = 760
+    static let stackedListWidth: CGFloat = .infinity
+    /// Flat rows (List layout): ~40pt from the area's edges to the text, one line each.
+    static let flatListInset: CGFloat = 26
+    static let flatRowInset: CGFloat = 14
+    static let flatRowHeight: CGFloat = 48
+    static let flatSenderWidth: CGFloat = 200
     static let stackedListRecede: CGFloat = 0.985
     /// Archive + trash on the subject line, and a little air before them.
     static let subjectTriageReserve: CGFloat = 2 * chromeIconBox + 12

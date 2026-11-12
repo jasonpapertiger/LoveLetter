@@ -77,26 +77,58 @@ struct ReadingColumn: View {
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Centre of the subject's first line, from its top: where the line's icons centre.
+    private var subjectFirstLineOffset: CGFloat {
+        (bodySize * Theme.readingSubjectScale * Theme.readingSubjectLineHeight - Theme.chromeIconBox) / 2
+    }
+
+    /// The subject stays put while the messages scroll under it: back arrow (List layout) hanging in the left
+    /// margin, the subject, archive and trash at the right edge. Same page colour (the grain is window-wide), and
+    /// a soft fade under it instead of a line.
+    private var subjectHeader: some View {
+        SelectableText(text: Theme.readingSubjectText(thread.subject, bodySize: bodySize, palette: palette),
+                       highlight: palette.highlight)
+            // Room for archive and trash, which sit on the subject's first line at the column's right edge.
+            .padding(.trailing, showsTriage ? Theme.subjectTriageReserve : 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .topTrailing) {
+                if showsTriage {
+                    ThreadTriageButtons()
+                        .offset(x: (Theme.chromeIconBox - Theme.chromeTrashInkWidth) / 2, y: subjectFirstLineOffset)
+                        .transition(.opacity)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if model.showsListReader {
+                    QuietIconButton(systemName: "chevron.left", label: "Back to list", shortcut: "Esc") {
+                        withAnimation(Motion.flow(reduceMotion)) { model.backToList() }
+                    }
+                    .offset(x: -Theme.chromeIconBox - Theme.backArrowGap + Theme.backChevronInkInset,
+                            y: subjectFirstLineOffset)
+                    .transition(.opacity)
+                }
+            }
+            .frame(maxWidth: Theme.readingColumnWidth, alignment: .leading)
+            .padding(.horizontal, Theme.readingHorizontalMargin)
+            .padding(.top, Theme.readingTopMargin)
+            .padding(.bottom, Theme.subjectHeaderBottomSpacing)
+            .frame(maxWidth: .infinity)
+            .background(palette.paper)
+            .overlay(alignment: .bottom) {
+                LinearGradient(colors: [palette.paper, palette.paper.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Theme.subjectHeaderFade)
+                    .offset(y: Theme.subjectHeaderFade)
+                    .allowsHitTesting(false)
+            }
+            .zIndex(1)
+    }
+
     var body: some View {
+        VStack(spacing: 0) {
+        subjectHeader
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                SelectableText(text: Theme.readingSubjectText(thread.subject, bodySize: bodySize, palette: palette),
-                               highlight: palette.highlight)
-                    // Room for archive and trash, which sit on the subject's first line at the column's right edge.
-                    .padding(.trailing, showsTriage ? Theme.subjectTriageReserve : 0)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .topTrailing) {
-                        if showsTriage {
-                            ThreadTriageButtons()
-                                .offset(x: (Theme.chromeIconBox - Theme.chromeTrashInkWidth) / 2,
-                                        y: (bodySize * Theme.readingSubjectScale * Theme.readingSubjectLineHeight
-                                            - Theme.chromeIconBox) / 2)
-                                .transition(.opacity)
-                        }
-                    }
-                    .padding(.bottom, Theme.readingMessageSpacing)
-
                 if thread.isLoading && thread.messages.isEmpty {
                     Text("Loading…")
                         .font(Theme.body)
@@ -115,7 +147,7 @@ struct ReadingColumn: View {
             }
             .frame(maxWidth: Theme.readingColumnWidth, alignment: .leading)
             .padding(.horizontal, Theme.readingHorizontalMargin)
-            .padding(.top, Theme.readingTopMargin)
+            .padding(.top, Theme.readingMessageSpacing - Theme.subjectHeaderBottomSpacing)
             // With a composer open, the scroll anchor below it supplies the bottom room instead.
             .padding(.bottom, model.composer?.threadKey == thread.key ? 0 : Theme.readingBottomMargin)
             .frame(maxWidth: .infinity)
@@ -137,6 +169,7 @@ struct ReadingColumn: View {
                 try? await Task.sleep(for: .milliseconds(60))
                 withAnimation(Motion.flow(reduceMotion)) { proxy.scrollTo(Self.composerAnchor, anchor: .bottom) }
             }
+        }
         }
         }
     }

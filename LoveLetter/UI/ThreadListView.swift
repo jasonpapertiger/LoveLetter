@@ -47,14 +47,20 @@ struct ThreadListView: View {
     var body: some View {
         // Filtered once per update (search runs over every cached thread).
         let threads = self.threads
+        // List layout: flat rows with faint rules between them; side by side: cards.
+        let flat = model.layout == .list
+        let firstKey = threads.first?.key
         ScrollViewReader { proxy in
         ScrollView {
-            LazyVStack(spacing: Theme.cardGap) {
+            LazyVStack(spacing: flat ? 0 : Theme.cardGap) {
                 ForEach(threads, id: \.key) { thread in
                     ThreadRow(thread: thread,
                               isSelected: model.selectedThreadKey == thread.key,
-                              swipe: swipe) {
+                              swipe: swipe, flat: flat) {
                         withAnimation(Motion.flow(reduceMotion)) { model.openFromList(thread.key) }
+                    }
+                    .overlay(alignment: .top) {
+                        if flat, thread.key != firstKey { MessageRule().padding(.horizontal, Theme.flatRowInset) }
                     }
                     .transition(swipe.transition(for: thread.key, reduceMotion: reduceMotion))
                 }
@@ -63,7 +69,7 @@ struct ThreadListView: View {
                     Color.clear.frame(height: 1).onAppear(perform: onReachEnd)
                 }
             }
-            .padding(.horizontal, Theme.cardInset)
+            .padding(.horizontal, flat ? Theme.flatListInset : Theme.cardInset)
             .padding(.top, 4)
             .padding(.bottom, Theme.columnBottomInset)
             // Rows animate in and out for archive/delete/sync; search results just swap.
@@ -241,12 +247,13 @@ struct ThreadRow: View {
     let thread: MailThread
     let isSelected: Bool
     let swipe: SwipeController
+    var flat = false
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         let offset = swipe.offset(for: thread.key)
-        card
+        Group { if flat { row } else { card } }
             .offset(x: offset)
             .background(SwipeBackdrop(offset: offset, threshold: swipe.threshold))
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
@@ -264,6 +271,55 @@ struct ThreadRow: View {
             )
             .accessibilityAction(named: "Archive") { swipe.onCommit?(thread.key, .trailing) }
             .accessibilityAction(named: "Delete") { swipe.onCommit?(thread.key, .leading) }
+    }
+
+    /// List layout: one line — sender, subject — snippet, marks, date — no card; hover and selection a soft fill.
+    private var row: some View {
+        Button(action: { if !swipe.isSwiping(thread.key) { action() } }) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(thread.participants.isEmpty ? " " : thread.participants)
+                        .font(thread.isUnread ? Theme.listSenderUnread : Theme.listSender)
+                        .foregroundStyle(thread.isUnread || isSelected ? palette.fg : palette.fgSoft)
+                        .lineLimit(1)
+                    if thread.messageCount > 1 {
+                        Text("\(thread.messageCount)").font(Theme.caption).foregroundStyle(palette.muted)
+                    }
+                }
+                .frame(width: Theme.flatSenderWidth, alignment: .leading)
+                (Text(thread.subject)
+                    .font(thread.isUnread ? Theme.listSubjectUnread : Theme.listSubject)
+                    .foregroundColor(thread.isUnread || isSelected ? palette.fg : palette.fgSoft)
+                 + Text("  \u{2014}  " + thread.snippet)
+                    .font(Theme.caption)
+                    .foregroundColor(palette.muted))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                if thread.hasDraft {
+                    Text("Draft").font(Theme.caption).foregroundStyle(palette.alert.opacity(0.9))
+                }
+                if thread.lastFromMe {
+                    Image(systemName: "arrowshape.turn.up.left").font(.system(size: 10)).foregroundStyle(palette.muted)
+                        .accessibilityLabel("You replied")
+                }
+                if thread.isStarred {
+                    Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(palette.star)
+                }
+                Text(MailDateText.short(thread.lastDate))
+                    .font(Theme.caption)
+                    .foregroundStyle(palette.muted)
+                    .fixedSize()
+            }
+            .padding(.horizontal, Theme.flatRowInset)
+            .frame(height: Theme.flatRowHeight)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Rectangle().fill(isSelected || hovering ? palette.cardHover : palette.bg.opacity(0.001)))
+            .animation(Motion.hover, value: hovering)
+            .animation(Motion.gentle(reduceMotion), value: isSelected)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
     }
 
     private var card: some View {

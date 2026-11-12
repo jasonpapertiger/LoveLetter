@@ -189,26 +189,10 @@ struct MailView: View {
                 .accessibilityHidden(reading)
             if reading {
                 readingColumn
-                    .overlay(alignment: .topLeading) { backButton }
                     .transition(Motion.stackedReader(reduceMotion))
             }
         }
         .animation(Motion.flow(reduceMotion), value: reading)
-    }
-
-    /// "Back to list", on the icon line, its ink on the reading column's left edge (clear of the window buttons).
-    private var backButton: some View {
-        GeometryReader { geometry in
-            let column = min(geometry.size.width - 2 * Theme.readingHorizontalMargin, Theme.readingColumnWidth)
-            let columnLeft = (geometry.size.width - column) / 2
-            let clear = model.isSidebarCollapsed ? trafficLightMaxX + Theme.sidebarToggleGap + Theme.chromeIconBox + 4 : 8
-            QuietIconButton(systemName: "chevron.left", label: "Back to list", shortcut: "Esc") {
-                withAnimation(Motion.flow(reduceMotion)) { model.backToList() }
-            }
-            .offset(x: max(columnLeft - Theme.backChevronInkInset, clear),
-                    y: trafficLightCenterY - Theme.chromeIconBox / 2)
-        }
-        .frame(height: Theme.chromeBarHeight)
     }
 
     private static let space = "mail"
