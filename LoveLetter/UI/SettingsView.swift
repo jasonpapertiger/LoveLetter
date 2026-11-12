@@ -49,6 +49,14 @@ struct SettingsPanel: View {
                 #endif
             }
             .scrollIndicators(.never)
+            // If a small window still can't fit a section, it fades out at the bottom instead of being cut.
+            .mask(
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Theme.settingsFadeHeight)
+                }
+            )
         }
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .topTrailing) {
@@ -121,6 +129,8 @@ struct ShortcutsLegend: View {
             ("\u{21A9}  O", "Open"),
             ("\u{2303}\u{2318}S", "Sidebar"),
             ("\u{21E7}\u{2318}R", "Refresh"),
+            ("?", "This list"),
+            ("\u{2318},", "Settings"),
         ]),
         ("Triage", [
             ("E", "Archive"),
@@ -130,7 +140,7 @@ struct ShortcutsLegend: View {
             ("\u{2318}Z", "Undo"),
         ]),
         ("Writing", [
-            ("R  A  F", "Reply, all, forward"),
+            ("R  A  F", "Reply · all · forward"),
             ("C  \u{2318}N", "New message"),
             ("\u{2318}\u{21A9}", "Send"),
             ("\u{2318}B  \u{2318}I", "Bold, italic"),
@@ -138,7 +148,7 @@ struct ShortcutsLegend: View {
             ("Esc", "Close, keep draft"),
         ]),
         ("Conversation", [
-            ("N  P", "Next, previous message"),
+            ("N  P", "Next, previous"),
             ("\u{21A9}  Space", "Open or close it"),
             ("\u{21E7}E", "Open or close all"),
             ("\u{2325}-click", "Open all"),
@@ -147,10 +157,42 @@ struct ShortcutsLegend: View {
             ("\u{2318}+  \u{2318}\u{2212}", "Text size"),
             ("\u{21E7}\u{2318}D", "Dark mode"),
             ("/  \u{2318}F", "Search"),
-            ("?", "This list"),
-            ("\u{2318},", "Settings"),
         ]),
     ]
+
+    /// Moving around + Writing on the left; Triage, Conversation and Reading on the right.
+    private static var columns: ([(String, [(String, String)])], [(String, [(String, String)])]) {
+        (groups.filter { ["Moving around", "Writing"].contains($0.0) },
+         groups.filter { !["Moving around", "Writing"].contains($0.0) })
+    }
+
+    private func column(_ groups: [(String, [(String, String)])]) -> some View {
+        VStack(alignment: .leading, spacing: Theme.shortcutGroupGap) {
+            ForEach(groups, id: \.0) { group in
+                VStack(alignment: .leading, spacing: 0) {
+                    SectionLabel(text: group.0)
+                        .padding(.bottom, 6)
+                    ForEach(group.1, id: \.1) { key, description in
+                        HStack(spacing: 12) {
+                            Text(key)
+                                .font(Theme.font(12))
+                                .foregroundStyle(palette.muted)
+                                .lineLimit(1)
+                                .frame(width: Theme.keyCapWidth, height: Theme.keyCapHeight)
+                                .background(Capsule().fill(palette.card))
+                            Text(description)
+                                .font(Theme.font(13))
+                                .foregroundStyle(palette.fg)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(height: Theme.shortcutRowHeight)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -160,32 +202,10 @@ struct ShortcutsLegend: View {
                 .foregroundStyle(palette.muted)
                 .padding(.top, -8)
                 .padding(.bottom, 20)
-            // Two columns of groups so the whole legend fits without scrolling at the usual window sizes.
-            LazyVGrid(columns: [GridItem(.flexible(), alignment: .topLeading), GridItem(.flexible(), alignment: .topLeading)],
-                      alignment: .leading, spacing: 14) {
-                ForEach(Self.groups, id: \.0) { group in
-                    VStack(alignment: .leading, spacing: 0) {
-                        SectionLabel(text: group.0)
-                            .padding(.bottom, 8)
-                        ForEach(group.1, id: \.1) { key, description in
-                            HStack(spacing: 10) {
-                                Text(key)
-                                    .font(Theme.font(12))
-                                    .foregroundStyle(palette.muted)
-                                    .padding(.horizontal, 7)
-                                    .frame(minWidth: Theme.keyCapMinWidth, minHeight: 20)
-                                    .background(Capsule().fill(palette.card))
-                                Text(description)
-                                    .font(Theme.font(13))
-                                    .foregroundStyle(palette.fg)
-                                    .lineLimit(2)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.vertical, 1)
-                        }
-                    }
-                }
+            // Two balanced columns of groups; every key pill is the same width, so every label starts on one line.
+            HStack(alignment: .top, spacing: Theme.shortcutColumnGap) {
+                column(Self.columns.0)
+                column(Self.columns.1)
             }
 
         }

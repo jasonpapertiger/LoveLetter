@@ -368,7 +368,14 @@ enum Theme {
     static let panelGap: CGFloat = 6
     static let panelEdgeInset: CGFloat = 14
     // Settings window
-    static let settingsSize = CGSize(width: 600, height: 460)
+    static let settingsSize = CGSize(width: 760, height: 640)
+    /// Keyboard shortcuts: one key-pill width for all, roomy rows, space between groups and columns.
+    static let keyCapWidth: CGFloat = 86
+    static let keyCapHeight: CGFloat = 22
+    static let shortcutRowHeight: CGFloat = 30
+    static let shortcutGroupGap: CGFloat = 26
+    static let shortcutColumnGap: CGFloat = 28
+    static let settingsFadeHeight: CGFloat = 24
     static let settingsNameWidth: CGFloat = 150
     /// Text under a QuietCheck lines up with its label (circle plus gap).
     static let quietCheckTextInset: CGFloat = 19
