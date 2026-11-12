@@ -792,6 +792,58 @@ final class AppModel {
 
     func showRecipientFields() { composer?.showsFields = true }
 
+    // MARK: - Unsubscribe
+
+    enum UnsubscribeState: Equatable { case confirming, working, done, failed }
+
+    /// By sender: asking, working, done or failed this session. Done ones are also remembered across launches.
+    private(set) var unsubscribeStates: [String: UnsubscribeState] = [:]
+    @ObservationIgnored private var unsubscribedSenders =
+        Set(UserDefaults.standard.stringArray(forKey: "UnsubscribedSenders") ?? [])
+
+    private func unsubscribeKey(_ message: ThreadMessage) -> String {
+        (message.fromContact?.address ?? message.from).lowercased()
+    }
+
+    func unsubscribeState(for message: ThreadMessage) -> UnsubscribeState? {
+        let key = unsubscribeKey(message)
+        return unsubscribeStates[key] ?? (unsubscribedSenders.contains(key) ? .done : nil)
+    }
+
+    func askToUnsubscribe(_ message: ThreadMessage) { unsubscribeStates[unsubscribeKey(message)] = .confirming }
+    func cancelUnsubscribe(_ message: ThreadMessage) { unsubscribeStates[unsubscribeKey(message)] = nil }
+
+    /// After the user confirms: RFC 8058 one-click POST, else an email to the list's address through Gmail, else
+    /// the list's page in the browser. Demo accounts pretend, with no network.
+    func unsubscribe(_ message: ThreadMessage, threadKey: String) async {
+        guard let method = message.unsubscribe?.method, let account = cachedThread(threadKey)?.accountEmail else { return }
+        let key = unsubscribeKey(message)
+        unsubscribeStates[key] = .working
+        var succeeded = true
+        if DemoData.isDemo(account) {
+            try? await Task.sleep(for: .milliseconds(700))
+        } else {
+            switch method {
+            case .oneClick(let url):
+                let session = URLSession(configuration: .ephemeral)
+                let response = try? await session.data(for: ListUnsubscribe.oneClickRequest(url)).1 as? HTTPURLResponse
+                succeeded = response.map { (200..<300).contains($0.statusCode) } ?? false
+            case .mail(let address, let subject, let body):
+                let mail = MIMEMessage(from: senderContact(for: account).headerValue,
+                                       to: [EmailContact(name: "", address: address)], subject: subject,
+                                       plainText: body, html: RichText.escape(body))
+                succeeded = (try? await GmailClient(email: account).send(raw: mail.raw, threadId: nil)) != nil
+            case .page(let url):
+                NSWorkspace.shared.open(url)
+            }
+        }
+        unsubscribeStates[key] = succeeded ? .done : .failed
+        if succeeded {
+            unsubscribedSenders.insert(key)
+            UserDefaults.standard.set(Array(unsubscribedSenders), forKey: "UnsubscribedSenders")
+        }
+    }
+
     // MARK: - Received attachments
 
     /// A local file for an attachment: the bundled sample (demo), or downloaded once into the cache.
@@ -1207,6 +1259,8 @@ extension ThreadMessage {
                   ccContacts: EmailContact.list(message.header("Cc")),
                   messageIdHeader: message.header("Message-ID") ?? message.header("Message-Id"),
                   references: message.header("References"),
-                  subject: message.header("Subject"))
+                  subject: message.header("Subject"),
+                  unsubscribe: ListUnsubscribe.parse(header: message.header("List-Unsubscribe"),
+                                                     post: message.header("List-Unsubscribe-Post")))
     }
 }

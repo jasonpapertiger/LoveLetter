@@ -25,6 +25,8 @@ struct ThreadMessage: Identifiable, Hashable, Sendable {
     var messageIdHeader: String? = nil
     var references: String? = nil
     var subject: String? = nil
+    /// The list's unsubscribe options (newsletters), from List-Unsubscribe / List-Unsubscribe-Post.
+    var unsubscribe: ListUnsubscribe? = nil
 
     var isFromMe: Bool { from == "me" }
 

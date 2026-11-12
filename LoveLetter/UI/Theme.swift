@@ -320,6 +320,8 @@ enum Theme {
     static let messageRuleOpacity = 0.55
     /// Between icons in a row (reply actions, a message's own actions).
     static let messageActionSpacing: CGFloat = 2
+    /// Lifts the controls on a message's sender line so they centre on its text.
+    static let messageHeaderControlOffset: CGFloat = -2
     /// Space between messages (no rules between them; the sender line starts each one).
     static let readingMessageGap: CGFloat = 48
 

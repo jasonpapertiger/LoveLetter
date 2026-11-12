@@ -10,6 +10,12 @@ extension DemoData {
         let body: String
         var html: String? = nil
         var unread = false
+        /// Newsletters: their List-Unsubscribe options.
+        var unsubscribe: ListUnsubscribe? = nil
+    }
+
+    private static func list(_ header: String, oneClick: Bool) -> ListUnsubscribe? {
+        ListUnsubscribe.parse(header: header, post: oneClick ? "List-Unsubscribe=One-Click" : nil)
     }
 
     static func messages(threadId: String, lastDate: Date) -> [ThreadMessage] {
@@ -29,7 +35,8 @@ extension DemoData {
                                                 mimeType: name.hasSuffix(".pdf") ? "application/pdf" : "image/jpeg",
                                                 size: bundledSize(name), bundledName: name)
                           },
-                          isUnread: line.unread)
+                          isUnread: line.unread,
+                          unsubscribe: line.unsubscribe)
         }
     }
 
@@ -148,7 +155,8 @@ extension DemoData {
               </table>
               <script>alert("tracking")</script>
             </body></html>
-            """),
+            """, unsubscribe: list("<https://example.com/slow-reader/unsubscribe?u=42>, <mailto:leave@example.com?subject=unsubscribe>",
+                                   oneClick: true)),
         ],
         "demo-14": [
             Line(from: "Juniper Books", to: "me", hoursBefore: 0, body: """
@@ -218,7 +226,7 @@ extension DemoData {
                   <a href="https://example.com/unsubscribe" style="color:#9aa3a5">Unsubscribe</a></td></tr>
               </table></td></tr></table>
             </body></html>
-            """),
+            """, unsubscribe: list("<mailto:unsubscribe@example.com?subject=Unsubscribe%20me>", oneClick: false)),
         ],
         "demo-17": [
             Line(from: "Ada Quill", to: "me", hoursBefore: 0, body: """
@@ -244,7 +252,7 @@ extension DemoData {
               <p><a href="https://example.com/orchard/18">Read this on the web</a> &middot;
               <a href="https://example.com/orchard/unsubscribe">Unsubscribe</a></p>
             </body></html>
-            """),
+            """, unsubscribe: list("<https://example.com/orchard/one-click/18>", oneClick: true)),
         ],
     ]
 

@@ -197,11 +197,17 @@ struct MessageView: View {
             .disabled(onHeaderClick == nil)
             .help(onHeaderClick == nil ? "" : "Close")
             // This message's own Reply / Forward, there when the pointer is over it (or it has n/p focus).
+            // Newsletters keep a quiet "Unsubscribe" on the right of the sender line.
             .overlay(alignment: .topTrailing) {
-                MessageActions(messageId: message.id)
-                    .opacity(hovering || focused ? 1 : 0)
-                    .allowsHitTesting(hovering || focused)
-                    .animation(Motion.hover, value: hovering)
+                HStack(spacing: Theme.messageActionSpacing + 8) {
+                    MessageActions(messageId: message.id)
+                        .opacity(hovering || focused ? 1 : 0)
+                        .allowsHitTesting(hovering || focused)
+                        .animation(Motion.hover, value: hovering)
+                    if message.unsubscribe != nil { UnsubscribeControl(message: message) }
+                }
+                .frame(height: Theme.chromeControlHeight)
+                .offset(y: Theme.messageHeaderControlOffset)
             }
             .padding(.bottom, Theme.readingParagraphSpacing(bodySize))
 
@@ -224,6 +230,59 @@ struct MessageView: View {
         .onHover { hovering = $0 }
         .accessibilityElement(children: .contain)
     }
+}
+
+/// "Unsubscribe" → "Unsubscribe from The Slow Reader? Unsubscribe · Cancel" → "Unsubscribing…" → "Unsubscribed".
+struct UnsubscribeControl: View {
+    let message: ThreadMessage
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let state = model.unsubscribeState(for: message)
+        HStack(spacing: 10) {
+            switch state {
+            case nil:
+                Button("Unsubscribe") { change { model.askToUnsubscribe(message) } }
+                    .buttonStyle(QuietTextButtonStyle())
+                    .help(help)
+            case .confirming:
+                Text("Unsubscribe from \(message.from)?").foregroundStyle(palette.muted)
+                Button("Unsubscribe") {
+                    let threadKey = model.openThread?.key ?? ""
+                    Task { await model.unsubscribe(message, threadKey: threadKey) }
+                }
+                .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                Button("Cancel") { change { model.cancelUnsubscribe(message) } }
+                    .buttonStyle(QuietTextButtonStyle())
+            case .working:
+                Text("Unsubscribing\u{2026}").foregroundStyle(palette.muted)
+            case .done:
+                Text("Unsubscribed").foregroundStyle(palette.muted)
+            case .failed:
+                Text("Couldn\u{2019}t unsubscribe").foregroundStyle(palette.muted)
+                Button("Try again") { change { model.askToUnsubscribe(message) } }
+                    .buttonStyle(QuietTextButtonStyle())
+            }
+        }
+        .font(Theme.font(13))
+        .lineLimit(1)
+        .focusable(false)
+        .transition(.opacity)
+        .animation(Motion.gentle(reduceMotion), value: state)
+    }
+
+    private var help: String {
+        switch message.unsubscribe?.method {
+        case .oneClick: "Unsubscribe with one click"
+        case .mail: "Unsubscribe by sending the list a short email"
+        case .page: "Opens the sender\u{2019}s unsubscribe page"
+        case nil: ""
+        }
+    }
+
+    private func change(_ update: () -> Void) { withAnimation(Motion.gentle(reduceMotion)) { update() } }
 }
 
 /// Reply and Forward for one message in a thread (forwarding quotes just that message, with its attachments).

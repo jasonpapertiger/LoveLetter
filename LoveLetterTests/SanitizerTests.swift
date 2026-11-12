@@ -86,4 +86,23 @@ final class SanitizerTests: XCTestCase {
         XCTAssertEqual(blockAll.count, 1)
         XCTAssertEqual(images.count, 1)
     }
+
+    func testListUnsubscribeParsing() {
+        let oneClick = ListUnsubscribe.parse(header: "<mailto:u@x.com?subject=stop>, <https://x.com/u?id=1>",
+                                             post: "List-Unsubscribe=One-Click")
+        XCTAssertEqual(oneClick?.method, .oneClick(URL(string: "https://x.com/u?id=1")!))
+        // No List-Unsubscribe-Post: the mailto wins over a web page.
+        XCTAssertEqual(ListUnsubscribe.parse(header: "<https://x.com/u>, <mailto:u@x.com?subject=stop>", post: nil)?.method,
+                       .mail(address: "u@x.com", subject: "stop", body: "unsubscribe"))
+        // One-click needs https.
+        XCTAssertEqual(ListUnsubscribe.parse(header: "<http://x.com/u>", post: "List-Unsubscribe=One-Click")?.method,
+                       .page(URL(string: "http://x.com/u")!))
+        XCTAssertNil(ListUnsubscribe.parse(header: "<javascript:alert(1)>", post: nil))
+        XCTAssertNil(ListUnsubscribe.parse(header: nil, post: nil))
+        let request = ListUnsubscribe.oneClickRequest(URL(string: "https://x.com/u")!)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(String(data: request.httpBody ?? Data(), encoding: .utf8), "List-Unsubscribe=One-Click")
+        XCTAssertFalse(request.httpShouldHandleCookies)
+        XCTAssertNotNil(DemoData.messages(threadId: "demo-13", lastDate: Date()).first?.unsubscribe)
+    }
 }

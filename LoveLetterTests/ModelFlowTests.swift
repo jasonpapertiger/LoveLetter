@@ -145,6 +145,18 @@ final class ModelFlowTests: XCTestCase {
         model.discardComposer()
     }
 
+    func testDemoUnsubscribeConfirmsThenFinishes() async {
+        UserDefaults.standard.removeObject(forKey: "UnsubscribedSenders")
+        model.showThread(key("demo-13"))
+        guard let message = model.openThread?.messages.first else { return XCTFail("newsletter") }
+        XCTAssertNil(model.unsubscribeState(for: message))
+        model.askToUnsubscribe(message)
+        XCTAssertEqual(model.unsubscribeState(for: message), .confirming)
+        await model.unsubscribe(message, threadKey: key("demo-13"))
+        XCTAssertEqual(model.unsubscribeState(for: message), .done)
+        UserDefaults.standard.removeObject(forKey: "UnsubscribedSenders")
+    }
+
     func testReplyWaitsForMessages() {
         model.showThread(key("demo-1"))
         model.closeThread()
