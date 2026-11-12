@@ -117,7 +117,8 @@ struct ReadingColumn: View {
                     .padding(.top, Theme.composerActionsTopSpacing + 8)
                     .transition(.opacity)
             }
-            Color.clear.frame(height: 1).id(Self.composerAnchor)
+            // Scrolling to this lands the composer's footer this far above the window's bottom edge.
+            Color.clear.frame(height: Theme.composerScrollMargin).id(Self.composerAnchor)
         }
         .animation(Motion.gentle(reduceMotion), value: model.pendingSend)
     }

@@ -80,6 +80,8 @@ enum Theme {
     static let composerBoldWeight: Double = 680
     static let composerBulletIndent: CGFloat = 18
     static let composerActionsTopSpacing: CGFloat = 28
+    /// Room left below the composer's footer when the pane scrolls to it.
+    static let composerScrollMargin: CGFloat = 72
     static let composerFieldFont = font(13)
     static let composerFooterSpacing: CGFloat = 16
     static let formatBarHeight: CGFloat = 30
