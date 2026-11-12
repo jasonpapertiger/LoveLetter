@@ -585,6 +585,8 @@ struct Palette {
     /// Hover fill for quiet buttons: bg deepened toward the warm shade.
     let hover: Color
     let alert: Color
+    /// Starred threads: a warm honey yellow, softer in Dark Mode.
+    let star: Color
     let colorScheme: ColorScheme
     /// Thread list cards: bg lifted just enough to read as a separate surface.
     let card: Color
@@ -630,6 +632,8 @@ struct Palette {
                        fgFaint: fg.mix(bg, 0.6).color,
                        hover: bg.mix(tones.shade, darkMode ? 0.08 : 0.10).color,
                        alert: Color(hex: darkMode ? 0xD9705F : 0xC0392B),
+                       // Honey yellow, a little deeper as Warmth rises; a dimmer amber in Dark Mode so it doesn't glow.
+                       star: (darkMode ? RGB(0xC9963A).mix(RGB(0xB8842E), t) : RGB(0xD9A43A).mix(RGB(0xC98F2A), t)).color,
                        colorScheme: darkMode ? .dark : .light,
                        card: bg.mix(tones.lift, darkMode ? cardLiftDark : cardLiftLight).color,
                        cardHover: lifted.color,

@@ -287,7 +287,7 @@ struct ThreadRow: View {
                     if thread.isStarred {
                         Image(systemName: "star.fill")
                             .font(.system(size: 9))
-                            .foregroundStyle(palette.muted)
+                            .foregroundStyle(palette.star)
                     }
                     Text(MailDateText.short(thread.lastDate))
                         .font(Theme.caption)
