@@ -5,18 +5,15 @@ struct ThreadListView: View {
     @Environment(\.palette) private var palette
     @Environment(AppModel.self) private var model
     @Query private var threads: [MailThread]
-    private let showsAccount: Bool
 
     init(mailbox: Mailbox) {
         let token = MailThread.token(mailbox.labelId)
         if let email = mailbox.accountEmail {
             _threads = Query(filter: #Predicate<MailThread> { $0.accountEmail == email && $0.labelTokens.contains(token) },
                              sort: \.lastDate, order: .reverse)
-            showsAccount = false
         } else {
             _threads = Query(filter: #Predicate<MailThread> { $0.labelTokens.contains(token) },
                              sort: \.lastDate, order: .reverse)
-            showsAccount = true
         }
     }
 
@@ -25,7 +22,6 @@ struct ThreadListView: View {
             LazyVStack(spacing: 0) {
                 ForEach(threads, id: \.key) { thread in
                     ThreadRow(thread: thread,
-                              showsAccount: showsAccount,
                               isSelected: model.selectedThreadKey == thread.key) {
                         model.showThread(thread.key)
                     }
@@ -48,7 +44,6 @@ struct ThreadListView: View {
 struct ThreadRow: View {
     @Environment(\.palette) private var palette
     let thread: MailThread
-    let showsAccount: Bool
     let isSelected: Bool
     let action: () -> Void
     @State private var hovering = false
@@ -58,7 +53,7 @@ struct ThreadRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(thread.participants.isEmpty ? " " : thread.participants)
-                        .font(thread.isUnread ? Theme.primaryStrong : Theme.primary)
+                        .font(thread.isUnread ? Theme.listSenderUnread : Theme.listSender)
                         .foregroundStyle(thread.isUnread ? palette.fg : palette.fg.opacity(0.7))
                         .lineLimit(1)
                     if thread.messageCount > 1 {
@@ -80,16 +75,11 @@ struct ThreadRow: View {
                     .font(thread.isUnread ? Theme.listSubjectUnread : Theme.listSubject)
                     .foregroundStyle(thread.isUnread ? palette.fg : palette.fg.opacity(0.7))
                     .lineLimit(1)
+                    .padding(.bottom, Theme.listSubjectBottomSpacing)
                 Text(thread.snippet)
                     .font(Theme.caption)
                     .foregroundStyle(palette.muted)
                     .lineLimit(1)
-                if showsAccount {
-                    Text(thread.accountEmail)
-                        .font(Theme.font(11))
-                        .foregroundStyle(palette.muted.opacity(0.8))
-                        .lineLimit(1)
-                }
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)

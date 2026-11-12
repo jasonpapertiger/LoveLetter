@@ -29,6 +29,7 @@ struct ReadingColumn: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text(thread.subject)
@@ -54,6 +55,7 @@ struct ReadingColumn: View {
                             .padding(.vertical, Theme.readingMessageSpacing)
                     }
                     MessageView(message: message, bodySize: bodySize)
+                        .id(message.id)
                 }
             }
             .frame(maxWidth: Theme.readingColumnWidth, alignment: .leading)
@@ -63,6 +65,15 @@ struct ReadingColumn: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.automatic)
+        .onAppear { scrollToLatest(proxy) }
+        .onChange(of: thread.messages.count) { scrollToLatest(proxy) }
+        }
+    }
+
+    /// Opening a conversation lands on its newest message.
+    private func scrollToLatest(_ proxy: ScrollViewProxy) {
+        guard thread.messages.count > 1, let latest = thread.messages.last else { return }
+        proxy.scrollTo(latest.id, anchor: .top)
     }
 }
 

@@ -14,6 +14,9 @@ final class AppModel {
     /// The conversation in the reading pane, once a thread is selected.
     var openThread: OpenThread?
     let reader = ReaderSettings()
+    /// Sidebar sections the user has collapsed ("unified" or an account email). Persisted.
+    private(set) var collapsedSections: Set<String> =
+        Set(UserDefaults.standard.stringArray(forKey: "CollapsedSidebarSections") ?? [])
 
     var isConfigured: Bool { OAuthConfig.isConfigured }
 
@@ -120,6 +123,15 @@ final class AppModel {
         selection = mailbox
         closeThread()
         Task { await refresh() }
+    }
+
+    // MARK: - Sidebar
+
+    func isCollapsed(_ section: String) -> Bool { collapsedSections.contains(section) }
+
+    func toggleSection(_ section: String) {
+        if collapsedSections.remove(section) == nil { collapsedSections.insert(section) }
+        UserDefaults.standard.set(collapsedSections.sorted(), forKey: "CollapsedSidebarSections")
     }
 
     // MARK: - Reading

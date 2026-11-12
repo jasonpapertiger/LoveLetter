@@ -18,9 +18,12 @@ enum Theme {
     static let caption = font(12)
     static let tiny = font(11, .medium)
 
-    // Thread list subject: the body serif, heavier when unread.
-    static let listSubject = bodySerif(size: 15, weight: 450)
-    static let listSubjectUnread = bodySerif(size: 15, weight: 550)
+    // Thread list: sender matches the reading pane's sender size; subject in the body serif, 1pt larger.
+    static let listSender = font(13)
+    static let listSenderUnread = font(13, .medium)
+    static let listSubject = bodySerif(size: 14, weight: 450)
+    static let listSubjectUnread = bodySerif(size: 14, weight: 550)
+    static let listSubjectBottomSpacing: CGFloat = 3
 
     // Reading pane
     /// Subject at the top of the reading pane: the body serif at weight 500, 1.5x the body size, 1.2x line height.
@@ -52,7 +55,7 @@ enum Theme {
     }
     static let readingColumnWidth: CGFloat = 620
     static let readingHorizontalMargin: CGFloat = 56
-    static let readingTopMargin: CGFloat = 64
+    static let readingTopMargin: CGFloat = 28
     static let readingBottomMargin: CGFloat = 96
     static let readingMessageSpacing: CGFloat = 36
 
@@ -397,5 +400,18 @@ extension View {
         } else {
             base
         }
+    }
+}
+
+/// Small muted chevron for collapsible sidebar sections: points right when collapsed, down when expanded.
+struct DisclosureChevron: View {
+    let isExpanded: Bool
+    @Environment(\.palette) private var palette
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 8, weight: .semibold))
+            .foregroundStyle(palette.muted.opacity(0.8))
+            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+            .animation(.easeOut(duration: 0.15), value: isExpanded)
     }
 }

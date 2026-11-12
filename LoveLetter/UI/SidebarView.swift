@@ -10,7 +10,7 @@ struct SidebarView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                section(title: "All accounts") {
+                section(id: "unified", title: "All accounts") {
                     ForEach(LabelCatalog.unifiedLabels, id: \.self) { id in
                         SidebarRow(title: LabelCatalog.displayName(for: id, fallback: id),
                                    count: id == "INBOX" ? totalUnreadInbox : 0,
@@ -21,7 +21,7 @@ struct SidebarView: View {
                 }
 
                 ForEach(accounts) { account in
-                    section(title: account.email, needsReauth: account.needsReauth) {
+                    section(id: account.email, title: account.email, needsReauth: account.needsReauth) {
                         ForEach(LabelCatalog.sorted(labels.filter { $0.accountEmail == account.email })) { label in
                             let mailbox = Mailbox.account(email: account.email, labelId: label.labelId)
                             SidebarRow(title: label.name,
@@ -53,14 +53,25 @@ struct SidebarView: View {
     }
 
     @ViewBuilder
-    private func section<Content: View>(title: String, needsReauth: Bool = false, @ViewBuilder content: () -> Content) -> some View {
+    private func section<Content: View>(id: String, title: String, needsReauth: Bool = false, @ViewBuilder content: () -> Content) -> some View {
+        let collapsed = model.isCollapsed(id)
         VStack(alignment: .leading, spacing: 1) {
             HStack {
-                if title.contains("@") {
-                    Text(title).font(Theme.caption).foregroundStyle(palette.muted).lineLimit(1)
-                } else {
-                    SectionLabel(text: title)
+                Button { model.toggleSection(id) } label: {
+                    HStack(spacing: 6) {
+                        DisclosureChevron(isExpanded: !collapsed)
+                        if title.contains("@") {
+                            Text(title).font(Theme.caption).foregroundStyle(palette.muted).lineLimit(1)
+                        } else {
+                            SectionLabel(text: title)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .accessibilityLabel("\(title), \(collapsed ? "collapsed" : "expanded")")
+                .accessibilityHint(collapsed ? "Show mailboxes" : "Hide mailboxes")
                 Spacer()
                 if needsReauth {
                     Button("Sign in") { model.addAccount() }
@@ -70,8 +81,10 @@ struct SidebarView: View {
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.bottom, 6)
-            content()
+            .padding(.bottom, collapsed ? 0 : 6)
+            if !collapsed {
+                content()
+            }
         }
     }
 }
