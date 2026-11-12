@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SidebarView: View {
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
     @Query(sort: \MailAccount.addedAt) private var accounts: [MailAccount]
     @Query private var labels: [MailLabel]
@@ -57,7 +58,7 @@ struct SidebarView: View {
         let collapsed = model.isCollapsed(id)
         VStack(alignment: .leading, spacing: 1) {
             HStack {
-                Button { model.toggleSection(id) } label: {
+                Button { withAnimation(Motion.flow(reduceMotion)) { model.toggleSection(id) } } label: {
                     HStack(spacing: 6) {
                         DisclosureChevron(isExpanded: !collapsed)
                         if title.contains("@") {
@@ -83,7 +84,8 @@ struct SidebarView: View {
             .padding(.horizontal, 10)
             .padding(.bottom, collapsed ? 0 : 6)
             if !collapsed {
-                content()
+                VStack(alignment: .leading, spacing: 1) { content() }
+                    .transition(Motion.sectionRows(reduceMotion))
             }
         }
     }
@@ -91,6 +93,7 @@ struct SidebarView: View {
 
 struct SidebarRow: View {
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let title: String
     let count: Int
     let isSelected: Bool
@@ -117,6 +120,8 @@ struct SidebarRow: View {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(isSelected || hovering ? palette.hover : .clear)
             )
+            .animation(Motion.hover, value: hovering)
+            .animation(Motion.gentle(reduceMotion), value: isSelected)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

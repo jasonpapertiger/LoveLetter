@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ThreadListView: View {
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
     @Query private var threads: [MailThread]
 
@@ -21,13 +22,17 @@ struct ThreadListView: View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(threads, id: \.key) { thread in
-                    ThreadRow(thread: thread,
-                              isSelected: model.selectedThreadKey == thread.key) {
-                        model.showThread(thread.key)
+                    VStack(spacing: 0) {
+                        ThreadRow(thread: thread,
+                                  isSelected: model.selectedThreadKey == thread.key) {
+                            model.showThread(thread.key)
+                        }
+                        Hairline()
                     }
-                    Hairline()
+                    .transition(Motion.listRow(reduceMotion))
                 }
             }
+            .animation(Motion.gentle(reduceMotion), value: threads.map(\.key))
         }
         .scrollIndicators(.automatic)
         .background(palette.bg)
@@ -43,6 +48,7 @@ struct ThreadListView: View {
 
 struct ThreadRow: View {
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let thread: MailThread
     let isSelected: Bool
     let action: () -> Void
@@ -85,6 +91,9 @@ struct ThreadRow: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(isSelected || hovering ? palette.hover : Color.clear)
+            .animation(Motion.hover, value: hovering)
+            .animation(Motion.gentle(reduceMotion), value: isSelected)
+            .animation(Motion.gentle(reduceMotion), value: thread.isUnread)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

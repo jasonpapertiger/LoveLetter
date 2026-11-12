@@ -4,22 +4,26 @@ import SwiftUI
 struct ReadingPane: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
             if let thread = model.openThread {
                 ReadingColumn(thread: thread, bodySize: model.reader.bodySize)
                     .id(thread.key)
+                    .transition(Motion.page(reduceMotion))
             } else {
                 Text("No conversation selected")
                     .font(Theme.body)
                     .foregroundStyle(palette.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
             }
             ReaderControls()
                 .padding(.top, 10)
                 .padding(.trailing, 14)
         }
+        .animation(Motion.gentle(reduceMotion), value: model.openThread?.key)
     }
 }
 
@@ -27,6 +31,7 @@ struct ReadingColumn: View {
     let thread: OpenThread
     let bodySize: Double
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -65,15 +70,20 @@ struct ReadingColumn: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.automatic)
-        .onAppear { scrollToLatest(proxy) }
-        .onChange(of: thread.messages.count) { scrollToLatest(proxy) }
+        .animation(Motion.gentle(reduceMotion), value: thread.messages.count)
+        .animation(Motion.flow(reduceMotion), value: bodySize)
+        .task(id: thread.messages.count) { await scrollToLatest(proxy) }
         }
     }
 
-    /// Opening a conversation lands on its newest message.
-    private func scrollToLatest(_ proxy: ScrollViewProxy) {
+    /// Opening a conversation glides to its newest message once the crossfade has settled.
+    private func scrollToLatest(_ proxy: ScrollViewProxy) async {
         guard thread.messages.count > 1, let latest = thread.messages.last else { return }
-        proxy.scrollTo(latest.id, anchor: .top)
+        try? await Task.sleep(for: Motion.scrollSettle)
+        guard !Task.isCancelled else { return }
+        withAnimation(Motion.flow(reduceMotion)) {
+            proxy.scrollTo(latest.id, anchor: .top)
+        }
     }
 }
 

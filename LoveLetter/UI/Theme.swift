@@ -21,8 +21,8 @@ enum Theme {
     // Thread list: sender matches the reading pane's sender size; subject in the body serif, 1pt larger.
     static let listSender = font(13)
     static let listSenderUnread = font(13, .medium)
-    static let listSubject = bodySerif(size: 14, weight: 450)
-    static let listSubjectUnread = bodySerif(size: 14, weight: 550)
+    static let listSubject = bodySerif(size: 16, weight: 450)
+    static let listSubjectUnread = bodySerif(size: 16, weight: 550)
     static let listSubjectBottomSpacing: CGFloat = 3
 
     // Reading pane
@@ -64,6 +64,43 @@ enum Theme {
     static let radius: CGFloat = 9
     static let sidebarWidth: CGFloat = 210
     static let listWidth: CGFloat = 360
+}
+
+// MARK: - Motion
+
+/// Named animations. Everything that changes on screen moves with one of these, so the app feels of a piece.
+/// Each takes `reduceMotion` and falls back to a short plain fade when Reduce Motion is on.
+enum Motion {
+    /// Springy, flowing: sidebar sections, scroll to newest, text size reflow.
+    static func flow(_ reduceMotion: Bool = false) -> Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.55, dampingFraction: 0.86)
+    }
+    /// Soft and even: switching threads and mailboxes, selection, read state, list changes.
+    static func gentle(_ reduceMotion: Bool = false) -> Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.45)
+    }
+    /// Colors blending when Dark Mode or Warmth changes.
+    static func palette(_ reduceMotion: Bool = false) -> Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.5)
+    }
+    /// Hover fills.
+    static let hover: Animation = .easeOut(duration: 0.2)
+    /// Pause before scrolling a newly opened thread, so the crossfade settles first.
+    static let scrollSettle: Duration = .milliseconds(100)
+
+    /// Sidebar rows appearing and disappearing: slide down from under the header and fade.
+    static func sectionRows(_ reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -12))
+    }
+    /// Reading pane content when switching threads: crossfade with a slight upward drift.
+    static func page(_ reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 8)),
+                                              removal: .opacity.combined(with: .offset(y: -8)))
+    }
+    /// Thread list rows inserted or removed.
+    static func listRow(_ reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top))
+    }
 }
 
 // MARK: - Body serif
@@ -242,6 +279,7 @@ struct QuietButtonStyle: ButtonStyle {
                 )
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
+                .animation(Motion.hover, value: hovering)
         }
     }
 }
@@ -270,6 +308,7 @@ struct ReaderControlButtonStyle: ButtonStyle {
                 )
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
+                .animation(Motion.hover, value: hovering)
         }
     }
 }
@@ -407,11 +446,12 @@ extension View {
 struct DisclosureChevron: View {
     let isExpanded: Bool
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         Image(systemName: "chevron.right")
             .font(.system(size: 8, weight: .semibold))
             .foregroundStyle(palette.muted.opacity(0.8))
             .rotationEffect(.degrees(isExpanded ? 90 : 0))
-            .animation(.easeOut(duration: 0.15), value: isExpanded)
+            .animation(Motion.flow(reduceMotion), value: isExpanded)
     }
 }
