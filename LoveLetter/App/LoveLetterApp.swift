@@ -8,6 +8,9 @@ struct LoveLetterApp: App {
 
     init() {
         BodySerif.register()
+        #if DEBUG
+        LayoutProbe.runIfRequested()
+        #endif
         do {
             container = try ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self)
         } catch {

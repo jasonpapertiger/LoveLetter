@@ -182,6 +182,8 @@ struct SelectableBodyText: NSViewRepresentable {
         view.isHorizontallyResizable = false
         view.textContainer?.lineFragmentPadding = 0
         view.textContainer?.widthTracksTextView = true
+        view.textContainer?.heightTracksTextView = false
+        view.textContainer?.containerSize = NSSize(width: Theme.readingColumnWidth, height: .greatestFiniteMagnitude)
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
         return view
     }
@@ -194,13 +196,19 @@ struct SelectableBodyText: NSViewRepresentable {
         view.selectedTextAttributes = [.backgroundColor: NSColor(palette.highlight)]
     }
 
+    /// Measures on a separate, throwaway layout: SwiftUI probes several widths while sizing, and resizing the
+    /// live text container for a probe would leave the visible text wrapped at the wrong width.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: NSTextView, context: Context) -> CGSize? {
-        let width = proposal.width ?? Theme.readingColumnWidth
-        guard let container = view.textContainer, let layout = view.layoutManager else { return nil }
-        container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+        var width = proposal.width ?? Theme.readingColumnWidth
+        if !width.isFinite || width <= 0 { width = Theme.readingColumnWidth }
+        let storage = NSTextStorage(attributedString: attributedText)
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
         layout.ensureLayout(for: container)
-        let height = layout.usedRect(for: container).height
-        return CGSize(width: width, height: ceil(height))
+        return CGSize(width: width, height: ceil(layout.usedRect(for: container).height))
     }
 
     private var attributedText: NSAttributedString {
