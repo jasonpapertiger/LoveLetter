@@ -99,6 +99,7 @@ enum Theme {
     /// Roughly the space from the editor's last line to the bottom of the action row.
     static let composerFooterAllowance: CGFloat = 64
     static let composerFieldFont = font(13)
+    static var searchNSFont: NSFont { NSFont(name: "Geist", size: 14) ?? .systemFont(ofSize: 14) }
     static var composerFieldNSFont: NSFont { NSFont(name: "Geist", size: 13) ?? .systemFont(ofSize: 13) }
     /// The one rule left in the thread: above the composer, with room on both sides.
     static let composerRuleTopSpacing: CGFloat = 40

@@ -151,7 +151,7 @@ struct ShortcutsLegend: View {
         ("Reading", [
             ("\u{2318}+  \u{2318}\u{2212}", "Text size"),
             ("\u{21E7}\u{2318}D", "Dark mode"),
-            ("/", "Search (soon)"),
+            ("/  \u{2318}F", "Search"),
             ("?", "This list"),
             ("\u{2318},", "Settings"),
         ]),

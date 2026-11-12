@@ -150,6 +150,7 @@ final class AppModel {
     }
 
     func select(_ mailbox: Mailbox?) {
+        if searchQuery != nil { closeSearch() }
         guard mailbox != selection else { return }
         selection = mailbox
         closeThread()
@@ -235,6 +236,49 @@ final class AppModel {
         } catch {
             lastError = error.localizedDescription
             return []
+        }
+    }
+
+    // MARK: - Search
+
+    /// The search line's text; nil when search is closed.
+    private(set) var searchQuery: String?
+    /// Threads Gmail returned for the last submitted query (real accounts), shown alongside local matches.
+    private(set) var remoteSearchKeys: Set<String> = []
+    private(set) var isSearchingRemote = false
+
+    var isSearchActive: Bool { !(searchQuery ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+
+    func openSearch() { if searchQuery == nil { searchQuery = "" } }
+
+    func closeSearch() {
+        searchQuery = nil
+        remoteSearchKeys = []
+    }
+
+    func setSearchQuery(_ text: String) {
+        searchQuery = text
+        if text.trimmingCharacters(in: .whitespaces).isEmpty { remoteSearchKeys = [] }
+    }
+
+    /// Enter: ask Gmail too (real accounts only), with its full query syntax.
+    func submitSearch() {
+        guard let query = searchQuery?.trimmingCharacters(in: .whitespaces), !query.isEmpty else { return }
+        let accounts = ((try? context.fetch(FetchDescriptor<MailAccount>())) ?? []).map(\.email).filter { !DemoData.isDemo($0) }
+        guard !accounts.isEmpty else { return }
+        isSearchingRemote = true
+        Task {
+            defer { isSearchingRemote = false }
+            var keys = Set<String>()
+            for email in accounts {
+                do {
+                    let ids = try await sync.syncThreads(for: email, labelId: nil, query: query)
+                    keys.formUnion(ids.map { MailThread.key(email, $0) })
+                } catch {
+                    lastError = "Search failed: \(error.localizedDescription)"
+                }
+            }
+            if searchQuery?.trimmingCharacters(in: .whitespaces) == query { remoteSearchKeys = keys }
         }
     }
 

@@ -758,19 +758,21 @@ struct PlainTextField: NSViewRepresentable {
     var placeholderColor: NSColor = .placeholderTextColor
     var font: NSFont = Theme.composerFieldNSFont
     var onEscape: (() -> Void)? = nil
+    var onSubmit: (() -> Void)? = nil
     let onChange: (String) -> Void
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var onChange: (String) -> Void = { _ in }
         var onEscape: (() -> Void)?
+        var onSubmit: (() -> Void)?
         func controlTextDidChange(_ note: Notification) {
             guard let field = note.object as? NSTextField else { return }
             onChange(field.stringValue)
         }
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            guard selector == #selector(NSResponder.cancelOperation(_:)), let onEscape else { return false }
-            onEscape()
-            return true
+            if selector == #selector(NSResponder.cancelOperation(_:)), let onEscape { onEscape(); return true }
+            if selector == #selector(NSResponder.insertNewline(_:)), let onSubmit { onSubmit(); return true }
+            return false
         }
     }
 
@@ -819,6 +821,7 @@ struct PlainTextField: NSViewRepresentable {
     func updateNSView(_ field: Field, context: Context) {
         context.coordinator.onChange = onChange
         context.coordinator.onEscape = onEscape
+        context.coordinator.onSubmit = onSubmit
         field.textColor = color
         field.caret = color
         field.highlight = NSColor(context.environment.palette.highlight)

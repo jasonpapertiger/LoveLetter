@@ -38,8 +38,18 @@ struct MailView: View {
                 ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) {
                     if collapsed { refresh }
                 }
+                if model.searchQuery != nil {
+                    SearchLine()
+                        .padding(.horizontal, Theme.cardInset + 4)
+                        .padding(.bottom, 10)
+                        .transition(Motion.insertion(reduceMotion))
+                }
                 Group {
-                    if let mailbox = model.selection {
+                    if model.isSearchActive, let mailbox = model.selection ?? .unifiedInbox as Mailbox? {
+                        ThreadListView(mailbox: mailbox, search: model.searchQuery)
+                            .id("search")
+                            .transition(.opacity)
+                    } else if let mailbox = model.selection {
                         ThreadListView(mailbox: mailbox)
                             .id(mailbox)
                             .transition(.opacity)
@@ -48,6 +58,7 @@ struct MailView: View {
                     }
                 }
                 .animation(Motion.gentle(reduceMotion), value: model.selection)
+                .animation(Motion.gentle(reduceMotion), value: model.isSearchActive)
             }
             .frame(width: Theme.listWidth)
             #if DEBUG
@@ -178,5 +189,31 @@ struct RefreshButton: View {
         .buttonStyle(ReaderControlButtonStyle())
         .help("Refresh (\u{21E7}\u{2318}R)")
         .accessibilityLabel(model.isSyncing ? "Refreshing" : "Refresh")
+    }
+}
+
+/// The quiet search line at the top of the list: glyph, plain text, no box. Esc clears and closes; Enter also
+/// asks Gmail (real accounts).
+struct SearchLine: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12))
+                .foregroundStyle(palette.muted)
+            PlainTextField(text: model.searchQuery ?? "", color: NSColor(palette.fg), autoFocus: true,
+                           placeholder: "Search", placeholderColor: NSColor(palette.muted),
+                           font: Theme.searchNSFont,
+                           onEscape: { withAnimation(Motion.flow(reduceMotion)) { model.closeSearch() } },
+                           onSubmit: { model.submitSearch() }) { model.setSearchQuery($0) }
+                .accessibilityLabel("Search")
+            if model.isSearchingRemote {
+                ProgressView().controlSize(.mini)
+            }
+        }
+        .frame(height: 28)
     }
 }

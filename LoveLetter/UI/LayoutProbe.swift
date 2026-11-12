@@ -149,6 +149,15 @@ enum LayoutProbe {
         let drafts = ((try? context.fetch(FetchDescriptor<MailThread>())) ?? []).filter { $0.labelIds.contains("DRAFT") }
         log.notice("new message sent: \(sent.count) in Sent, \(drafts.count) draft cards left, pending \(model.pendingSend == nil ? "cleared" : "still set", privacy: .public)")
 
+        // Search over the cached demo threads.
+        let all = (try? context.fetch(FetchDescriptor<MailThread>(sortBy: [SortDescriptor(\.lastDate, order: .reverse)]))) ?? []
+        for query in ["lisbon", "from:theo", "is:unread", "type spec", "\u{00E9}l\u{00E9}ments", "zzz"] {
+            let matcher = SearchMatcher(query)
+            let hits = all.filter { matcher.matches(subject: $0.subject, participants: $0.participants, snippet: $0.snippet,
+                                                    isUnread: $0.isUnread, isStarred: $0.isStarred) }
+            log.notice("search \(query, privacy: .public): \(hits.map(\.subject).joined(separator: " | "), privacy: .public)")
+        }
+
         // Quoted history detection.
         let samples = [
             "Sounds good, see you then.\n\nOn Tue, Nov 10, 2026 at 7:14 PM Mara Ellison <mara@example.com> wrote:\n> Are you around on Sunday?\n> Dad keeps asking.",
@@ -231,6 +240,18 @@ enum LayoutProbe {
             }
             model.closePanel()
             model.settingsSection = savedSection
+            for query in ["lisbon", "zzz"] {
+                model.openSearch()
+                model.setSearchQuery(query)
+                for _ in 0..<3 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.4)) }
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    let url = directory.appendingPathComponent("search-\(query == "zzz" ? "empty" : "results")-\(dark ? "dark" : "light").png")
+                    try? rep.representation(using: .png, properties: [:])?.write(to: url)
+                    log.notice("screen \(url.path, privacy: .public)")
+                }
+                model.closeSearch()
+            }
             model.startNewMessage()
             model.setComposerRecipients(to: "Lena Fischer <lena@example.com>")
             model.setComposerSubject("Type specimens, round two")

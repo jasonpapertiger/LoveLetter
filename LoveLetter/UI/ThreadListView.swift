@@ -5,16 +5,34 @@ struct ThreadListView: View {
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
-    @Query private var threads: [MailThread]
+    @Query private var cached: [MailThread]
+    private let search: String?
 
-    init(mailbox: Mailbox) {
+    /// A mailbox, or (when `search` is non-empty) every cached thread matching it.
+    init(mailbox: Mailbox, search: String? = nil) {
+        self.search = search
         let token = MailThread.token(mailbox.labelId)
-        if let email = mailbox.accountEmail {
-            _threads = Query(filter: #Predicate<MailThread> { $0.accountEmail == email && $0.labelTokens.contains(token) },
-                             sort: \.lastDate, order: .reverse)
+        if search != nil {
+            _cached = Query(sort: \.lastDate, order: .reverse)
+        } else if let email = mailbox.accountEmail {
+            _cached = Query(filter: #Predicate<MailThread> { $0.accountEmail == email && $0.labelTokens.contains(token) },
+                            sort: \.lastDate, order: .reverse)
         } else {
-            _threads = Query(filter: #Predicate<MailThread> { $0.labelTokens.contains(token) },
-                             sort: \.lastDate, order: .reverse)
+            _cached = Query(filter: #Predicate<MailThread> { $0.labelTokens.contains(token) },
+                            sort: \.lastDate, order: .reverse)
+        }
+    }
+
+    /// The cards shown: the mailbox, or search matches (local, plus Gmail's results after Enter).
+    private var threads: [MailThread] {
+        guard let search else { return cached }
+        let matcher = SearchMatcher(search)
+        let remote = model.remoteSearchKeys
+        return cached.filter { thread in
+            guard !thread.labelIds.contains("SPAM") else { return false }
+            return remote.contains(thread.key)
+                || matcher.matches(subject: thread.subject, participants: thread.participants, snippet: thread.snippet,
+                                   isUnread: thread.isUnread, isStarred: thread.isStarred)
         }
     }
 
@@ -67,9 +85,16 @@ struct ThreadListView: View {
         let keys = threads.map(\.key)
         let current = model.selectedThreadKey.flatMap { keys.firstIndex(of: $0) }
         if flags == .command {
-            guard event.charactersIgnoringModifiers?.lowercased() == "z", model.pendingTriage != nil else { return false }
-            withAnimation(Motion.flow(reduceMotion)) { model.undoTriage() }
-            return true
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "f":
+                withAnimation(Motion.flow(reduceMotion)) { model.openSearch() }
+                return true
+            case "z" where model.pendingTriage != nil:
+                withAnimation(Motion.flow(reduceMotion)) { model.undoTriage() }
+                return true
+            default:
+                return false
+            }
         }
         guard flags.isEmpty, model.openPanel == nil || event.characters == "?" else { return false }
         switch (event.keyCode, event.characters ?? "") {
@@ -96,7 +121,7 @@ struct ThreadListView: View {
         case (_, "c"):
             withAnimation(Motion.flow(reduceMotion)) { model.startNewMessage() }
         case (_, "/"):
-            model.showListNote("Search is coming soon")
+            withAnimation(Motion.flow(reduceMotion)) { model.openSearch() }
         case (_, "?"):
             withAnimation(Motion.flow(reduceMotion)) { model.showKeyLegend() }
         default:
