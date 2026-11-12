@@ -62,18 +62,21 @@ enum LayoutProbe {
         if initiallyCollapsed != model.isSidebarCollapsed { model.toggleSidebar() } // restore the saved state
 
         // Composer: open a 3-message demo thread, start a reply, check it sits below the last message.
-        host.frame = NSRect(x: 0, y: 0, width: 1440, height: 2400)
+        // The window is short enough that the pane has to scroll to the composer.
+        host.frame = NSRect(x: 0, y: 0, width: 1440, height: 800)
         window.setContentSize(host.frame.size)
         model.showThread(MailThread.key(DemoData.personal, "demo-1"))
         for mode in [Composer.Mode.reply, .replyAll, .forward] {
             frames["composer"] = nil
             model.startComposer(mode)
             host.layoutSubtreeIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            RunLoop.main.run(until: Date().addingTimeInterval(1.2))
             host.layoutSubtreeIfNeeded()
             let count = model.openThread?.messages.count ?? 0
             let last = frames["message-\(count - 1)"] ?? .null
             let composer = frames["composer"] ?? .null
+            let footer = frames["composerFooter"] ?? .null
+            log.notice("composer \(mode.rawValue, privacy: .public): action row bottom \(footer.maxY) -> \(800 - footer.maxY)pt above the window bottom")
             log.notice("composer \(mode.rawValue, privacy: .public): last message \(NSStringFromRect(last), privacy: .public) composer \(NSStringFromRect(composer), privacy: .public) below \(composer.minY >= last.maxY) to \(model.composer?.recipientSummary ?? "-", privacy: .public) subject \(model.composer?.subject ?? "-", privacy: .public)")
             model.discardComposer()
         }

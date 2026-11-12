@@ -84,6 +84,9 @@ struct ComposerView: View {
 
             footer
                 .padding(.top, Theme.composerActionsTopSpacing)
+                #if DEBUG
+                .modifier(LayoutProbe.FrameLogger(name: "composerFooter"))
+                #endif
         }
         .padding(.vertical, 4)
         .background(
@@ -476,6 +479,34 @@ final class ComposerTextView: ReadingTextView {
         super.didChangeText()
         onChange?(Theme.richText(from: textStorage ?? NSAttributedString()))
         needsDisplay = true
+        DispatchQueue.main.async { [weak self] in self?.keepCaretAndActionsInView() }
+    }
+
+    /// As the reply grows, keep the caret and the action row below it a comfortable margin above the window's bottom.
+    private func keepCaretAndActionsInView() {
+        guard let scrollView = enclosingScrollView, let documentView = scrollView.documentView,
+              let layoutManager, let textContainer else { return }
+        let caretIndex = min(selectedRange().location, (string as NSString).length)
+        let glyph = layoutManager.glyphIndexForCharacter(at: max(0, caretIndex - (caretIndex == (string as NSString).length && caretIndex > 0 ? 1 : 0)))
+        var caret = layoutManager.lineFragmentRect(forGlyphAt: min(glyph, max(0, layoutManager.numberOfGlyphs - 1)), effectiveRange: nil)
+        if layoutManager.numberOfGlyphs == 0 { caret = NSRect(x: 0, y: 0, width: 1, height: bodySize * Theme.readingLineHeight) }
+        caret = caret.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        _ = textContainer
+        let caretInDocument = convert(caret, to: documentView)
+        let clip = scrollView.contentView
+        let visible = clip.documentVisibleRect
+        let needed = caretInDocument.maxY + Theme.composerFooterAllowance + Theme.composerScrollMargin
+        let flipped = documentView.isFlipped
+        if flipped {
+            guard needed > visible.maxY else { return }
+            let maxY = documentView.bounds.height - visible.height
+            let target = NSPoint(x: visible.minX, y: min(maxY, needed - visible.height))
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.25
+                clip.animator().setBoundsOrigin(target)
+            }
+            scrollView.reflectScrolledClipView(clip)
+        }
     }
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {

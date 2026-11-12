@@ -80,8 +80,10 @@ enum Theme {
     static let composerBoldWeight: Double = 680
     static let composerBulletIndent: CGFloat = 18
     static let composerActionsTopSpacing: CGFloat = 28
-    /// Room left below the composer's footer when the pane scrolls to it.
-    static let composerScrollMargin: CGFloat = 72
+    /// Room kept below the composer's action row when the pane scrolls to it, and while typing.
+    static let composerScrollMargin: CGFloat = 96
+    /// Roughly the space from the editor's last line to the bottom of the action row.
+    static let composerFooterAllowance: CGFloat = 64
     static let composerFieldFont = font(13)
     static let composerFooterSpacing: CGFloat = 16
     static let formatBarHeight: CGFloat = 30

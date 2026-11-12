@@ -74,7 +74,8 @@ struct ReadingColumn: View {
             .frame(maxWidth: Theme.readingColumnWidth, alignment: .leading)
             .padding(.horizontal, Theme.readingHorizontalMargin)
             .padding(.top, Theme.readingTopMargin)
-            .padding(.bottom, Theme.readingBottomMargin)
+            // With a composer open, the scroll anchor below it supplies the bottom room instead.
+            .padding(.bottom, model.composer?.threadKey == thread.key ? 0 : Theme.readingBottomMargin)
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.never)
