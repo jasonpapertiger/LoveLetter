@@ -132,6 +132,23 @@ enum LayoutProbe {
             log.notice("triage restored: \(lisbon.labelTokens, privacy: .public) inbox unread \(inboxUnread())")
         }
 
+        // New message: draft card in Drafts, then send -> Sent after the undo window.
+        model.startNewMessage()
+        model.setComposerRecipients(to: "Lena Fischer <lena@example.com>")
+        model.setComposerSubject("Type specimens, round two")
+        model.setComposerBody(RichText(runs: [.init(text: "Could you send the italic at 17 as well?")]))
+        model.collapseComposer()
+        let draftCards = ((try? context.fetch(FetchDescriptor<MailThread>())) ?? []).filter { $0.labelIds.contains("DRAFT") }
+        log.notice("new message draft cards: \(draftCards.map { "\($0.subject) [\($0.accountEmail)]" }.joined(separator: ", "), privacy: .public)")
+        model.startNewMessage()
+        log.notice("new message restored: to \(model.composer?.toText ?? "-", privacy: .public) subject \(model.composer?.subject ?? "-", privacy: .public) canSend \(model.composer?.canSend ?? false)")
+        model.sendComposer()
+        log.notice("new message sending: pending \(model.pendingSend?.threadKey ?? "-", privacy: .public)")
+        RunLoop.main.run(until: Date().addingTimeInterval(5.6))
+        let sent = ((try? context.fetch(FetchDescriptor<MailThread>())) ?? []).filter { $0.labelIds.contains("SENT") && $0.subject.hasPrefix("Type specimens, round") }
+        let drafts = ((try? context.fetch(FetchDescriptor<MailThread>())) ?? []).filter { $0.labelIds.contains("DRAFT") }
+        log.notice("new message sent: \(sent.count) in Sent, \(drafts.count) draft cards left, pending \(model.pendingSend == nil ? "cleared" : "still set", privacy: .public)")
+
         // Quoted history detection.
         let samples = [
             "Sounds good, see you then.\n\nOn Tue, Nov 10, 2026 at 7:14 PM Mara Ellison <mara@example.com> wrote:\n> Are you around on Sunday?\n> Dad keeps asking.",
@@ -214,6 +231,17 @@ enum LayoutProbe {
             }
             model.closePanel()
             model.settingsSection = savedSection
+            model.startNewMessage()
+            model.setComposerRecipients(to: "Lena Fischer <lena@example.com>")
+            model.setComposerSubject("Type specimens, round two")
+            for _ in 0..<3 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.4)) }
+            if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                host.cacheDisplay(in: host.bounds, to: rep)
+                let url = directory.appendingPathComponent("new-message-\(dark ? "dark" : "light").png")
+                try? rep.representation(using: .png, properties: [:])?.write(to: url)
+                log.notice("screen \(url.path, privacy: .public)")
+            }
+            model.discardComposer()
             if wasCollapsed { model.toggleSidebar() }
         }
     }

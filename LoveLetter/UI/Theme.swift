@@ -107,6 +107,12 @@ enum Theme {
     static let formatBarHeight: CGFloat = 30
     static let undoLineFont = font(12)
 
+    /// New message subject: Baskervville 500 at 1.5x the body size, like a thread's title.
+    static func composerSubjectNSFont(_ bodySize: Double) -> NSFont {
+        let size = bodySize * readingSubjectScale
+        return BodySerif.nsFont(size: size, weight: readingSubjectWeight) ?? readingBodyNSFont(size)
+    }
+
     static func composerFont(_ size: Double, bold: Bool, italic: Bool) -> NSFont {
         BodySerif.nsFont(size: size, weight: bold ? composerBoldWeight : BodySerif.weight, italic: italic)
             ?? NSFontManager.shared.convert(readingBodyNSFont(size),

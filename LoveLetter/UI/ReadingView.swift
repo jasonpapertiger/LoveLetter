@@ -8,7 +8,11 @@ struct ReadingPane: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            if let thread = model.openThread {
+            if let composer = model.composer, composer.isNewMessage {
+                NewMessageColumn(composer: composer, bodySize: model.reader.bodySize)
+                    .id(composer.id)
+                    .transition(Motion.page(reduceMotion))
+            } else if let thread = model.openThread {
                 ReadingColumn(thread: thread, bodySize: model.reader.bodySize)
                     .id(thread.key)
                     .transition(Motion.page(reduceMotion))
@@ -21,6 +25,7 @@ struct ReadingPane: View {
             }
         }
         .animation(Motion.gentle(reduceMotion), value: model.openThread?.key)
+        .animation(Motion.gentle(reduceMotion), value: model.composer?.isNewMessage == true)
         .background(ReplyKeyMonitor { mode in
             guard model.openThread != nil, model.composer == nil, model.openPanel == nil else { return false }
             withAnimation(Motion.flow(reduceMotion)) { model.startComposer(mode) }
@@ -338,5 +343,26 @@ final class HighlighterLayoutManager: NSLayoutManager {
     override func fillBackgroundRectArray(_ rectArray: UnsafePointer<NSRect>, count rectCount: Int,
                                           forCharacterRange charRange: NSRange, color: NSColor) {
         super.fillBackgroundRectArray(rectArray, count: rectCount, forCharacterRange: charRange, color: highlight)
+    }
+}
+
+/// A new message as a page of its own in the reading pane, in the same column as a thread.
+struct NewMessageColumn: View {
+    let composer: Composer
+    let bodySize: Double
+
+    var body: some View {
+        ScrollView {
+            ComposerView(composer: composer, bodySize: bodySize)
+                #if DEBUG
+                .modifier(LayoutProbe.FrameLogger(name: "newMessage"))
+                #endif
+                .frame(maxWidth: Theme.readingColumnWidth, alignment: .leading)
+                .padding(.horizontal, Theme.readingHorizontalMargin)
+                .padding(.top, Theme.readingTopMargin + 8)
+                .padding(.bottom, Theme.readingBottomMargin)
+                .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.never)
     }
 }

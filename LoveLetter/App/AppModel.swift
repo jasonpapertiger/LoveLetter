@@ -177,6 +177,11 @@ final class AppModel {
 
     /// Selects a thread, marks it read (locally, for demo accounts) and loads its messages into `openThread`.
     func showThread(_ key: String) {
+        if key.hasSuffix("|" + Self.newDraftThreadId) {
+            selectedThreadKey = key
+            openThread = nil
+            return startNewMessage()
+        }
         guard key != selectedThreadKey else { return }
         if composer != nil { collapseComposer() }
         selectedThreadKey = key
@@ -385,6 +390,7 @@ final class AppModel {
 
     /// Opens the composer for the open thread: restores its saved draft if there is one, otherwise starts fresh.
     func startComposer(_ mode: Composer.Mode) {
+        if mode == .new { return startNewMessage() }
         guard let open = openThread, let thread = cachedThread(open.key) else { return }
         if let composer, composer.threadKey == open.key { return }
         if let restored = restoreDraft(for: thread, open: open) {
@@ -392,6 +398,49 @@ final class AppModel {
             return
         }
         composer = makeComposer(mode, thread: thread, open: open)
+    }
+
+    /// A new message in the reading pane: restores the saved new-message draft, or starts blank from the
+    /// current mailbox's account (or the first account).
+    func startNewMessage() {
+        if composer?.isNewMessage == true { return }
+        if composer != nil { collapseComposer() }
+        let accounts = (try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? []
+        let saved = draft(for: Composer.newMessageKey)
+        let account = saved.map(\.accountEmail).flatMap { email in accounts.first { $0.email == email } }
+            ?? selection?.accountEmail.flatMap { email in accounts.first { $0.email == email } }
+            ?? accounts.first
+        guard let account else { return }
+        let composer = Composer(threadKey: Composer.newMessageKey, accountEmail: account.email, mode: .new, subject: "",
+                                inReplyTo: nil, references: nil, quotedText: nil, to: [], cc: [])
+        if let saved {
+            composer.toText = saved.toText
+            composer.ccText = saved.ccText
+            composer.subject = saved.subject
+            composer.body = (try? JSONDecoder().decode(RichText.self, from: saved.bodyData)) ?? RichText()
+            composer.attachments = saved.attachmentPaths.map { URL(fileURLWithPath: $0) }
+        }
+        self.composer = composer
+    }
+
+    func setComposerSubject(_ subject: String) {
+        guard let composer, composer.subject != subject else { return }
+        composer.subject = subject
+        composerDidChange()
+    }
+
+    /// New message only: sends from the next account.
+    func cycleComposerAccount() {
+        guard let composer, composer.isNewMessage else { return }
+        let accounts = ((try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? []).map(\.email)
+        guard let index = accounts.firstIndex(of: composer.accountEmail), accounts.count > 1 else { return }
+        let next = Composer(threadKey: composer.threadKey, accountEmail: accounts[(index + 1) % accounts.count], mode: .new,
+                            subject: composer.subject, inReplyTo: nil, references: nil, quotedText: nil, to: [], cc: [],
+                            body: composer.body, attachments: composer.attachments)
+        next.toText = composer.toText
+        next.ccText = composer.ccText
+        self.composer = next
+        composerDidChange()
     }
 
     /// Esc: closes the composer but keeps the draft.
@@ -488,7 +537,7 @@ final class AppModel {
                                  date: Date(),
                                  bodyText: [composer.body.readingText, composer.quotedText ?? ""]
                                     .filter { !$0.isEmpty }.joined(separator: "\n\n"))
-        if openThread?.key == composer.threadKey { openThread?.messages.append(sent) }
+        if !composer.isNewMessage, openThread?.key == composer.threadKey { openThread?.messages.append(sent) }
         deleteDraft(composer.threadKey)
         undoSnapshot = composer
         self.composer = nil
@@ -507,7 +556,11 @@ final class AppModel {
         pendingSendTask?.cancel()
         pendingSend = nil
         undoSnapshot = nil
-        if openThread?.key == pending.threadKey {
+        if snapshot.isNewMessage {
+            if composer != nil { collapseComposer() }
+            composer = snapshot
+            saveDraft(snapshot)
+        } else if openThread?.key == pending.threadKey {
             openThread?.messages.removeAll { $0.id == pending.messageId }
             composer = snapshot
             saveDraft(snapshot)
@@ -521,6 +574,7 @@ final class AppModel {
             if pendingSend?.messageId == optimistic.id { pendingSend = nil }
             undoSnapshot = nil
         }
+        if composer.isNewMessage { return await deliverNew(composer, optimistic: optimistic) }
         guard let thread = cachedThread(composer.threadKey) else { return }
 
         if DemoData.isDemo(thread.accountEmail) {
@@ -545,6 +599,32 @@ final class AppModel {
                 openThread?.messages.removeAll { $0.id == optimistic.id }
                 self.composer = composer
             }
+            saveDraft(composer)
+        }
+    }
+
+    /// A new message: demo accounts get a new thread in Sent; real accounts send without a thread id.
+    private func deliverNew(_ composer: Composer, optimistic: ThreadMessage) async {
+        if DemoData.isDemo(composer.accountEmail) {
+            let thread = MailThread(accountEmail: composer.accountEmail, threadId: "demo-sent-\(UUID().uuidString.prefix(8))")
+            thread.setLabels(["SENT"])
+            thread.participants = "me"
+            thread.subject = composer.subject.isEmpty ? "(no subject)" : composer.subject
+            thread.snippet = String(optimistic.bodyText.prefix(140))
+            thread.lastDate = optimistic.date
+            thread.messageCount = 1
+            context.insert(thread)
+            demoSent[thread.key] = [optimistic]
+            try? context.save()
+            return
+        }
+        do {
+            let message = try buildMessage(composer)
+            try await GmailClient(email: composer.accountEmail).send(raw: message.raw, threadId: nil)
+            await refresh()
+        } catch {
+            lastError = "Couldn't send: \(error.localizedDescription)"
+            if self.composer == nil { self.composer = composer }
             saveDraft(composer)
         }
     }
@@ -597,7 +677,7 @@ final class AppModel {
                 var seen = Set<String>()
                 to = all.filter { seen.insert($0.address).inserted }
                 cc = notMe(target.ccContacts).filter { seen.insert($0.address).inserted }
-            case .forward:
+            case .forward, .new:
                 break
             }
         }
@@ -629,7 +709,10 @@ final class AppModel {
     private func saveDraft(_ composer: Composer) {
         let body = (try? JSONEncoder().encode(composer.body)) ?? Data()
         let paths = composer.attachments.map(\.path)
+        defer { if composer.isNewMessage { updateNewMessageDraftThread(composer) } }
         if let existing = draft(for: composer.threadKey) {
+            existing.subject = composer.subject
+            existing.accountEmail = composer.accountEmail
             existing.mode = composer.mode.rawValue
             existing.toText = composer.toText
             existing.ccText = composer.ccText
@@ -637,8 +720,11 @@ final class AppModel {
             existing.attachmentPaths = paths
             existing.updatedAt = Date()
         } else {
-            context.insert(ReplyDraft(threadKey: composer.threadKey, mode: composer.mode.rawValue, toText: composer.toText,
-                                      ccText: composer.ccText, bodyData: body, attachmentPaths: paths))
+            let draft = ReplyDraft(threadKey: composer.threadKey, mode: composer.mode.rawValue, toText: composer.toText,
+                                   ccText: composer.ccText, bodyData: body, attachmentPaths: paths)
+            draft.subject = composer.subject
+            draft.accountEmail = composer.accountEmail
+            context.insert(draft)
         }
         cachedThread(composer.threadKey)?.hasDraft = true
         try? context.save()
@@ -646,7 +732,36 @@ final class AppModel {
 
     private func deleteDraft(_ key: String) {
         if let existing = draft(for: key) { context.delete(existing) }
+        if key == Composer.newMessageKey { removeNewMessageDraftThreads() }
         cachedThread(key)?.hasDraft = false
+        try? context.save()
+    }
+
+    /// The new-message draft shows in the Drafts mailbox as a card (local only); opening it reopens the composer.
+    static let newDraftThreadId = "local-new-draft"
+
+    private func updateNewMessageDraftThread(_ composer: Composer) {
+        removeNewMessageDraftThreads(except: composer.accountEmail)
+        let key = MailThread.key(composer.accountEmail, Self.newDraftThreadId)
+        let thread = cachedThread(key) ?? {
+            let thread = MailThread(accountEmail: composer.accountEmail, threadId: Self.newDraftThreadId)
+            context.insert(thread)
+            return thread
+        }()
+        thread.setLabels(["DRAFT"])
+        thread.hasDraft = true
+        thread.participants = composer.toContacts.map(\.displayName).joined(separator: ", ")
+        thread.subject = composer.subject.isEmpty ? "(no subject)" : composer.subject
+        thread.snippet = String(composer.body.readingText.prefix(140))
+        thread.lastDate = Date()
+        thread.messageCount = 1
+        try? context.save()
+    }
+
+    private func removeNewMessageDraftThreads(except account: String? = nil) {
+        let id = Self.newDraftThreadId
+        let threads = (try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.threadId == id }))) ?? []
+        for thread in threads where thread.accountEmail != account { context.delete(thread) }
         try? context.save()
     }
 

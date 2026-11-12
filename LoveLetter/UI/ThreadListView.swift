@@ -94,7 +94,7 @@ struct ThreadListView: View {
             guard let current else { return true }
             withAnimation(Motion.gentle(reduceMotion)) { model.toggleUnread(keys[current]) }
         case (_, "c"):
-            model.showListNote("Writing a new message is coming soon")
+            withAnimation(Motion.flow(reduceMotion)) { model.startNewMessage() }
         case (_, "/"):
             model.showListNote("Search is coming soon")
         case (_, "?"):
@@ -134,6 +134,13 @@ struct ListToast: View {
                         .buttonStyle(QuietTextButtonStyle(emphasized: true))
                 }
                 .id("triage-\(pending.threadKey)")
+            } else if let pending = model.pendingSend, pending.threadKey == Composer.newMessageKey {
+                HStack(spacing: 6) {
+                    Text("Sent").foregroundStyle(palette.muted)
+                    Text("\u{00B7}").foregroundStyle(palette.muted)
+                    Button("Undo") { withAnimation(Motion.flow(reduceMotion)) { model.undoSend() } }
+                        .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                }
             } else if let note = model.listNote {
                 Text(note).foregroundStyle(palette.muted)
             }
@@ -142,12 +149,17 @@ struct ListToast: View {
         .padding(.horizontal, 14)
         .frame(height: Theme.toastHeight)
         .background(Capsule().fill(palette.cardSelected))
-        .opacity(model.pendingTriage == nil && model.listNote == nil ? 0 : 1)
-        .offset(y: model.pendingTriage == nil && model.listNote == nil ? 8 : 0)
+        .opacity(isEmpty ? 0 : 1)
+        .offset(y: isEmpty ? 8 : 0)
         .animation(Motion.flow(reduceMotion), value: model.pendingTriage)
         .animation(Motion.flow(reduceMotion), value: model.listNote)
-        .allowsHitTesting(model.pendingTriage != nil)
+        .animation(Motion.flow(reduceMotion), value: model.pendingSend)
+        .allowsHitTesting(!isEmpty && model.listNote == nil)
     }
+
+    private var sentNew: Bool { model.pendingSend?.threadKey == Composer.newMessageKey }
+    private var isEmpty: Bool { model.pendingTriage == nil && model.listNote == nil && !sentNew }
+
 }
 
 struct ThreadRow: View {

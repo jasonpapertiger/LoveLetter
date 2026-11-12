@@ -27,7 +27,11 @@ struct LoveLetterApp: App {
         .modelContainer(container)
         .windowStyle(.hiddenTitleBar)
         .commands {
-            CommandGroup(after: .newItem) {
+            CommandGroup(replacing: .newItem) {
+                Button("New Message") {
+                    withAnimation(Motion.flow(Motion.systemReduceMotion)) { model.startNewMessage() }
+                }
+                .keyboardShortcut("n", modifiers: .command)
                 Button("Add Account…") { model.addAccount() }
             }
             CommandGroup(replacing: .appSettings) {

@@ -59,13 +59,27 @@ struct ComposerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Hairline()
-                .padding(.bottom, Theme.composerRuleBottomSpacing)
+            if composer.isNewMessage {
+                fromLine
+                    .padding(.bottom, 10)
+            } else {
+                Hairline()
+                    .padding(.bottom, Theme.composerRuleBottomSpacing)
+            }
             recipients
                 .padding(.bottom, Theme.readingParagraphSpacing(bodySize))
+            if composer.isNewMessage {
+                PlainTextField(text: composer.subject, color: NSColor(palette.fg), autoFocus: false,
+                               placeholder: "Subject", placeholderColor: NSColor(palette.muted),
+                               font: Theme.composerSubjectNSFont(bodySize),
+                               onEscape: collapse) { model.setComposerSubject($0) }
+                    .frame(height: ceil(bodySize * Theme.readingSubjectScale * 1.35))
+                    .accessibilityLabel("Subject")
+                    .padding(.bottom, Theme.readingParagraphSpacing(bodySize))
+            }
 
             ComposerEditor(composer: composer, bodySize: bodySize, palette: palette, controller: editor,
-                           autoFocus: composer.mode != .forward)
+                           autoFocus: composer.mode != .forward && composer.mode != .new)
                 .overlay(alignment: .topLeading) { formatBar }
 
             if let quoted = composer.quotedText {
@@ -108,10 +122,11 @@ struct ComposerView: View {
     private var recipients: some View {
         if composer.showsFields {
             VStack(alignment: .leading, spacing: 6) {
-                RecipientField(label: "To", text: composer.toText, autoFocus: composer.mode == .forward) {
+                RecipientField(label: "To", text: composer.toText,
+                               autoFocus: composer.mode == .forward || composer.mode == .new, onEscape: collapse) {
                     model.setComposerRecipients(to: $0)
                 }
-                RecipientField(label: "Cc", text: composer.ccText, autoFocus: false) {
+                RecipientField(label: "Cc", text: composer.ccText, autoFocus: false, onEscape: collapse) {
                     model.setComposerRecipients(cc: $0)
                 }
             }
@@ -124,6 +139,15 @@ struct ComposerView: View {
             .help("Edit recipients")
             .transition(.opacity)
         }
+    }
+
+    private func collapse() { withAnimation(Motion.flow(reduceMotion)) { model.collapseComposer() } }
+
+    /// New message: "From me@…", click to send from another account.
+    private var fromLine: some View {
+        Button("From \(composer.accountEmail)") { model.cycleComposerAccount() }
+            .buttonStyle(QuietTextButtonStyle())
+            .help("Send from another account")
     }
 
     private var footer: some View {
@@ -189,6 +213,7 @@ struct RecipientField: View {
     let label: String
     let text: String
     let autoFocus: Bool
+    var onEscape: (() -> Void)? = nil
     let onChange: (String) -> Void
     @Environment(\.palette) private var palette
 
@@ -199,7 +224,8 @@ struct RecipientField: View {
                     .font(Theme.composerFieldFont)
                     .foregroundStyle(palette.muted)
                     .frame(width: 22, alignment: .leading)
-                PlainTextField(text: text, color: NSColor(palette.fg), autoFocus: autoFocus, onChange: onChange)
+                PlainTextField(text: text, color: NSColor(palette.fg), autoFocus: autoFocus, onEscape: onEscape,
+                               onChange: onChange)
             }
         }
     }
@@ -731,23 +757,34 @@ struct PlainTextField: NSViewRepresentable {
     var placeholder: String? = nil
     var placeholderColor: NSColor = .placeholderTextColor
     var font: NSFont = Theme.composerFieldNSFont
+    var onEscape: (() -> Void)? = nil
     let onChange: (String) -> Void
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var onChange: (String) -> Void = { _ in }
+        var onEscape: (() -> Void)?
         func controlTextDidChange(_ note: Notification) {
             guard let field = note.object as? NSTextField else { return }
             onChange(field.stringValue)
+        }
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.cancelOperation(_:)), let onEscape else { return false }
+            onEscape()
+            return true
         }
     }
 
     final class Field: NSTextField {
         var caret: NSColor = .textColor
+        var highlight: NSColor = .yellow
         var focusOnAppear = false
 
         override func becomeFirstResponder() -> Bool {
             let became = super.becomeFirstResponder()
-            (currentEditor() as? NSTextView)?.insertionPointColor = caret
+            if let editor = currentEditor() as? NSTextView {
+                editor.insertionPointColor = caret
+                editor.selectedTextAttributes = [.backgroundColor: highlight]
+            }
             return became
         }
 
@@ -781,8 +818,10 @@ struct PlainTextField: NSViewRepresentable {
 
     func updateNSView(_ field: Field, context: Context) {
         context.coordinator.onChange = onChange
+        context.coordinator.onEscape = onEscape
         field.textColor = color
         field.caret = color
+        field.highlight = NSColor(context.environment.palette.highlight)
         field.font = font
         if let placeholder {
             field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [

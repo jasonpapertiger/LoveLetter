@@ -95,6 +95,9 @@ final class ReplyDraft {
     var bodyData: Data
     /// File paths of attachments.
     var attachmentPaths: [String]
+    /// New messages only: the subject and sending account.
+    var subject: String = ""
+    var accountEmail: String = ""
     var updatedAt: Date
 
     init(threadKey: String, mode: String, toText: String, ccText: String, bodyData: Data, attachmentPaths: [String]) {

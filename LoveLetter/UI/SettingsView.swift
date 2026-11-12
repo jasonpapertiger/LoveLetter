@@ -142,7 +142,7 @@ struct ShortcutsLegend: View {
         ]),
         ("Writing", [
             ("R  A  F", "Reply, all, forward"),
-            ("C", "Compose (soon)"),
+            ("C  \u{2318}N", "New message"),
             ("\u{2318}\u{21A9}", "Send"),
             ("\u{2318}B  \u{2318}I", "Bold, italic"),
             ("\u{2318}K", "Link"),

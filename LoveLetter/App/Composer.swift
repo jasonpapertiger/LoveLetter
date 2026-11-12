@@ -5,13 +5,16 @@ import Observation
 @Observable
 @MainActor
 final class Composer: Identifiable {
-    enum Mode: String, Codable { case reply, replyAll, forward }
+    enum Mode: String, Codable { case reply, replyAll, forward, new }
+
+    /// Draft / composer key for a new message (not tied to a thread).
+    static let newMessageKey = "new"
 
     let id = UUID()
     let threadKey: String
     let accountEmail: String
     let mode: Mode
-    let subject: String
+    var subject: String
     /// The message being answered (Message-ID and References for threading).
     let inReplyTo: String?
     let references: String?
@@ -36,7 +39,7 @@ final class Composer: Identifiable {
         self.quotedText = quotedText
         self.toText = to.map(\.headerValue).joined(separator: ", ")
         self.ccText = cc.map(\.headerValue).joined(separator: ", ")
-        self.showsFields = mode == .forward
+        self.showsFields = mode == .forward || mode == .new
         self.body = body
         self.attachments = attachments
     }
@@ -52,7 +55,11 @@ final class Composer: Identifiable {
         return "To " + names.prefix(2).joined(separator: ", ") + " and \(names.count - 2) others"
     }
 
-    var canSend: Bool { !toContacts.isEmpty && (!body.isBlank || quotedText != nil || !attachments.isEmpty) }
+    var canSend: Bool {
+        !toContacts.isEmpty && (!body.isBlank || quotedText != nil || !attachments.isEmpty
+                                || (mode == .new && !subject.trimmingCharacters(in: .whitespaces).isEmpty))
+    }
+    var isNewMessage: Bool { mode == .new }
 }
 
 /// A sent message waiting out its undo window.
