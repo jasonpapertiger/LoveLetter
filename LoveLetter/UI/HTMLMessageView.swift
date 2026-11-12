@@ -60,6 +60,8 @@ struct HTMLWebView: NSViewRepresentable {
         var loaded: (source: Int, reader: Bool, images: Bool)?
         var appliedVariables: [String: String] = [:]
         var isLoaded = false
+        /// Bumped per load, so a slow rule compile for an older load can't overwrite a newer one.
+        var generation = 0
         var height: Binding<CGFloat>
 
         init(height: Binding<CGFloat>) { self.height = height }
@@ -140,10 +142,18 @@ struct HTMLWebView: NSViewRepresentable {
         coordinator.isLoaded = false
         let document = Theme.htmlDocument(source, reader: reader, imagesAllowed: imagesAllowed, variables: variables)
         let imagesAllowed = imagesAllowed
+        coordinator.generation += 1
+        let generation = coordinator.generation
         Task { @MainActor in
             let rules = await HTMLRules.shared.lists(imagesAllowed: imagesAllowed)
+            guard generation == coordinator.generation else { return }
             let controller = view.configuration.userContentController
             controller.removeAllContentRuleLists()
+            guard !rules.isEmpty else {
+                // Without the blocking rules the email could load trackers: show nothing rather than fail open.
+                view.loadHTMLString(Theme.htmlUnavailableDocument, baseURL: nil)
+                return
+            }
             rules.forEach(controller.add)
             view.loadHTMLString(document, baseURL: nil)
         }

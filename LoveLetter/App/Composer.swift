@@ -70,6 +70,13 @@ final class Composer: Identifiable {
     }
     var isNewMessage: Bool { mode == .new }
 
+    /// Anything worth keeping as a draft (a new message's To or Subject counts too).
+    var hasContent: Bool {
+        hasBodyText || !attachments.isEmpty
+            || (isNewMessage && (!subject.trimmingCharacters(in: .whitespaces).isEmpty
+                                 || !toText.trimmingCharacters(in: .whitespaces).isEmpty))
+    }
+
     /// Replaces the body from outside the editor; the editor reloads it.
     func replaceBody(_ body: RichText) {
         self.body = body

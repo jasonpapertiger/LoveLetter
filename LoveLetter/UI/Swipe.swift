@@ -80,13 +80,19 @@ final class SwipeController {
     // MARK: Leaving and coming back
 
     /// Slides a card off toward `edge`, then runs `completion` (which removes it from the list).
+    /// Cards currently sliding out (a second e/# or swipe on them is ignored).
+    @ObservationIgnored private(set) var leaving: Set<String> = []
+
     func slideOut(_ key: String, _ edge: HorizontalEdge, completion: @escaping () -> Void) {
+        guard leaving.insert(key).inserted else { return }
         if activeKey != key { activeKey = key; activeOffset = 0 }
         let distance = (width + 40) * (edge == .trailing ? 1 : -1)
         withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.28)) { activeOffset = distance }
+        if hoveredKey == key { hoveredKey = nil }
         DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.12 : 0.22)) { [weak self] in
             guard let self else { return }
             self.departed[key] = edge
+            self.leaving.remove(key)
             completion()
             self.activeKey = nil
             self.activeOffset = 0
@@ -148,7 +154,9 @@ struct SwipeScrollMonitor: NSViewRepresentable {
             }
             guard event.hasPreciseScrollingDeltas else { return event }
             if event.phase.contains(.began) {
-                key = controller?.hoveredKey
+                // Only gestures that start over the list count (the hovered card may have just left).
+                let point = convert(event.locationInWindow, from: nil)
+                key = bounds.contains(point) ? controller?.hoveredKey : nil
                 horizontal = nil
                 accumulated = .zero
                 lastDelta = 0
@@ -194,6 +202,7 @@ struct ListKeyMonitor: NSViewRepresentable {
     func updateNSView(_ view: MonitorView, context: Context) { view.handler = handler }
 
     final class MonitorView: NSView {
+        nonisolated(unsafe) private static weak var newest: MonitorView?
         var handler: ((NSEvent) -> Bool)?
         private var monitor: Any?
 
@@ -202,8 +211,10 @@ struct ListKeyMonitor: NSViewRepresentable {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
             guard window != nil else { return }
+            Self.newest = self
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, let window = self.window, event.window === window else { return event }
+                // While two lists overlap in a crossfade, only the newest one handles keys.
+                guard let self, self === Self.newest, let window = self.window, event.window === window else { return event }
                 if let text = window.firstResponder as? NSTextView, text.isEditable { return event }
                 return MainActor.assumeIsolated { self.handler?(event) == true } ? nil : event
             }

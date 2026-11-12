@@ -47,6 +47,7 @@ struct ThreadListView: View {
     var body: some View {
         // Filtered once per update (search runs over every cached thread).
         let threads = self.threads
+        ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(spacing: Theme.cardGap) {
                 ForEach(threads, id: \.key) { thread in
@@ -69,6 +70,12 @@ struct ThreadListView: View {
             .animation(search == nil ? Motion.flow(reduceMotion) : nil, value: Self.signature(threads))
         }
         .scrollIndicators(.never)
+        // Keyboard selection (j/k) keeps the selected card in view.
+        .onChange(of: model.selectedThreadKey) { _, key in
+            guard let key, threads.contains(where: { $0.key == key }) else { return }
+            withAnimation(Motion.gentle(reduceMotion)) { proxy.scrollTo(key) }
+        }
+        }
         .background(palette.bg)
         .overlay {
             if threads.isEmpty {
@@ -121,7 +128,9 @@ struct ThreadListView: View {
         switch (event.keyCode, event.characters ?? "") {
         case (125, _), (_, "j"):
             guard !keys.isEmpty else { return true }
-            model.showThread(keys[min((current ?? -1) + 1, keys.count - 1)])
+            let next = min((current ?? -1) + 1, keys.count - 1)
+            if next == keys.count - 1, search == nil, cached.count >= limit { onReachEnd() }
+            model.showThread(keys[next])
         case (126, _), (_, "k"):
             guard !keys.isEmpty else { return true }
             model.showThread(keys[max((current ?? keys.count) - 1, 0)])

@@ -73,8 +73,9 @@ struct EmailContact: Hashable, Sendable, Codable {
             case "\"": inQuotes.toggle(); current.append(char)
             case "<": inAngle = true; current.append(char)
             case ">": inAngle = false; current.append(char)
-            case ",", ";" where !inQuotes && !inAngle:
-                parts.append(current); current = ""
+            case ",", ";":
+                // Separators only count outside quotes and angle brackets ("Doe, Jane" <j@x.com>).
+                if inQuotes || inAngle { current.append(char) } else { parts.append(current); current = "" }
             default: current.append(char)
             }
         }

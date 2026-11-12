@@ -157,6 +157,7 @@ final class AppModel {
             }
         }
         sync.protectedKeys = pendingTriage.map { [$0.threadKey] } ?? []
+        if pendingTriage != nil { syncedDuringTriage = true }
 
         let target = selection ?? .unifiedInbox
         let accounts = (try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? []
@@ -274,12 +275,14 @@ final class AppModel {
             return (remote.messages ?? []).map { ThreadMessage(gmail: $0, me: account) }
         } catch is CancellationError {
             return []
+        } catch let error as URLError where error.code == .cancelled {
+            // Moving on to another thread cancels this load; not an error.
+            return []
         } catch AuthError.signedOut {
-            (try? context.fetch(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == account })))?
-                .first?.needsReauth = true
+            setNeedsReauth(true, for: account)
             return []
         } catch {
-            lastError = error.localizedDescription
+            if !Task.isCancelled { lastError = error.localizedDescription }
             return []
         }
     }
@@ -364,13 +367,17 @@ final class AppModel {
     /// A short muted note at the bottom of the list ("Search is coming soon").
     private(set) var listNote: String?
     private var triageTask: Task<Void, Never>?
+    /// A sync ran while an archive/delete was waiting (its counts came from the server).
+    private var syncedDuringTriage = false
     private var noteTask: Task<Void, Never>?
 
     /// Archive (remove from Inbox) or delete (to Trash) right away in the cache; Gmail follows after the undo window.
     /// `next` is the thread to select if this one was open.
     func triage(_ kind: TriageKind, _ key: String, next: String?) {
-        guard let thread = cachedThread(key) else { return }
+        // Pressing e/# again on a thread that's already leaving does nothing.
+        guard pendingTriage?.threadKey != key, let thread = cachedThread(key) else { return }
         commitPendingTriage()
+        syncedDuringTriage = false
         let previous = thread.labelIds
         let wasOpen = selectedThreadKey == key
         var labels = previous.filter { $0 != "INBOX" }
@@ -394,7 +401,10 @@ final class AppModel {
         triageTask?.cancel()
         pendingTriage = nil
         thread.setLabels(pending.previousLabels)
-        adjustInboxUnread(thread, adding: pending.previousLabels.contains("INBOX") && thread.isUnread)
+        // A sync during the window already brought the server's count (which never saw the archive).
+        if !syncedDuringTriage {
+            adjustInboxUnread(thread, adding: pending.previousLabels.contains("INBOX") && thread.isUnread)
+        }
         try? context.save()
         if pending.wasOpen { showThread(pending.threadKey) }
     }
@@ -406,6 +416,7 @@ final class AppModel {
         guard let thread = cachedThread(pending.threadKey), !DemoData.isDemo(thread.accountEmail) else { return }
         let client = GmailClient(email: thread.accountEmail)
         let id = thread.threadId
+        let key = pending.threadKey
         Task {
             do {
                 switch pending.kind {
@@ -413,8 +424,10 @@ final class AppModel {
                 case .delete: try await client.trashThread(id: id)
                 }
             } catch {
-                // Put it back where it was.
+                // Put it back where it was (re-fetched: it may have been removed meanwhile).
+                guard let thread = cachedThread(key) else { return }
                 thread.setLabels(pending.previousLabels)
+                adjustInboxUnread(thread, adding: pending.previousLabels.contains("INBOX") && thread.isUnread)
                 try? context.save()
                 lastError = "Couldn't \(pending.kind == .archive ? "archive" : "delete") that conversation: \(error.localizedDescription)"
             }
@@ -451,11 +464,17 @@ final class AppModel {
         guard !DemoData.isDemo(thread.accountEmail) else { return }
         let client = GmailClient(email: thread.accountEmail)
         let id = thread.threadId
+        let key = thread.key
         Task {
             do {
                 try await client.modifyThread(id: id, add: add, remove: remove)
             } catch {
+                guard let thread = cachedThread(key) else { return }
+                let wasUnread = thread.isUnread
                 thread.setLabels(previous)
+                if previous.contains("INBOX"), wasUnread != thread.isUnread {
+                    adjustInboxUnread(thread, adding: thread.isUnread, removing: !thread.isUnread)
+                }
                 try? context.save()
                 lastError = "Couldn't update that conversation: \(error.localizedDescription)"
             }
@@ -501,7 +520,8 @@ final class AppModel {
     /// Opens the composer for the open thread: restores its saved draft if there is one, otherwise starts fresh.
     func startComposer(_ mode: Composer.Mode) {
         if mode == .new { return startNewMessage() }
-        guard let open = openThread, let thread = cachedThread(open.key) else { return }
+        // Wait for the messages: recipients and threading headers come from them.
+        guard let open = openThread, !open.isLoading, !open.messages.isEmpty, let thread = cachedThread(open.key) else { return }
         if let composer, composer.threadKey == open.key { return }
         if let restored = restoreDraft(for: thread, open: open) {
             composer = restored
@@ -559,7 +579,7 @@ final class AppModel {
         guard let composer else { return }
         draftSaveTask?.cancel()
         composer.syncBody()
-        if composer.body.isBlank && composer.attachments.isEmpty {
+        if !composer.hasContent {
             deleteDraft(composer.threadKey)
         } else {
             saveDraft(composer)
@@ -620,7 +640,8 @@ final class AppModel {
         guard let messageId = attachment.gmailMessageId, let attachmentId = attachment.gmailAttachmentId,
               let account = cachedThread(threadKey)?.accountEmail else { throw CocoaError(.fileNoSuchFile) }
         let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Attachments/\(messageId)", isDirectory: true)
+            .appendingPathComponent("Attachments/\(messageId)/\(attachment.gmailAttachmentId?.prefix(24) ?? "0")",
+                                     isDirectory: true)
         let file = folder.appendingPathComponent(attachment.filename.replacingOccurrences(of: "/", with: "-"))
         if FileManager.default.fileExists(atPath: file.path) { return file }
         let data = try await GmailClient(email: account).attachment(messageId: messageId, attachmentId: attachmentId)
@@ -657,10 +678,29 @@ final class AppModel {
         try? context.save()
     }
 
+    /// Attachments are copied into the app's own folder: the sandbox only grants access to a picked or dropped file
+    /// for this launch, and drafts must still be able to send it after a relaunch.
     func addAttachments(_ urls: [URL]) {
         guard let composer else { return }
-        composer.attachments += urls.filter { url in !composer.attachments.contains(url) }
+        let copies = urls.compactMap { url -> URL? in
+            do { return try Self.keepAttachment(url) } catch {
+                lastError = "Couldn't attach \(url.lastPathComponent): \(error.localizedDescription)"
+                return nil
+            }
+        }
+        composer.attachments += copies.filter { url in !composer.attachments.contains(url) }
         composerDidChange()
+    }
+
+    static func keepAttachment(_ url: URL) throws -> URL {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Outgoing/\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let copy = folder.appendingPathComponent(url.lastPathComponent)
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        try FileManager.default.copyItem(at: url, to: copy)
+        return copy
     }
 
     func removeAttachment(_ url: URL) {
@@ -673,6 +713,8 @@ final class AppModel {
         composer?.syncBody()
         guard let composer, composer.canSend else { return }
         draftSaveTask?.cancel()
+        // A send already waiting out its undo window goes now, rather than being replaced.
+        flushPendingSend()
         let localId = "local-\(UUID().uuidString)"
         let sent = ThreadMessage(id: localId, from: "me",
                                  to: composer.toContacts.map(\.displayName).joined(separator: ", "),
@@ -682,15 +724,34 @@ final class AppModel {
         if !composer.isNewMessage, openThread?.key == composer.threadKey { openThread?.messages.append(sent) }
         deleteDraft(composer.threadKey)
         undoSnapshot = composer
+        pendingOptimistic = sent
         self.composer = nil
         pendingSend = PendingSend(threadKey: composer.threadKey, messageId: localId)
 
-        pendingSendTask?.cancel()
         pendingSendTask = Task {
             try? await Task.sleep(for: Self.undoWindow)
             guard !Task.isCancelled else { return }
-            await deliver(composer, optimistic: sent)
+            startDelivery()
         }
+    }
+
+    @ObservationIgnored private var pendingOptimistic: ThreadMessage?
+
+    /// Ends the undo window and sends. From here on Undo is gone (the message is on its way).
+    private func startDelivery() {
+        guard let composer = undoSnapshot, let optimistic = pendingOptimistic, pendingSend?.messageId == optimistic.id
+        else { return }
+        pendingSend = nil
+        undoSnapshot = nil
+        pendingOptimistic = nil
+        Task { await deliver(composer, optimistic: optimistic) }
+    }
+
+    /// Sends a waiting message immediately (another send is starting).
+    private func flushPendingSend() {
+        guard pendingSend != nil else { return }
+        pendingSendTask?.cancel()
+        startDelivery()
     }
 
     func undoSend() {
@@ -698,6 +759,7 @@ final class AppModel {
         pendingSendTask?.cancel()
         pendingSend = nil
         undoSnapshot = nil
+        pendingOptimistic = nil
         if snapshot.isNewMessage {
             if composer != nil { collapseComposer() }
             composer = snapshot
@@ -712,10 +774,6 @@ final class AppModel {
     }
 
     private func deliver(_ composer: Composer, optimistic: ThreadMessage) async {
-        defer {
-            if pendingSend?.messageId == optimistic.id { pendingSend = nil }
-            undoSnapshot = nil
-        }
         if composer.isNewMessage { return await deliverNew(composer, optimistic: optimistic) }
         guard let thread = cachedThread(composer.threadKey) else { return }
 
@@ -737,10 +795,9 @@ final class AppModel {
             await refresh()
         } catch {
             lastError = "Couldn't send: \(error.localizedDescription)"
-            if openThread?.key == thread.key {
-                openThread?.messages.removeAll { $0.id == optimistic.id }
-                self.composer = composer
-            }
+            if openThread?.key == thread.key { openThread?.messages.removeAll { $0.id == optimistic.id } }
+            // Bring the reply back unless something else is being written; either way it's kept as a draft.
+            if self.composer == nil, openThread?.key == thread.key { self.composer = composer }
             saveDraft(composer)
         }
     }
@@ -792,7 +849,8 @@ final class AppModel {
     private func makeComposer(_ mode: Composer.Mode, thread: MailThread, open: OpenThread) -> Composer {
         let me = thread.accountEmail
         let messages = open.messages
-        let last = messages.last
+        // Thread onto the newest message that has a Message-ID (not a just-sent local copy).
+        let last = messages.last(where: { $0.messageIdHeader != nil }) ?? messages.last
         let target = messages.last(where: { !$0.isFromMe }) ?? last
         func contact(_ name: String) -> EmailContact {
             let slug = name.lowercased().split(separator: " ").first.map(String.init) ?? "someone"

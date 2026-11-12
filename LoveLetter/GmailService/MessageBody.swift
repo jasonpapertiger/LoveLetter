@@ -43,11 +43,35 @@ extension GmailMessage {
 }
 
 extension GmailMessagePart {
+    /// The charset parameter of this part's Content-Type, if any ("utf-8", "windows-1252", "shift_jis"…).
+    var charset: String? {
+        guard let contentType = headers?.first(where: { $0.name.caseInsensitiveCompare("Content-Type") == .orderedSame })?.value,
+              let range = contentType.range(of: "charset\\s*=\\s*\"?([^\";\\s]+)", options: [.regularExpression, .caseInsensitive])
+        else { return nil }
+        let match = String(contentType[range])
+        return match.split(separator: "=", maxSplits: 1).last.map {
+            $0.trimmingCharacters(in: CharacterSet(charactersIn: "\" ").union(.whitespaces))
+        }
+    }
+
+    /// Text in its declared charset; UTF-8, then Windows-1252 (a superset of Latin-1 used by most mislabeled mail).
+    static func decode(_ data: Data, charset: String?) -> String? {
+        if let charset {
+            let cfEncoding = CFStringConvertIANACharSetNameToEncoding(charset as CFString)
+            if cfEncoding != kCFStringEncodingInvalidId {
+                let encoding = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cfEncoding))
+                if let text = String(data: data, encoding: encoding) { return text }
+            }
+        }
+        return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252)
+            ?? String(data: data, encoding: .isoLatin1)
+    }
+
     /// Depth-first search for the first part of a MIME type that carries inline data (attachments skipped).
     func firstDecodedBody(mimeType wanted: String) -> String? {
         if mimeType?.lowercased() == wanted, (filename ?? "").isEmpty,
            let data = body?.data, let decoded = Data(base64URLEncoded: data) {
-            return String(data: decoded, encoding: .utf8) ?? String(data: decoded, encoding: .isoLatin1)
+            return Self.decode(decoded, charset: charset)
         }
         for part in parts ?? [] {
             if let found = part.firstDecodedBody(mimeType: wanted) { return found }

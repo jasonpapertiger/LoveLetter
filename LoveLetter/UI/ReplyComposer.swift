@@ -164,7 +164,7 @@ struct ComposerView: View {
             .help("Attach files")
             .accessibilityLabel("Attach files")
             Button("Discard") {
-                if !composer.hasBodyText && composer.attachments.isEmpty {
+                if !composer.hasContent {
                     withAnimation(Motion.flow(reduceMotion)) { model.discardComposer() }
                 } else {
                     confirmsDiscard = true
@@ -281,7 +281,7 @@ struct FormatBar: View {
                     .frame(width: 180)
                     .focused($urlFocused)
                     .onSubmit { controller.applyLink(url); url = "" }
-                    .onExitCommand { controller.isEditingLink = false }
+                    .onExitCommand { controller.endLinkEditing() }
                     .onAppear { url = controller.currentLink ?? ""; DispatchQueue.main.async { urlFocused = true } }
                     .padding(.horizontal, 8)
             } else {
@@ -291,7 +291,7 @@ struct FormatBar: View {
                 Button { controller.toggleItalic() } label: { Text("I").font(.system(size: 12, design: .serif).italic()) }
                     .buttonStyle(ReaderControlButtonStyle())
                     .accessibilityLabel("Italic")
-                Button { controller.isEditingLink = true } label: { Image(systemName: "link").font(.system(size: 11)) }
+                Button { controller.startLinkEditing() } label: { Image(systemName: "link").font(.system(size: 11)) }
                     .buttonStyle(ReaderControlButtonStyle())
                     .accessibilityLabel("Link")
             }
@@ -337,12 +337,34 @@ final class EditorController {
     var isEditingLink = false
     @ObservationIgnored weak var textView: ComposerTextView?
 
+    /// The text the link will go on, remembered while focus is in the link field.
+    @ObservationIgnored private var linkRange: NSRange?
+
     var currentLink: String? { textView?.linkAtSelection }
     func toggleBold() { textView?.toggleTrait(.llBold) }
     func toggleItalic() { textView?.toggleTrait(.llItalic) }
+
+    /// Opens the link field, keeping the editor's selection while focus moves into it.
+    func startLinkEditing() {
+        guard let textView, textView.selectedRange().length > 0 else { return }
+        linkRange = textView.selectedRange()
+        textView.keepsSelectionOnResign = true
+        isEditingLink = true
+    }
+
     func applyLink(_ url: String) {
-        textView?.applyLink(url.trimmingCharacters(in: .whitespaces))
+        if let textView, let range = linkRange {
+            textView.applyLink(url.trimmingCharacters(in: .whitespaces), to: range)
+        }
+        endLinkEditing()
+    }
+
+    func endLinkEditing() {
         isEditingLink = false
+        linkRange = nil
+        guard let textView else { return }
+        textView.keepsSelectionOnResign = false
+        textView.window?.makeFirstResponder(textView)
     }
 }
 
@@ -390,11 +412,11 @@ struct ComposerEditor: NSViewRepresentable {
         composer.bodyReader = { [weak view] in Theme.richText(from: view?.textStorage ?? NSAttributedString()) }
         view.onSend = { withAnimation(Motion.flow(reduceMotion)) { model.sendComposer() } }
         view.onEscape = { withAnimation(Motion.flow(reduceMotion)) { model.collapseComposer() } }
-        view.onRequestLink = { controller.isEditingLink = true }
+        view.onRequestLink = { controller.startLinkEditing() }
         view.onSelectionRect = { rect in
             withAnimation(Motion.gentle(reduceMotion)) {
                 controller.selectionRect = rect
-                if rect == nil { controller.isEditingLink = false }
+                if rect == nil, controller.isEditingLink { controller.endLinkEditing() }
             }
         }
 
@@ -486,9 +508,12 @@ final class ComposerTextView: ReadingTextView {
         }
     }
 
-    /// Clicking into the composer shouldn't clear its own text when another block had the selection.
+    /// Leaving the editor hides the format bar, except when focus is moving into its link field.
     override func resignFirstResponder() -> Bool {
-        onSelectionRect?(nil)
+        if !keepsSelectionOnResign {
+            lastReportedRect = nil
+            onSelectionRect?(nil)
+        }
         return super.resignFirstResponder()
     }
 
@@ -694,9 +719,9 @@ final class ComposerTextView: ReadingTextView {
         return textStorage.attribute(.link, at: range.location, effectiveRange: nil).map { "\($0)" }
     }
 
-    func applyLink(_ url: String) {
-        let range = selectedRange()
-        guard range.length > 0, let textStorage, shouldChangeText(in: range, replacementString: nil) else { return }
+    func applyLink(_ url: String, to range: NSRange) {
+        guard range.length > 0, NSMaxRange(range) <= (string as NSString).length, let textStorage,
+              shouldChangeText(in: range, replacementString: nil) else { return }
         if url.isEmpty {
             textStorage.removeAttribute(.link, range: range)
         } else {
@@ -705,7 +730,7 @@ final class ComposerTextView: ReadingTextView {
         }
         restyle()
         didChangeText()
-        window?.makeFirstResponder(self)
+        setSelectedRange(range)
     }
 }
 

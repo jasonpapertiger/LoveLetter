@@ -380,8 +380,11 @@ class ReadingTextView: NSTextView {
         return super.becomeFirstResponder()
     }
 
+    /// Set while focus moves to a control that acts on this selection (the composer's link field).
+    var keepsSelectionOnResign = false
+
     override func resignFirstResponder() -> Bool {
-        clearSelection()
+        if !keepsSelectionOnResign { clearSelection() }
         return super.resignFirstResponder()
     }
 }

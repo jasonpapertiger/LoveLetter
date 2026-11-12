@@ -99,6 +99,10 @@ enum Theme {
 
     /// A full HTML document for a sanitized email. Reader view sets it in the app's typography and colors
     /// (overriding the email's own); original keeps the email's styling on its own white page.
+    /// Shown instead of an email if the network-blocking rules couldn't be prepared.
+    static let htmlUnavailableDocument = "<!doctype html><html><body style='font: 13px -apple-system; color: #8C8273'>"
+        + "This email couldn't be shown safely.</body></html>"
+
     /// The palette- and size-dependent values the HTML stylesheet reads as CSS variables. Changing Warmth, Dark
     /// Mode or Text size updates these in place (no reload).
     static func htmlVariables(palette: Palette, size: Double) -> [String: String] {
