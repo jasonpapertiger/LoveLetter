@@ -8,7 +8,7 @@ struct MailView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: Theme.paneGutter) {
             VStack(spacing: 0) {
                 ChromeBar { RefreshButton() }
                 SidebarView()

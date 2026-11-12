@@ -67,6 +67,8 @@ enum Theme {
     static let cardRadius: CGFloat = 12
     static let cardInset: CGFloat = 14
     static let cardGap: CGFloat = 12
+    /// Space between the three panes, which have no dividing lines.
+    static let paneGutter: CGFloat = 10
 
     // Metrics
     static let hairline: CGFloat = 1
