@@ -88,6 +88,13 @@ struct HTMLWebView: NSViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             isLoaded = true
+            if loaded?.reader == false {
+                // On the sheet, the sender's outer backdrop (a colored band around their card) goes.
+                webView.evaluateJavaScript(HTMLWebView.dropBackdropScript) { [weak self, weak webView] _, _ in
+                    guard let self, let webView else { return }
+                    self.measure(webView)
+                }
+            }
             measure(webView)
             // Allowed images arrive after the document; measure again once they've had a moment.
             for delay in [0.3, 1.0, 2.5] {
@@ -187,6 +194,48 @@ struct HTMLWebView: NSViewRepresentable {
             view.loadHTMLString(document, baseURL: nil)
         }
     }
+}
+
+extension HTMLWebView {
+    /// Many designed emails wrap a white card in a full-width colored backdrop with padding, which would show as
+    /// bands inside the sheet. Walks the single-child chain from <body>; if a wrapper with a background holds a
+    /// deeper element with a different background (the card), the wrappers become transparent and lose their
+    /// vertical padding/margins and empty spacer rows. An email that is one background throughout is untouched.
+    static let dropBackdropScript = """
+    (function(){
+      var body = document.body; if (!body) return 0;
+      function bg(e){ var c = getComputedStyle(e).backgroundColor; return (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') ? c : null; }
+      function empty(e){ return !(e.innerText || '').trim() && !e.querySelector('img,svg,video,hr') && e.offsetHeight < 60; }
+      function visible(e){ return e.offsetHeight > 0 && ['STYLE','SCRIPT','META','TITLE'].indexOf(e.tagName) < 0; }
+      var chain = [body], e = body;
+      for (var i = 0; i < 16; i++) {
+        var kids = Array.prototype.filter.call(e.children, visible);
+        var spacers = [];
+        while (kids.length > 1 && empty(kids[0])) spacers.push(kids.shift());
+        while (kids.length > 1 && empty(kids[kids.length - 1])) spacers.push(kids.pop());
+        if (kids.length !== 1) break;
+        e.__spacers = spacers; e = kids[0]; chain.push(e);
+      }
+      var backdrop = null, card = -1;
+      for (var j = 0; j < chain.length; j++) {
+        var c = bg(chain[j]);
+        if (!c) continue;
+        if (backdrop === null) backdrop = c;
+        else if (c !== backdrop) { card = j; break; }
+      }
+      if (card < 0) return 0;
+      for (var k = 0; k < card; k++) {
+        var w = chain[k], st = w.style;
+        st.setProperty('background', 'transparent', 'important');
+        w.removeAttribute('bgcolor');
+        ['padding-top','padding-bottom','margin-top','margin-bottom'].forEach(function(p){ st.setProperty(p, '0', 'important'); });
+        if (w.tagName === 'TABLE') { w.setAttribute('cellpadding', '0'); w.setAttribute('cellspacing', '0'); }
+        (w.__spacers || []).forEach(function(s){ s.style.setProperty('display', 'none', 'important'); });
+      }
+      ['margin-top','margin-bottom'].forEach(function(p){ chain[card].style.setProperty(p, '0', 'important'); });
+      return card;
+    })()
+    """
 }
 
 /// Compiled WebKit content rules: block every network load, or everything but images.
