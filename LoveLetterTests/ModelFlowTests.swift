@@ -226,3 +226,51 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(snapshot.matches(all, dataVersion: 1, matcher: SearchMatcher("lisbon"), remote: []).count, 0)
     }
 }
+
+/// Demo replies survive a relaunch, and a card whose count disagrees with its messages is corrected.
+@MainActor
+final class DemoOutboxTests: XCTestCase {
+    func testSentReplyIsStillThereAfterRelaunch() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("outbox-\(UUID().uuidString).json")
+        DemoOutbox.fileURL = file
+        AppModel.undoWindow = .milliseconds(200)
+        defer { DemoOutbox.fileURL = nil; AppModel.undoWindow = .seconds(5); try? FileManager.default.removeItem(at: file) }
+
+        let container = try ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self, ReplyDraft.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let key = MailThread.key(DemoData.personal, "demo-1")
+        let model = AppModel(container: container)
+        model.showThread(key)
+        let firstDate = model.openThread!.messages.first!.date
+        model.startComposer(.reply)
+        model.setComposerBody(RichText(runs: [.init(text: "hh")]))
+        model.sendComposer()
+        XCTAssertEqual(model.openThread?.messages.last?.bodyText, "hh", "shows in the open thread right away")
+        try await Task.sleep(for: .milliseconds(500))
+
+        let relaunched = AppModel(container: container)
+        relaunched.showThread(key)
+        let messages = try XCTUnwrap(relaunched.openThread?.messages)
+        XCTAssertEqual(messages.count, 4)
+        XCTAssertEqual(messages.last?.bodyText, "hh")
+        XCTAssertTrue(messages.last!.isFromMe)
+        XCTAssertEqual(messages.first!.date, firstDate, "the earlier messages keep their times")
+        let thread = try XCTUnwrap(try container.mainContext.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.key == key })).first)
+        XCTAssertEqual(thread.messageCount, 4)
+        XCTAssertTrue(thread.lastFromMe)
+    }
+
+    func testCountMismatchIsCorrected() throws {
+        DemoOutbox.fileURL = nil
+        let container = try ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self, ReplyDraft.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let model = AppModel(container: container)
+        let key = MailThread.key(DemoData.personal, "demo-1")
+        let thread = try XCTUnwrap(try container.mainContext.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.key == key })).first)
+        thread.messageCount = 4
+        thread.snippet = "hh"
+        model.showThread(key)
+        XCTAssertEqual(thread.messageCount, 3)
+        XCTAssertNotEqual(thread.snippet, "hh")
+    }
+}

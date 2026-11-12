@@ -243,9 +243,9 @@ final class AppModel {
         }
         if DemoData.isDemo(thread.accountEmail) {
             // Demo messages are local: open with them already in place, so the pane lands on the newest one.
-            openThread = OpenThread(key: key, subject: thread.subject,
-                                    messages: demoMessages(thread),
-                                    isLoading: false)
+            let messages = demoMessages(thread)
+            reconcileDemoThread(thread, with: messages)
+            openThread = OpenThread(key: key, subject: thread.subject, messages: messages, isLoading: false)
             setUnread(false, thread: thread)
             return
         }
@@ -625,8 +625,8 @@ final class AppModel {
     private var undoSnapshot: Composer?
     private var draftSaveTask: Task<Void, Never>?
     /// Demo mode: replies sent this session, and each thread's original last date (its script's anchor).
-    private var demoSent: [String: [ThreadMessage]] = [:]
-    private var demoAnchors: [String: Date] = [:]
+    /// Demo mode: what you've sent, kept across relaunches.
+    private var demoOutbox = DemoOutbox.load()
 
     /// Opens the composer for the open thread: restores its saved draft if there is one, otherwise starts fresh.
     func startComposer(_ mode: Composer.Mode) {
@@ -889,8 +889,10 @@ final class AppModel {
         guard let thread = cachedThread(composer.threadKey) else { return }
 
         if DemoData.isDemo(thread.accountEmail) {
-            if demoAnchors[thread.key] == nil { demoAnchors[thread.key] = thread.lastDate }
-            demoSent[thread.key, default: []].append(optimistic)
+            if demoOutbox.anchors[thread.key] == nil { demoOutbox.anchors[thread.key] = thread.lastDate }
+            demoOutbox.sent.append(.init(threadKey: thread.key, id: optimistic.id, to: optimistic.to,
+                                         date: optimistic.date, body: optimistic.bodyText))
+            demoOutbox.save()
             thread.lastFromMe = true
             thread.snippet = String(optimistic.bodyText.prefix(140))
             thread.lastDate = optimistic.date
@@ -926,7 +928,9 @@ final class AppModel {
             thread.lastDate = optimistic.date
             thread.messageCount = 1
             context.insert(thread)
-            demoSent[thread.key] = [optimistic]
+            demoOutbox.sent.append(.init(threadKey: thread.key, id: optimistic.id, to: optimistic.to,
+                                         date: optimistic.date, body: optimistic.bodyText))
+            demoOutbox.save()
             try? context.save()
             return
         }
@@ -1088,9 +1092,22 @@ final class AppModel {
         return base
     }
 
+    /// Keeps a demo card in step with its messages (count, preview, "you replied"), e.g. after an older build
+    /// lost a sent reply on relaunch.
+    private func reconcileDemoThread(_ thread: MailThread, with messages: [ThreadMessage]) {
+        guard let last = messages.last else { return }
+        if thread.messageCount != messages.count {
+            thread.messageCount = messages.count
+            let snippet = String(last.paragraphs.joined(separator: " ").prefix(140))
+            if !snippet.isEmpty { thread.snippet = snippet }
+        }
+        if thread.lastFromMe != last.isFromMe { thread.lastFromMe = last.isFromMe }
+        if context.hasChanges { try? context.save() }
+    }
+
     private func demoMessages(_ thread: MailThread) -> [ThreadMessage] {
-        DemoData.messages(threadId: thread.threadId, lastDate: demoAnchors[thread.key] ?? thread.lastDate)
-            + (demoSent[thread.key] ?? [])
+        DemoData.messages(threadId: thread.threadId, lastDate: demoOutbox.anchors[thread.key] ?? thread.lastDate)
+            + demoOutbox.messages(for: thread.key)
     }
 
     // MARK: - Reader settings
