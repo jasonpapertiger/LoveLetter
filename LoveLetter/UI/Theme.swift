@@ -65,8 +65,8 @@ enum Theme {
 
     // Thread list cards
     static let cardRadius: CGFloat = 12
-    static let cardInset: CGFloat = 10
-    static let cardGap: CGFloat = 6
+    static let cardInset: CGFloat = 14
+    static let cardGap: CGFloat = 12
 
     // Metrics
     static let hairline: CGFloat = 1

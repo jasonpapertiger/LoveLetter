@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Three panes separated by full-height hairlines: sidebar, thread list, reading pane.
+/// Three open panes on one continuous background, no dividing lines: sidebar, thread list, reading pane.
 /// There's no toolbar; each column starts with a quiet chrome bar (window drag area, traffic lights over the sidebar).
 struct MailView: View {
     @Environment(\.palette) private var palette
@@ -14,7 +14,6 @@ struct MailView: View {
                 SidebarView()
             }
             .frame(width: Theme.sidebarWidth)
-            Hairline(vertical: true)
             VStack(spacing: 0) {
                 ChromeBar { EmptyView() }
                 Group {
@@ -29,7 +28,6 @@ struct MailView: View {
                 .animation(Motion.gentle(reduceMotion), value: model.selection)
             }
             .frame(width: Theme.listWidth)
-            Hairline(vertical: true)
             VStack(spacing: 0) {
                 ChromeBar { ReaderControls() }
                 ReadingPane()
