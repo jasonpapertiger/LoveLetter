@@ -18,7 +18,7 @@ struct MailView: View {
             // Sidebar: one animated width (0 <-> sidebar + gutter) drives the collapse; the content keeps its
             // own width and is clipped, so nothing squeezes and the columns to the right move in lockstep.
             VStack(spacing: 0) {
-                ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset, centerY: Theme.readerControlsCenterY) {
+                ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) {
                     if !collapsed { refresh }
                 }
                 SidebarView()
@@ -35,7 +35,7 @@ struct MailView: View {
             #endif
 
             VStack(spacing: 0) {
-                ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset, centerY: Theme.readerControlsCenterY) {
+                ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) {
                     HStack(spacing: Theme.chromeIconSpacing) {
                         if collapsed { refresh }
                         QuietIconButton(systemName: "square.and.pencil", label: "New message", shortcut: "C") {
@@ -89,7 +89,7 @@ struct MailView: View {
             SidebarToggleButton()
                 .frame(height: Theme.chromeControlHeight)
                 .offset(x: trafficLightMaxX + Theme.sidebarToggleGap,
-                        y: Theme.readerControlsCenterY - Theme.chromeControlHeight / 2)
+                        y: trafficLightCenterY - Theme.chromeControlHeight / 2)
         }
         .overlay { panels }
         // A very faint paper grain over everything, panels included (fixed to the window, ignores the mouse).
@@ -138,7 +138,7 @@ struct MailView: View {
                     .modifier(LayoutProbe.FrameLogger(name: "readerPanel"))
                     #endif
                     .background(PanelEscapeCatcher(close: close))
-                    .padding(.top, Theme.readerControlsCenterY + Theme.chromeControlHeight / 2 + Theme.panelGap)
+                    .padding(.top, trafficLightCenterY + Theme.chromeControlHeight / 2 + Theme.panelGap)
                     .padding(.trailing, Theme.panelEdgeInset)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .transition(Motion.panel(reduceMotion, anchor: .topTrailing))

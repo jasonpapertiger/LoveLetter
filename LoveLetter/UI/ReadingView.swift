@@ -423,13 +423,14 @@ struct ScheduledActions: View {
 /// trash lined up with the email's right edge (the trash glyph ends where the text column ends).
 struct ReadingChrome: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.trafficLightCenterY) private var trafficLightCenterY
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
             ZStack(alignment: .topLeading) {
-                ChromeBar(centerY: Theme.readerControlsCenterY) {
+                ChromeBar {
                     HStack(spacing: Theme.chromeRuleGap - Theme.chromeAaInkInset) {
                         ChromeRule()
                         ReaderControls()
@@ -437,7 +438,7 @@ struct ReadingChrome: View {
                 }
                 if showsTriage {
                     ThreadTriageButtons()
-                        .position(x: Self.triageCenterX(paneWidth: width), y: Theme.readerControlsCenterY)
+                        .position(x: Self.triageCenterX(paneWidth: width), y: trafficLightCenterY)
                         .transition(.opacity)
                 }
             }

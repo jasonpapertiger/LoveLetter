@@ -391,8 +391,6 @@ enum Theme {
     static let keyCapMinWidth: CGFloat = 52
     /// Gap between the traffic lights and the sidebar toggle.
     static let sidebarToggleGap: CGFloat = 10
-    /// "Aa" in the reading pane is centered here (points from the top), set by eye: lower than the traffic lights.
-    static let readerControlsCenterY: CGFloat = 24
 
     // Thread list cards
     static let cardRadius: CGFloat = 12
@@ -1136,7 +1134,9 @@ struct TrafficLightReader: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         let view = ReaderView()
         view.onWindow = { window in
-            guard let button = window.standardWindowButton(.closeButton),
+            // In full screen the buttons hide (and move): keep the windowed position so the icon line stays put.
+            guard !window.styleMask.contains(.fullScreen),
+                  let button = window.standardWindowButton(.closeButton),
                   let content = window.contentView else { return }
             let rect = button.convert(button.bounds, to: nil)
             let fromTop = (content.bounds.height - rect.midY).rounded()
