@@ -100,8 +100,10 @@ enum Theme {
     /// A full HTML document for a sanitized email. Reader view sets it in the app's typography and colors
     /// (overriding the email's own); original keeps the email's styling on its own white page.
     // Designed emails sit on a white sheet: rounded, padded, no outline or shadow.
-    static let htmlSheetRadius: CGFloat = 14
-    static let htmlSheetPadding: CGFloat = 24
+    static let htmlSheetRadius: CGFloat = 22
+    static let htmlSheetPadding: CGFloat = 14
+    /// The email's own corners, concentric with the sheet's.
+    static var htmlSheetInnerRadius: CGFloat { htmlSheetRadius - htmlSheetPadding }
     /// 600-700 px designs plus the padding on both sides.
     static let htmlSheetMaxWidth: CGFloat = 720
     static let htmlSheetDarkBrightness = 0.9
@@ -174,7 +176,8 @@ enum Theme {
             :root { \(htmlVariablesCSS(variables)) }
             html { background: #ffffff; filter: brightness(var(--ll-dim)); overflow: hidden;
                    padding: \(Int(htmlSheetPadding))px !important; }
-            body { margin: 0 !important; overflow: hidden; }
+            body { margin: 0 !important; overflow: hidden; border-radius: \(Int(htmlSheetInnerRadius))px;
+                   clip-path: inset(0 round \(Int(htmlSheetInnerRadius))px); }
             img { max-width: 100%; height: auto; }
             ::selection { background: var(--ll-hl); }
             \(hideRemote)
