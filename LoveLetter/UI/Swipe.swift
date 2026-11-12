@@ -23,7 +23,22 @@ final class SwipeController {
     func offset(for key: String) -> CGFloat { key == activeKey ? activeOffset : 0 }
 
     func hover(_ key: String, _ inside: Bool) {
-        if inside { hoveredKey = key } else if hoveredKey == key { hoveredKey = nil }
+        if inside { hoveredKey = key; hoverSuspendedAt = nil } else if hoveredKey == key { hoveredKey = nil }
+    }
+
+    /// After j/k (or a scroll under a still pointer) the card under the pointer isn't the target any more, until
+    /// the mouse moves again.
+    @ObservationIgnored private var hoverSuspendedAt: NSPoint?
+
+    func suspendHover() { hoverSuspendedAt = NSEvent.mouseLocation }
+
+    /// The hovered card, unless hover is suspended and the pointer hasn't moved since.
+    var effectiveHoveredKey: String? {
+        if let point = hoverSuspendedAt {
+            guard NSEvent.mouseLocation != point else { return nil }
+            hoverSuspendedAt = nil
+        }
+        return hoveredKey
     }
 
     /// True while a card is mid-swipe (or just released), so the swipe doesn't also count as a click.
@@ -170,9 +185,10 @@ struct SwipeScrollMonitor: NSViewRepresentable {
                 // The momentum after a horizontal swipe is swallowed through its last event.
                 let swallow = swallowingMomentum
                 if event.momentumPhase.contains(.ended) || event.momentumPhase.contains(.cancelled) { swallowingMomentum = false }
+                if !swallow { controller?.suspendHover() }
                 return swallow
             }
-            guard event.hasPreciseScrollingDeltas else { return false }
+            guard event.hasPreciseScrollingDeltas else { controller?.suspendHover(); return false }
             if event.phase.contains(.began) {
                 // Only gestures that start over the list count (the hovered card may have just left).
                 let point = convert(event.locationInWindow, from: nil)
@@ -193,11 +209,12 @@ struct SwipeScrollMonitor: NSViewRepresentable {
                 guard abs(accumulated.width) + abs(accumulated.height) > 8 else { return false }
                 // Clearly sideways before it counts as a swipe; anything diagonal stays a scroll.
                 horizontal = abs(accumulated.width) > abs(accumulated.height) * 1.8
-                guard horizontal == true else { return false }
+                // A vertical scroll moves cards out from under a still pointer.
+                guard horizontal == true else { controller.suspendHover(); return false }
                 controller.move(key, by: accumulated.width)
                 return true
             }
-            guard horizontal == true else { return false }
+            guard horizontal == true else { controller.suspendHover(); return false }
 
             if event.phase.contains(.changed) {
                 controller.move(key, by: dx)
@@ -258,4 +275,13 @@ struct ListKeyMonitor: NSViewRepresentable {
 /// Carries an event into a main-actor closure from a monitor that is already on the main thread.
 private struct EventBox: @unchecked Sendable {
     let event: NSEvent
+}
+
+/// Which thread the triage keys act on: the hovered card when there is one in the list, else the selected thread.
+enum TriageTarget {
+    static func resolve(hovered: String?, selected: String?, in keys: [String]) -> String? {
+        if let hovered, keys.contains(hovered) { return hovered }
+        if let selected, keys.contains(selected) { return selected }
+        return nil
+    }
 }

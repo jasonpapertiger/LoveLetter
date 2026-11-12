@@ -119,6 +119,8 @@ struct ThreadListView: View {
         let flags = event.modifierFlags.intersection([.command, .control, .option])
         let keys = threads.map(\.key)
         let current = model.selectedThreadKey.flatMap { keys.firstIndex(of: $0) }
+        // E / # / S / U act on the card under the pointer, else the open one.
+        let target = TriageTarget.resolve(hovered: swipe.effectiveHoveredKey, selected: model.selectedThreadKey, in: keys)
         if flags == .command {
             switch event.charactersIgnoringModifiers?.lowercased() {
             case "f":
@@ -135,28 +137,30 @@ struct ThreadListView: View {
         switch (event.keyCode, event.characters ?? "") {
         case (125, _), (_, "j"):
             guard !keys.isEmpty else { return true }
+            swipe.suspendHover()
             let next = min((current ?? -1) + 1, keys.count - 1)
             if next == keys.count - 1, search == nil, cached.count >= limit { onReachEnd() }
             model.showThread(keys[next])
         case (126, _), (_, "k"):
             guard !keys.isEmpty else { return true }
+            swipe.suspendHover()
             model.showThread(keys[max((current ?? keys.count) - 1, 0)])
         case (36, _), (76, _), (_, "o"):
             // With a thread open, Return belongs to the conversation (expand/collapse the focused message).
             guard current == nil, let first = keys.first else { return false }
             model.showThread(first)
         case (_, "e"):
-            guard let current else { return true }
-            commitSwipe(keys[current], .trailing)
+            guard let target else { return true }
+            commitSwipe(target, .trailing)
         case (_, "#"):
-            guard let current else { return true }
-            commitSwipe(keys[current], .leading)
+            guard let target else { return true }
+            commitSwipe(target, .leading)
         case (_, "s"):
-            guard let current else { return true }
-            withAnimation(Motion.gentle(reduceMotion)) { model.toggleStar(keys[current]) }
+            guard let target else { return true }
+            withAnimation(Motion.gentle(reduceMotion)) { model.toggleStar(target) }
         case (_, "u"):
-            guard let current else { return true }
-            withAnimation(Motion.gentle(reduceMotion)) { model.toggleUnread(keys[current]) }
+            guard let target else { return true }
+            withAnimation(Motion.gentle(reduceMotion)) { model.toggleUnread(target) }
         case (_, "c"):
             withAnimation(Motion.flow(reduceMotion)) { model.startNewMessage() }
         case (_, "/"):

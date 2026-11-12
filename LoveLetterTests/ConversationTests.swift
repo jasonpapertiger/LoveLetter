@@ -155,3 +155,26 @@ final class SwipeTests: XCTestCase {
         XCTAssertEqual(commits.last?.1, .leading, "left is delete")
     }
 }
+
+/// E / # / S / U: the hovered card wins, then the selection; keys outside the list don't count.
+final class TriageTargetTests: XCTestCase {
+    func testResolve() {
+        let keys = ["a", "b", "c"]
+        XCTAssertEqual(TriageTarget.resolve(hovered: "c", selected: "a", in: keys), "c")
+        XCTAssertEqual(TriageTarget.resolve(hovered: nil, selected: "a", in: keys), "a")
+        XCTAssertEqual(TriageTarget.resolve(hovered: "gone", selected: "b", in: keys), "b")
+        XCTAssertNil(TriageTarget.resolve(hovered: nil, selected: "zzz", in: keys))
+        XCTAssertNil(TriageTarget.resolve(hovered: nil, selected: nil, in: keys))
+    }
+
+    @MainActor
+    func testSuspendedHoverFallsBackUntilThePointerMoves() {
+        let swipe = SwipeController()
+        swipe.hover("b", true)
+        XCTAssertEqual(swipe.effectiveHoveredKey, "b")
+        swipe.suspendHover()   // j/k or a scroll: the pointer hasn't moved
+        XCTAssertNil(swipe.effectiveHoveredKey)
+        swipe.hover("c", true) // the pointer moved onto another card
+        XCTAssertEqual(swipe.effectiveHoveredKey, "c")
+    }
+}
