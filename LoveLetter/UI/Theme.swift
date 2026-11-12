@@ -86,10 +86,19 @@ enum Motion {
     /// Hover fills.
     static let hover: Animation = .easeOut(duration: 0.2)
 
-    /// Sidebar rows appearing and disappearing: slide down from under the header and fade.
-    static func sectionRows(_ reduceMotion: Bool) -> AnyTransition {
-        reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -12))
+    /// Opening/closing a sidebar section. One height change drives it: the section's clip grows with the
+    /// flow spring and everything below is pushed by that same height, so nothing can overlap.
+    static func reveal(_ reduceMotion: Bool = false) -> Animation {
+        reduceMotion ? .easeInOut(duration: 0.15) : flow()
     }
+    /// Rows inside an opening section: fade and drop in, staggered ~25ms per row, last one starting by 200ms.
+    /// Closing: all rows fade out together, quickly.
+    static func rowReveal(index: Int, opening: Bool, reduceMotion: Bool) -> Animation {
+        if reduceMotion { return .easeInOut(duration: 0.15) }
+        guard opening else { return .easeOut(duration: 0.15) }
+        return .smooth(duration: 0.4).delay(min(Double(index) * 0.025, 0.2))
+    }
+    static let rowRevealDrop: CGFloat = -6
     /// Reading pane content when switching threads: crossfade with a slight upward drift.
     static func page(_ reduceMotion: Bool) -> AnyTransition {
         reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 8)),
@@ -450,6 +459,48 @@ struct DisclosureChevron: View {
             .font(.system(size: 8, weight: .semibold))
             .foregroundStyle(palette.muted.opacity(0.8))
             .rotationEffect(.degrees(isExpanded ? 90 : 0))
-            .animation(Motion.flow(reduceMotion), value: isExpanded)
+            .animation(Motion.reveal(reduceMotion), value: isExpanded)
+    }
+}
+
+/// Content that unrolls open and rolls closed: its height animates between 0 and its natural height,
+/// clipped at the bottom, so it never overlaps what follows and everything below moves in step.
+struct Collapsible<Content: View>: View {
+    let isExpanded: Bool
+    @ViewBuilder let content: Content
+    @State private var naturalHeight: CGFloat = 0
+
+    var body: some View {
+        content
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { naturalHeight = $0 }
+            .frame(height: isExpanded ? naturalHeight : 0, alignment: .top)
+            .clipped()
+            .environment(\.sectionExpanded, isExpanded)
+            .allowsHitTesting(isExpanded)
+            .accessibilityHidden(!isExpanded)
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether the enclosing `Collapsible` is open; rows use it to fade and drop in.
+    @Entry var sectionExpanded: Bool = true
+}
+
+extension View {
+    /// Staggered fade-and-drop for the `index`th row of a collapsible section.
+    func revealRow(index: Int) -> some View { modifier(RevealRow(index: index)) }
+}
+
+private struct RevealRow: ViewModifier {
+    let index: Int
+    @Environment(\.sectionExpanded) private var expanded
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(expanded ? 1 : 0)
+            .offset(y: expanded || reduceMotion ? 0 : Motion.rowRevealDrop)
+            .animation(Motion.rowReveal(index: index, opening: expanded, reduceMotion: reduceMotion), value: expanded)
     }
 }

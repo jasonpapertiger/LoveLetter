@@ -12,24 +12,27 @@ struct SidebarView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 section(id: "unified", title: "All accounts") {
-                    ForEach(LabelCatalog.unifiedLabels, id: \.self) { id in
+                    ForEach(Array(LabelCatalog.unifiedLabels.enumerated()), id: \.element) { index, id in
                         SidebarRow(title: LabelCatalog.displayName(for: id, fallback: id),
                                    count: id == "INBOX" ? totalUnreadInbox : 0,
                                    isSelected: model.selection == .unified(labelId: id)) {
                             model.select(.unified(labelId: id))
                         }
+                        .revealRow(index: index)
                     }
                 }
 
                 ForEach(accounts) { account in
                     section(id: account.email, title: account.email, needsReauth: account.needsReauth) {
-                        ForEach(LabelCatalog.sorted(labels.filter { $0.accountEmail == account.email })) { label in
+                        ForEach(Array(LabelCatalog.sorted(labels.filter { $0.accountEmail == account.email }).enumerated()),
+                                id: \.element.key) { index, label in
                             let mailbox = Mailbox.account(email: account.email, labelId: label.labelId)
                             SidebarRow(title: label.name,
                                        count: label.labelId == "INBOX" ? label.unreadCount : 0,
                                        isSelected: model.selection == mailbox) {
                                 model.select(mailbox)
                             }
+                            .revealRow(index: index)
                         }
                     }
                     .contextMenu {
@@ -58,7 +61,7 @@ struct SidebarView: View {
         let collapsed = model.isCollapsed(id)
         VStack(alignment: .leading, spacing: 1) {
             HStack {
-                Button { withAnimation(Motion.flow(reduceMotion)) { model.toggleSection(id) } } label: {
+                Button { withAnimation(Motion.reveal(reduceMotion)) { model.toggleSection(id) } } label: {
                     HStack(spacing: 6) {
                         DisclosureChevron(isExpanded: !collapsed)
                         if title.contains("@") {
@@ -83,9 +86,8 @@ struct SidebarView: View {
             }
             .padding(.horizontal, 10)
             .padding(.bottom, collapsed ? 0 : 6)
-            if !collapsed {
+            Collapsible(isExpanded: !collapsed) {
                 VStack(alignment: .leading, spacing: 1) { content() }
-                    .transition(Motion.sectionRows(reduceMotion))
             }
         }
     }
