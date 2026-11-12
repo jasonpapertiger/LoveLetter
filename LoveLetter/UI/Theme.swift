@@ -180,6 +180,11 @@ enum BodySerif {
             for dark in [false, true] {
                 let hexes = [0.0, 12, 24].map { "\(Int($0)):\(Palette.outlineHex(darkMode: dark, warmth: $0))" }.joined(separator: " ")
                 log.notice("Outline \(dark ? "dark" : "light", privacy: .public) \(hexes, privacy: .public)")
+                let surfaces = [0.0, 12, 24].map { w -> String in
+                    let h = Palette.surfaceHexes(darkMode: dark, warmth: w)
+                    return "\(Int(w)): card \(h.card) hover/selected \(h.lifted)"
+                }.joined(separator: " | ")
+                log.notice("Surfaces \(dark ? "dark" : "light", privacy: .public) \(surfaces, privacy: .public)")
             }
             log.notice("Body serif loaded: \(font.fontName, privacy: .public) family=\(font.familyName ?? "?", privacy: .public) wght=\(variation?.doubleValue ?? -1)")
         } else {
@@ -248,7 +253,7 @@ struct Palette {
         let tones = Tones(darkMode: darkMode, t: t)
         // Every tint is an opaque blend of bg/fg with a warm tone that itself follows warmth.
         // (Low-alpha fg or pure white over sepia reads gray.) The reading pane shares bg with the other panes.
-        let lifted = bg.mix(tones.lift, darkMode ? 0.11 : 0.72)
+        let lifted = bg.mix(tones.lift, darkMode ? liftedLiftDark : liftedLiftLight)
         return Palette(bg: bg.color,
                        paper: bg.color,
                        fg: fg.color,
@@ -259,12 +264,30 @@ struct Palette {
                        hover: bg.mix(tones.shade, darkMode ? 0.08 : 0.10).color,
                        alert: Color(hex: darkMode ? 0xD9705F : 0xC0392B),
                        colorScheme: darkMode ? .dark : .light,
-                       card: bg.mix(tones.lift, darkMode ? 0.06 : 0.42).color,
+                       card: bg.mix(tones.lift, darkMode ? cardLiftDark : cardLiftLight).color,
                        cardHover: lifted.color,
                        cardSelected: lifted.color,
                        outline: outlineRGB(darkMode: darkMode, warmth: warmth).color,
                        highlight: (darkMode ? RGB(0x6E5A1F).mix(RGB(0x765617), t)
                                             : RGB(0xF6E38A).mix(RGB(0xF2D774), t)).color)
+    }
+
+    /// How far surfaces lift toward the warm-white (light) / warm-tan (dark) tone. Resting cards, then hover and
+    /// selected (cards and sidebar pills) one step lighter. Light: +4% and +6.5% lightness; dark scaled to match.
+    private static let cardLiftLight = 0.40
+    private static let liftedLiftLight = 0.65
+    private static let cardLiftDark = 0.064
+    private static let liftedLiftDark = 0.099
+
+    /// "#RRGGBB" of the resting card and the hover/selected fill, for logging.
+    static func surfaceHexes(darkMode: Bool, warmth: Double) -> (card: String, lifted: String) {
+        let t = (min(max(warmth, warmthRange.lowerBound), warmthRange.upperBound) - warmthRange.lowerBound)
+            / (warmthRange.upperBound - warmthRange.lowerBound)
+        let (cool, warm) = darkMode ? (Stops.darkNeutral, Stops.darkWarm) : (Stops.lightCream, Stops.lightSepia)
+        let bg = cool.bg.mix(warm.bg, t)
+        let tones = Tones(darkMode: darkMode, t: t)
+        return (bg.mix(tones.lift, darkMode ? cardLiftDark : cardLiftLight).hex,
+                bg.mix(tones.lift, darkMode ? liftedLiftDark : liftedLiftLight).hex)
     }
 
     /// The selected-card outline, exposed as RGB so it can be logged.
