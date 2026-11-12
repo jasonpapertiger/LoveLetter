@@ -777,15 +777,16 @@ struct SpinningGlyph: View {
 }
 
 extension View {
-    /// Card / pill states: resting fill, a slightly lighter fill on hover, and the same lighter fill plus a
-    /// hairline outline when selected. No shadows.
+    /// Card / pill states: resting fill, a slightly lighter fill on hover, a lighter one still when selected,
+    /// plus a hairline outline on selected cards (`outlined`; sidebar pills skip it so they don't read as fields).
+    /// No shadows.
     func cardSurface(isSelected: Bool, isHovered: Bool, restingFill: Color, cornerRadius: CGFloat,
-                     palette: Palette) -> some View {
+                     palette: Palette, outlined: Bool = true) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return background(
             shape
                 .fill(isSelected ? palette.cardSelected : isHovered ? palette.cardHover : restingFill)
-                .overlay(shape.strokeBorder(isSelected ? palette.outline : .clear, lineWidth: 1))
+                .overlay(shape.strokeBorder(isSelected && outlined ? palette.outline : .clear, lineWidth: 1))
         )
     }
 }

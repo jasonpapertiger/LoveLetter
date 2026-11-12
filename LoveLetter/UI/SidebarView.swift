@@ -123,7 +123,7 @@ struct SidebarRow: View {
             .padding(.horizontal, 10)
             .frame(height: 28)
             .cardSurface(isSelected: isSelected, isHovered: hovering, restingFill: .clear,
-                         cornerRadius: Theme.pillRadius, palette: palette)
+                         cornerRadius: Theme.pillRadius, palette: palette, outlined: false)
             .animation(Motion.hover, value: hovering)
             .animation(Motion.gentle(reduceMotion), value: isSelected)
             .contentShape(Rectangle())
