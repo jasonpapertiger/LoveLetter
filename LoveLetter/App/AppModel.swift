@@ -70,6 +70,9 @@ final class AppModel {
             DemoData.addExtrasIfNeeded(container.mainContext)
             DemoData.markRepliedThreads(container.mainContext)
         }
+        // Scheduled messages: cards for the waiting ones; anything that came due while closed goes now.
+        reconcileScheduledCards()
+        startScheduleClock()
     }
 
     // MARK: - Accounts
@@ -226,6 +229,16 @@ final class AppModel {
 
     /// Selects a thread, marks it read (locally, for demo accounts) and loads its messages into `openThread`.
     func showThread(_ key: String) {
+        if let item = scheduledItem(forKey: key) {
+            guard key != selectedThreadKey else { return }
+            if composer != nil { collapseComposer() }
+            threadLoadTask?.cancel()
+            conversation = nil
+            selectedThreadKey = key
+            openThread = OpenThread(key: key, subject: item.subject.isEmpty ? "(no subject)" : item.subject,
+                                    messages: [scheduledPreview(item)], isLoading: false)
+            return
+        }
         if key.hasSuffix("|" + Self.newDraftThreadId) {
             selectedThreadKey = key
             openThread = nil
@@ -864,6 +877,141 @@ final class AppModel {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try data.write(to: file)
         return file
+    }
+
+    // MARK: - Scheduled send
+
+    private(set) var scheduleBook = ScheduleBook.load()
+    @ObservationIgnored private var scheduleClock: Task<Void, Never>?
+
+    /// Sends the open composer at `date` instead of now: it waits in the Scheduled mailbox until then.
+    func scheduleComposer(at date: Date) {
+        composer?.syncBody()
+        guard let composer, composer.canSend else { return }
+        draftSaveTask?.cancel()
+        let item = ScheduledSend(id: UUID().uuidString, sendAt: date, accountEmail: composer.accountEmail,
+                                 threadKey: composer.threadKey, mode: composer.mode, subject: composer.subject,
+                                 toText: composer.toText, ccText: composer.ccText, body: composer.body,
+                                 quotedText: composer.quotedText, inReplyTo: composer.inReplyTo,
+                                 references: composer.references, attachmentPaths: composer.attachments.map(\.path),
+                                 targetMessageId: composer.targetMessageId)
+        scheduleBook.add(item)
+        scheduleBook.save()
+        deleteDraft(composer.threadKey)
+        self.composer = nil
+        upsertScheduledCard(item)
+        showListNote("Scheduled for \(SendTime.describe(date))")
+    }
+
+    /// Takes a scheduled message back into the composer (it's no longer scheduled until sent or scheduled again).
+    func editScheduled(_ id: String) {
+        guard let item = scheduleBook.remove(id) else { return }
+        scheduleBook.save()
+        removeScheduledCard(item)
+        let restored = Composer(threadKey: item.threadKey, accountEmail: item.accountEmail, mode: item.mode,
+                                subject: item.subject, inReplyTo: item.inReplyTo, references: item.references,
+                                quotedText: item.quotedText, to: [], cc: [], body: item.body,
+                                attachments: item.attachmentPaths.map { URL(fileURLWithPath: $0) })
+        restored.toText = item.toText
+        restored.ccText = item.ccText
+        restored.targetMessageId = item.targetMessageId
+        selectedThreadKey = nil
+        openThread = nil
+        if item.isNewMessage {
+            if composer != nil { collapseComposer() }
+            composer = restored
+        } else {
+            showThread(item.threadKey)
+            composer = restored
+        }
+        saveDraft(restored)
+    }
+
+    func cancelScheduled(_ id: String) {
+        guard let item = scheduleBook.remove(id) else { return }
+        scheduleBook.save()
+        removeScheduledCard(item)
+        if selectedThreadKey == MailThread.key(item.accountEmail, item.cardThreadId) { closeThread() }
+        showListNote("Scheduled message cancelled")
+    }
+
+    /// Sends everything that's due. Runs every few seconds, and at launch.
+    func sendDueScheduled(now: Date = Date()) async {
+        for item in scheduleBook.due(at: now) {
+            scheduleBook.remove(item.id)
+            scheduleBook.save()
+            removeScheduledCard(item)
+            if selectedThreadKey == MailThread.key(item.accountEmail, item.cardThreadId) { closeThread() }
+            let composer = Composer(threadKey: item.threadKey, accountEmail: item.accountEmail, mode: item.mode,
+                                    subject: item.subject, inReplyTo: item.inReplyTo, references: item.references,
+                                    quotedText: item.quotedText, to: [], cc: [], body: item.body,
+                                    attachments: item.attachmentPaths.map { URL(fileURLWithPath: $0) })
+            composer.toText = item.toText
+            composer.ccText = item.ccText
+            let sent = ThreadMessage(id: "local-\(UUID().uuidString)", from: "me",
+                                     to: composer.toContacts.map(\.displayName).joined(separator: ", "), date: now,
+                                     bodyText: [item.body.readingText, item.quotedText ?? ""]
+                                        .filter { !$0.isEmpty }.joined(separator: "\n\n"))
+            if !item.isNewMessage, openThread?.key == item.threadKey { openThread?.messages.append(sent) }
+            await deliver(composer, optimistic: sent)
+        }
+    }
+
+    private func startScheduleClock() {
+        scheduleClock?.cancel()
+        scheduleClock = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.sendDueScheduled()
+                try? await Task.sleep(for: .seconds(15))
+            }
+        }
+    }
+
+    func scheduledItem(forKey key: String) -> ScheduledSend? {
+        guard let id = key.split(separator: "|").last.map(String.init), id.hasPrefix(ScheduleBook.cardPrefix) else { return nil }
+        return scheduleBook.item(String(id.dropFirst(ScheduleBook.cardPrefix.count)))
+    }
+
+    /// How a scheduled message reads in the pane.
+    private func scheduledPreview(_ item: ScheduledSend) -> ThreadMessage {
+        ThreadMessage(id: item.cardThreadId, from: "me",
+                      to: EmailContact.list(item.toText).map(\.displayName).joined(separator: ", "), date: item.sendAt,
+                      bodyText: [item.body.readingText, item.quotedText ?? ""].filter { !$0.isEmpty }
+                        .joined(separator: "\n\n"))
+    }
+
+    private func upsertScheduledCard(_ item: ScheduledSend) {
+        let key = MailThread.key(item.accountEmail, item.cardThreadId)
+        let thread = cachedThread(key) ?? {
+            let thread = MailThread(accountEmail: item.accountEmail, threadId: item.cardThreadId)
+            context.insert(thread)
+            return thread
+        }()
+        thread.setLabels([ScheduleBook.label])
+        thread.lastFromMe = true
+        thread.participants = "To " + EmailContact.list(item.toText).map(\.displayName).joined(separator: ", ")
+        thread.subject = item.subject.isEmpty ? "(no subject)" : item.subject
+        thread.snippet = SendTime.describe(item.sendAt) + " \u{00B7} " + String(item.body.readingText.prefix(120))
+        thread.lastDate = item.sendAt
+        thread.messageCount = 1
+        try? context.save()
+    }
+
+    private func removeScheduledCard(_ item: ScheduledSend) {
+        if let thread = cachedThread(MailThread.key(item.accountEmail, item.cardThreadId)) {
+            context.delete(thread)
+            try? context.save()
+        }
+    }
+
+    /// Cards match the book (it's the source of truth; a card can outlive a crash or a wiped cache).
+    private func reconcileScheduledCards() {
+        let label = ScheduleBook.label
+        let cards = ((try? context.fetch(FetchDescriptor<MailThread>())) ?? []).filter { $0.labelIds.contains(label) }
+        let wanted = Set(scheduleBook.items.map { MailThread.key($0.accountEmail, $0.cardThreadId) })
+        for card in cards where !wanted.contains(card.key) { context.delete(card) }
+        if context.hasChanges { try? context.save() }
+        scheduleBook.items.forEach(upsertScheduledCard)
     }
 
     // MARK: - Sender names

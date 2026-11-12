@@ -133,6 +133,10 @@ struct ReadingColumn: View {
                     .modifier(LayoutProbe.FrameLogger(name: "composer"))
                     #endif
                     .transition(Motion.insertion(reduceMotion))
+            } else if let item = model.scheduledItem(forKey: thread.key) {
+                ScheduledActions(item: item)
+                    .padding(.top, Theme.composerActionsTopSpacing + 8)
+                    .transition(.opacity)
             } else {
                 ReplyActions()
                     .padding(.top, Theme.composerActionsTopSpacing + 8)
@@ -201,7 +205,7 @@ struct MessageView: View {
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: Theme.messageActionSpacing + 8) {
                     MessageActions(messageId: message.id)
-                        .opacity(hovering || focused ? 1 : 0)
+                        .opacity((hovering || focused) && !message.id.hasPrefix(ScheduleBook.cardPrefix) ? 1 : 0)
                         .allowsHitTesting(hovering || focused)
                         .animation(Motion.hover, value: hovering)
                     if message.unsubscribe != nil { UnsubscribeControl(message: message) }
@@ -303,6 +307,27 @@ struct MessageActions: View {
         QuietIconButton(systemName: symbol, label: title) {
             withAnimation(Motion.flow(reduceMotion)) { model.startComposer(mode, on: messageId) }
         }
+    }
+}
+
+/// Under a scheduled message: when it goes, and Edit / Cancel.
+struct ScheduledActions: View {
+    let item: ScheduledSend
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: Theme.composerFooterSpacing) {
+            Image(systemName: "clock").font(.system(size: Theme.chromeIconSize)).foregroundStyle(palette.muted)
+            Text("Sends \(SendTime.describe(item.sendAt))").foregroundStyle(palette.muted)
+            Button("Edit") { withAnimation(Motion.flow(reduceMotion)) { model.editScheduled(item.id) } }
+                .buttonStyle(QuietTextButtonStyle(emphasized: true))
+            Button("Cancel") { withAnimation(Motion.flow(reduceMotion)) { model.cancelScheduled(item.id) } }
+                .buttonStyle(QuietTextButtonStyle())
+            Spacer(minLength: 0)
+        }
+        .font(Theme.font(13))
     }
 }
 

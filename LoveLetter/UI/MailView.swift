@@ -75,7 +75,8 @@ struct MailView: View {
             VStack(spacing: 0) {
                 ChromeBar(centerY: Theme.readerControlsCenterY) {
                     HStack(spacing: Theme.chromeIconSpacing) {
-                        if model.openThread != nil && model.composer?.isNewMessage != true {
+                        if let open = model.openThread, model.composer?.isNewMessage != true,
+                           model.scheduledItem(forKey: open.key) == nil {
                             ThreadTriageButtons().transition(.opacity)
                         }
                         ReaderControls()

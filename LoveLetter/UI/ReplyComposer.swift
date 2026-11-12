@@ -60,6 +60,7 @@ struct ComposerView: View {
     @State private var editorHeight: CGFloat = 0
     @State private var confirmsDiscard = false
     @State private var isDropTargeted = false
+    @State private var showsSendLater = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -104,6 +105,13 @@ struct ComposerView: View {
                 #if DEBUG
                 .modifier(LayoutProbe.FrameLogger(name: "composerFooter"))
                 #endif
+            if showsSendLater {
+                SendLaterRow(canSend: composer.canSend) { date in
+                    withAnimation(Motion.flow(reduceMotion)) { model.scheduleComposer(at: date) }
+                }
+                .padding(.top, 12)
+                .transition(Motion.insertion(reduceMotion))
+            }
         }
         .padding(.vertical, 4)
         .background(
@@ -157,6 +165,16 @@ struct ComposerView: View {
 
     private var footer: some View {
         HStack(spacing: Theme.composerFooterSpacing) {
+            // Late at night or early in the morning: offer to let it land at a kinder hour.
+            if SendTime.isQuietHours(Date()) {
+                let morning = SendTime.nextMorning(after: Date())
+                Button("Send at \(morning.formatted(date: .omitted, time: .shortened))?") {
+                    withAnimation(Motion.flow(reduceMotion)) { model.scheduleComposer(at: morning) }
+                }
+                .buttonStyle(QuietTextButtonStyle())
+                .disabled(!composer.canSend)
+                .help("It\u{2019}s late. Schedule this for \(SendTime.describe(morning)) so it doesn\u{2019}t land in the night.")
+            }
             Spacer(minLength: 0)
             Button { pickAttachments() } label: {
                 Image(systemName: "paperclip").font(.system(size: 12))
@@ -172,6 +190,9 @@ struct ComposerView: View {
                 }
             }
             .buttonStyle(QuietTextButtonStyle())
+            QuietIconButton(systemName: "clock", label: showsSendLater ? "Hide send later" : "Send later") {
+                withAnimation(Motion.flow(reduceMotion)) { showsSendLater.toggle() }
+            }
             HStack(spacing: 6) {
                 Button("Send") { withAnimation(Motion.flow(reduceMotion)) { model.sendComposer() } }
                     .buttonStyle(QuietTextButtonStyle(emphasized: true))
@@ -854,5 +875,44 @@ struct PlainTextField: NSViewRepresentable {
         }
         (field.currentEditor() as? NSTextView)?.insertionPointColor = color
         if field.currentEditor() == nil, field.stringValue != text { field.stringValue = text }
+    }
+}
+
+/// "Send later": the presets, or a date and time of your choosing.
+struct SendLaterRow: View {
+    let canSend: Bool
+    let schedule: (Date) -> Void
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var picking = false
+    @State private var picked = SendTime.nextMorning(after: Date())
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 10) {
+            HStack(spacing: Theme.composerFooterSpacing) {
+                Spacer(minLength: 0)
+                Text("Send").foregroundStyle(palette.muted).font(Theme.font(13))
+                ForEach(SendTime.presets(now: Date()), id: \.title) { preset in
+                    Button(preset.title) { schedule(preset.date) }
+                        .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                        .disabled(!canSend)
+                }
+                Button("Pick a time\u{2026}") { withAnimation(Motion.gentle(reduceMotion)) { picking.toggle() } }
+                    .buttonStyle(QuietTextButtonStyle())
+            }
+            if picking {
+                HStack(spacing: Theme.composerFooterSpacing) {
+                    Spacer(minLength: 0)
+                    DatePicker("Send at", selection: $picked, in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                        .labelsHidden()
+                        .datePickerStyle(.field)
+                        .font(Theme.font(13))
+                    Button("Schedule") { schedule(picked) }
+                        .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                        .disabled(!canSend || picked <= Date())
+                }
+                .transition(.opacity)
+            }
+        }
     }
 }

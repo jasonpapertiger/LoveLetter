@@ -315,6 +315,10 @@ enum LayoutProbe {
             model.setPaperTexture(savedTexture)
             model.showThread(MailThread.key(DemoData.personal, "demo-1"))
             shot("conversation-collapsed")
+            model.startComposer(.reply)
+            model.setComposerBody(RichText(runs: [.init(text: "Rye it is. See you at five.")]))
+            shot("composer")
+            model.discardComposer()
             model.showThread(MailThread.key(DemoData.personal, "demo-15"))
             shot("conversation-long")
             if let messages = model.openThread?.messages {
