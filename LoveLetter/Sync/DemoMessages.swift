@@ -12,7 +12,10 @@ extension DemoData {
     }
 
     static func messages(threadId: String, lastDate: Date) -> [ThreadMessage] {
-        guard let script = scripts[threadId] else { return [] }
+        // Stress threads borrow the scripts (text, HTML, attachments) of the regular demo threads.
+        let scriptId = threadId.hasPrefix("stress-")
+            ? "demo-\((Int(threadId.dropFirst(7)) ?? 0) % 14 + 1)" : threadId
+        guard let script = scripts[scriptId] else { return [] }
         return script.enumerated().map { index, line in
             ThreadMessage(id: "\(threadId)-\(index + 1)",
                           from: line.from,
@@ -20,7 +23,7 @@ extension DemoData {
                           date: lastDate.addingTimeInterval(-line.hoursBefore * 3600),
                           bodyText: line.body,
                           bodyHTML: line.html,
-                          attachments: (demoAttachments["\(threadId)-\(index + 1)"] ?? []).map { name in
+                          attachments: (demoAttachments["\(scriptId)-\(index + 1)"] ?? []).map { name in
                               MessageAttachment(id: "\(threadId)-\(index + 1)-\(name)", filename: name,
                                                 mimeType: name.hasSuffix(".pdf") ? "application/pdf" : "image/jpeg",
                                                 size: bundledSize(name), bundledName: name)

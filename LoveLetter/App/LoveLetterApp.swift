@@ -11,11 +11,14 @@ struct LoveLetterApp: App {
         #if DEBUG
         LayoutProbe.runIfRequested()
         #endif
+        let launch = LaunchMode.current
         do {
-            container = try ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self, ReplyDraft.self)
+            container = try ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self, ReplyDraft.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: launch.inMemory))
         } catch {
             fatalError("Could not open the mail cache: \(error)")
         }
+        if case .stress(let count) = launch { DemoData.seedStress(container.mainContext, threads: count) }
         _model = State(initialValue: AppModel(container: container))
     }
 
@@ -62,5 +65,26 @@ struct LoveLetterApp: App {
                     .keyboardShortcut("d", modifiers: [.command, .shift])
             }
         }
+    }
+}
+
+/// How the app was launched: normally, as the host for unit tests (in-memory store, nothing written to disk),
+/// or with `-StressDemo N` (an in-memory store filled with N demo threads, for profiling).
+enum LaunchMode {
+    case normal, testing, stress(Int)
+
+    static var current: LaunchMode {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return .testing }
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.firstIndex(of: "-StressDemo") {
+            let count = arguments.indices.contains(index + 1) ? Int(arguments[index + 1]) : nil
+            return .stress(count ?? 5000)
+        }
+        return .normal
+    }
+
+    var inMemory: Bool {
+        if case .normal = self { return false }
+        return true
     }
 }

@@ -114,6 +114,41 @@ enum DemoData {
         try? context.save()
     }
 
+    /// Profiling: `threads` demo threads across both accounts with varied lengths, some HTML-like subjects,
+    /// some with drafts/stars/unread, spread over the last two years. Seeds the normal demo first.
+    @MainActor
+    static func seedStress(_ context: ModelContext, threads count: Int) {
+        seedIfNeeded(context)
+        addExtrasIfNeeded(context)
+        let names = ["Mara Ellison", "Theo Park", "Ana Ruiz", "Sam Okafor", "Lena Fischer", "Rowan Hale", "Juniper Books",
+                     "Studio Billing", "Harbor Airlines", "Neighborhood Garden", "The Slow Reader", "Iris Nakamura",
+                     "Benedikt Øster", "Zoë Laurent", "\u{0645}\u{0631}\u{064A}\u{0645}", "Kai \u{1F33F}"]
+        let subjects = ["Sunday dinner?", "Homepage copy, second pass", "Invoice", "Lisbon in March", "Type specimens",
+                        "Re: that article", "Q1 planning notes", "Your order has shipped", "Spring planting day",
+                        "A very long subject line that keeps going well past the width of the card so it has to truncate somewhere",
+                        "\u{1F389} Launch notes", "Fwd: receipts"]
+        let snippets = ["Soup, bread, and a long walk after if the weather holds.",
+                        "I tightened the opening and cut the third section entirely.",
+                        "Payment is due within thirty days.",
+                        "Found a small flat near Alfama with a terrace.",
+                        "The italic is lovely at text sizes."]
+        let labelSets: [[String]] = [["INBOX"], ["INBOX", "UNREAD"], ["INBOX", "STARRED"], ["SENT"], ["Label_1"], ["INBOX", "Label_10"]]
+        let now = Date()
+        for index in 0..<count {
+            let account = index % 2 == 0 ? personal : work
+            let thread = MailThread(accountEmail: account, threadId: "stress-\(index)")
+            thread.setLabels(labelSets[index % labelSets.count])
+            thread.participants = names[index % names.count]
+            thread.subject = subjects[(index * 7) % subjects.count] + (index % 3 == 0 ? " \(index)" : "")
+            thread.snippet = snippets[(index * 3) % snippets.count]
+            thread.lastDate = now.addingTimeInterval(-Double(index) * 3_600 * 3.5)
+            thread.messageCount = 1 + index % 6
+            context.insert(thread)
+            if index % 1000 == 999 { try? context.save() }
+        }
+        try? context.save()
+    }
+
     /// Demo threads added after the first seed (HTML mail), inserted into existing demo stores too.
     @MainActor
     static func addExtrasIfNeeded(_ context: ModelContext) {
