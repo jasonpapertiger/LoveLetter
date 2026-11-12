@@ -213,13 +213,18 @@ enum Theme {
     static let panelGap: CGFloat = 6
     static let panelEdgeInset: CGFloat = 14
     // Settings window
-    static let settingsSize = CGSize(width: 760, height: 500)
+    static let settingsWidth: CGFloat = 600
+    static let settingsHeightRange: ClosedRange<CGFloat> = 360...520
+    static let settingsBlur: CGFloat = 10
+    static let settingsTitle = bodySerif(size: 22, weight: 500)
     static let settingsMinMargin: CGFloat = 40
     static let settingsRadius: CGFloat = 16
-    static let settingsNavWidth: CGFloat = 200
+    static let settingsNavWidth: CGFloat = 170
+    static let settingsNavInset: CGFloat = 12
+    static let settingsContentInset: CGFloat = 32
     static let settingsPadding: CGFloat = 24
     static let settingsHeading = font(18, .medium)
-    static let keyCapMinWidth: CGFloat = 56
+    static let keyCapMinWidth: CGFloat = 52
     /// Gap between the traffic lights and the sidebar toggle.
     static let sidebarToggleGap: CGFloat = 10
     /// "Aa" in the reading pane is centered here (points from the top), set by eye: lower than the traffic lights.
@@ -302,7 +307,7 @@ enum Motion {
     }
     /// In-window panels ("Aa", accounts): grow from their anchor corner and fade.
     static func panel(_ reduceMotion: Bool, anchor: UnitPoint) -> AnyTransition {
-        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: anchor == .center ? 0.97 : 0.96, anchor: anchor))
+        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: anchor == .center ? 0.98 : 0.96, anchor: anchor))
     }
     /// Thread list rows inserted or removed.
     static func listRow(_ reduceMotion: Bool) -> AnyTransition {
@@ -397,8 +402,10 @@ struct Palette {
     let outline: Color
     /// Text selection: a yellow highlighter (warmer at high Warmth); muted amber in dark mode.
     let highlight: Color
-    /// Dims the window behind the settings panel: a warm dark tint.
-    var scrim: Color { colorScheme == .dark ? Color.black.opacity(0.45) : fg.opacity(0.28) }
+    /// Light warm tint over the (blurred) window behind the settings panel.
+    let scrim: Color
+    /// Settings' section list: the page tone, a touch deeper.
+    let navTint: Color
 
     static let warmthRange: ClosedRange<Double> = 0...24
 
@@ -427,7 +434,10 @@ struct Palette {
                        cardSelected: bg.mix(tones.lift, darkMode ? selectedLiftDark : selectedLiftLight).color,
                        outline: outlineRGB(darkMode: darkMode, warmth: warmth).color,
                        highlight: (darkMode ? RGB(0x6E5A1F).mix(RGB(0x765617), t)
-                                            : RGB(0xF6E38A).mix(RGB(0xF2D774), t)).color)
+                                            : RGB(0xF6E38A).mix(RGB(0xF2D774), t)).color,
+                       scrim: darkMode ? bg.mix(RGB(0x000000), 0.5).color.opacity(0.35)
+                                       : bg.mix(tones.shade, 0.75).color.opacity(0.2),
+                       navTint: darkMode ? bg.mix(RGB(0x000000), 0.18).color : bg.mix(tones.shade, 0.12).color)
     }
 
     /// How far surfaces lift toward the warm-white (light) / warm-tan (dark) tone. Resting cards, then hover and
@@ -930,9 +940,9 @@ extension View {
 
 extension View {
     /// In-window panel surface: the selected-card fill and warm outline, rounded, no shadow.
-    func panelSurface(_ palette: Palette, radius: CGFloat = Theme.panelRadius) -> some View {
+    func panelSurface(_ palette: Palette, radius: CGFloat = Theme.panelRadius, fill: Color? = nil) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(shape.fill(palette.cardSelected))
+        return background(shape.fill(fill ?? palette.cardSelected))
             .overlay(shape.strokeBorder(palette.outline, lineWidth: 1))
     }
 }

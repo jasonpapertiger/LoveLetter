@@ -4,27 +4,42 @@ import SwiftUI
 /// Settings, centered over a dimmed window: quiet section list on the left, the section on the right.
 struct SettingsPanel: View {
     let close: () -> Void
+    /// Room the window leaves for the panel.
+    let available: CGSize
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var contentHeight: CGFloat = 0
+
+    /// Hugs the section's content between the min and max height (and never outgrows the window).
+    private var height: CGFloat {
+        let range = Theme.settingsHeightRange
+        let wanted = min(max(contentHeight, range.lowerBound), range.upperBound)
+        return min(wanted, available.height)
+    }
 
     var body: some View {
-        HStack(alignment: .top, spacing: Theme.settingsPadding) {
+        // Two tones, no rule: the section list on a slightly deeper tint, the content on the page tone.
+        HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(AppModel.SettingsSection.allCases) { section in
                     SidebarRow(title: section.title, count: 0, isSelected: model.settingsSection == section) {
-                        withAnimation(Motion.gentle(reduceMotion)) { model.settingsSection = section }
+                        withAnimation(Motion.flow(reduceMotion)) { model.settingsSection = section }
                     }
                 }
                 Spacer(minLength: 0)
             }
+            .padding(.horizontal, Theme.settingsNavInset)
+            .padding(.top, Theme.settingsContentInset - 2)
             .frame(width: Theme.settingsNavWidth)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(palette.navTint)
 
             ScrollView {
                 Group {
                     switch model.settingsSection {
                     case .accounts: AccountsSettings()
-                    case .reading: ReadingControls().frame(maxWidth: 340, alignment: .leading)
+                    case .reading: ReadingSettings()
                     case .shortcuts: ShortcutsLegend()
                     case .about: AboutSettings()
                     }
@@ -32,23 +47,35 @@ struct SettingsPanel: View {
                 .id(model.settingsSection)
                 .transition(.opacity)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.trailing, 8)
+                .padding(Theme.settingsContentInset)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                 #if DEBUG
                 .modifier(LayoutProbe.FrameLogger(name: "settingsContent"))
                 #endif
             }
             .scrollIndicators(.never)
         }
-        .padding(Theme.settingsPadding)
-        .padding(.top, 8)
+        .frame(width: min(Theme.settingsWidth, available.width), height: height)
         .overlay(alignment: .topTrailing) {
             Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .medium)) }
                 .buttonStyle(ReaderControlButtonStyle())
                 .help("Close (Esc)")
                 .accessibilityLabel("Close settings")
-                .padding(12)
+                .padding(16 - 7)
         }
+        .clipShape(RoundedRectangle(cornerRadius: Theme.settingsRadius, style: .continuous))
+        .animation(Motion.flow(reduceMotion), value: height)
         .animation(Motion.gentle(reduceMotion), value: model.settingsSection)
+    }
+}
+
+/// Reading: the shared Dark Mode / Warmth / Text size controls, under the same heading style as the other sections.
+struct ReadingSettings: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsHeading(text: "Reading")
+            ReadingControls().frame(maxWidth: 320, alignment: .leading)
+        }
     }
 }
 
@@ -57,9 +84,9 @@ struct SettingsHeading: View {
     @Environment(\.palette) private var palette
     var body: some View {
         Text(text)
-            .font(Theme.settingsHeading)
+            .font(Theme.settingsTitle)
             .foregroundStyle(palette.fg)
-            .padding(.bottom, 16)
+            .padding(.bottom, 20)
     }
 }
 
@@ -74,13 +101,14 @@ struct AccountsSettings: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsHeading(text: "Accounts")
             ForEach(accounts) { account in
-                AccountRow(email: account.email, isDemo: DemoData.isDemo(account.email)) { pendingRemoval = account.email }
+                AccountRow(email: account.email, isDemo: DemoData.isDemo(account.email), inset: 0) {
+                    pendingRemoval = account.email
+                }
             }
             Button("Add account\u{2026}") { model.addAccount() }
                 .buttonStyle(QuietTextButtonStyle())
                 .disabled(model.isSigningIn)
-                .padding(.horizontal, 12)
-                .padding(.top, 14)
+                .padding(.top, 16)
         }
         .confirmationDialog("Remove \(pendingRemoval ?? "")?",
                             isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } })) {
@@ -101,34 +129,32 @@ struct ShortcutsLegend: View {
 
     static let groups: [(String, [(String, String)])] = [
         ("Moving around", [
-            ("J  \u{2193}", "Next conversation"),
-            ("K  \u{2191}", "Previous conversation"),
+            ("J  \u{2193}", "Next"),
+            ("K  \u{2191}", "Previous"),
             ("\u{21A9}  O", "Open"),
-            ("\u{2303}\u{2318}S", "Show or hide the sidebar"),
+            ("\u{2303}\u{2318}S", "Sidebar"),
             ("\u{21E7}\u{2318}R", "Refresh"),
         ]),
         ("Triage", [
             ("E", "Archive"),
             ("#", "Delete"),
             ("S", "Star"),
-            ("U", "Mark read or unread"),
-            ("\u{2318}Z", "Undo archive or delete"),
+            ("U", "Read / unread"),
+            ("\u{2318}Z", "Undo"),
         ]),
         ("Writing", [
-            ("R", "Reply"),
-            ("A", "Reply all"),
-            ("F", "Forward"),
-            ("C", "New message (soon)"),
+            ("R  A  F", "Reply, all, forward"),
+            ("C", "Compose (soon)"),
             ("\u{2318}\u{21A9}", "Send"),
             ("\u{2318}B  \u{2318}I", "Bold, italic"),
             ("\u{2318}K", "Link"),
-            ("Esc", "Close reply, keep draft"),
+            ("Esc", "Close, keep draft"),
         ]),
         ("Reading", [
-            ("\u{2318}+  \u{2318}\u{2212}", "Bigger or smaller text"),
+            ("\u{2318}+  \u{2318}\u{2212}", "Text size"),
             ("\u{21E7}\u{2318}D", "Dark mode"),
             ("/", "Search (soon)"),
-            ("?", "These shortcuts"),
+            ("?", "This list"),
             ("\u{2318},", "Settings"),
         ]),
     ]
@@ -136,9 +162,14 @@ struct ShortcutsLegend: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsHeading(text: "Keyboard shortcuts")
+            Text("Swipe right on a conversation to archive it, left to delete.")
+                .font(Theme.font(13))
+                .foregroundStyle(palette.muted)
+                .padding(.top, -8)
+                .padding(.bottom, 20)
             // Two columns of groups so the whole legend fits without scrolling at the usual window sizes.
             LazyVGrid(columns: [GridItem(.flexible(), alignment: .topLeading), GridItem(.flexible(), alignment: .topLeading)],
-                      alignment: .leading, spacing: 18) {
+                      alignment: .leading, spacing: 14) {
                 ForEach(Self.groups, id: \.0) { group in
                     VStack(alignment: .leading, spacing: 0) {
                         SectionLabel(text: group.0)
@@ -158,18 +189,12 @@ struct ShortcutsLegend: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 0)
                             }
-                            .padding(.vertical, 2)
+                            .padding(.vertical, 1)
                         }
                     }
                 }
             }
-            .padding(.bottom, 18)
-            HStack(spacing: 8) {
-                Image(systemName: "hand.draw").font(.system(size: 12))
-                Text("Swipe right on a conversation to archive, left to delete.")
-                    .font(Theme.font(13))
-            }
-            .foregroundStyle(palette.muted)
+
         }
     }
 }
@@ -187,7 +212,7 @@ struct AboutSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("LoveLetter")
-                .font(Theme.bodySerif(size: 30, weight: 500))
+                .font(Theme.settingsTitle)
                 .foregroundStyle(palette.fg)
             Text(version)
                 .font(Theme.font(13))

@@ -152,6 +152,7 @@ struct AccountsButton: View {
 struct AccountRow: View {
     let email: String
     var isDemo = false
+    var inset: CGFloat = 12
     let onRemove: () -> Void
     @Environment(\.palette) private var palette
     @State private var hovering = false
@@ -164,8 +165,11 @@ struct AccountRow: View {
                 .lineLimit(1)
             if isDemo {
                 Text("Demo")
-                    .font(Theme.caption)
+                    .font(Theme.font(10, .medium))
                     .foregroundStyle(palette.muted)
+                    .padding(.horizontal, 6)
+                    .frame(height: 16)
+                    .background(Capsule().fill(palette.navTint))
             }
             Spacer(minLength: 8)
             Button("Remove", action: onRemove)
@@ -175,8 +179,8 @@ struct AccountRow: View {
                 .opacity(hovering ? 1 : 0)
                 .accessibilityLabel("Remove \(email)")
         }
-        .padding(.horizontal, 12)
-        .frame(height: 28)
+        .padding(.horizontal, inset)
+        .frame(height: 30)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)

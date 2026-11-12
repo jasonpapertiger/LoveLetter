@@ -64,6 +64,8 @@ struct MailView: View {
             #endif
         }
         .background(palette.bg)
+        .blur(radius: model.openPanel == .settings && !reduceMotion ? Theme.settingsBlur : 0)
+        .animation(Motion.palette(reduceMotion), value: model.openPanel == .settings)
         .overlay(alignment: .topLeading) {
             SidebarToggleButton()
                 .frame(height: Theme.chromeControlHeight)
@@ -96,7 +98,7 @@ struct MailView: View {
                     .accessibilityHidden(true)
             }
             if model.openPanel == .settings {
-                // Settings dims the whole window; clicking the dim closes it.
+                // Settings softens the window behind it (blur + light warm tint); clicking there closes it.
                 palette.scrim
                     .contentShape(Rectangle())
                     .onTapGesture(perform: close)
@@ -117,10 +119,10 @@ struct MailView: View {
             }
             if model.openPanel == .settings {
                 GeometryReader { geometry in
-                    SettingsPanel(close: close)
-                        .frame(width: min(Theme.settingsSize.width, geometry.size.width - 2 * Theme.settingsMinMargin),
-                               height: min(Theme.settingsSize.height, geometry.size.height - 2 * Theme.settingsMinMargin))
-                        .panelSurface(palette, radius: Theme.settingsRadius)
+                    SettingsPanel(close: close,
+                                  available: CGSize(width: geometry.size.width - 2 * Theme.settingsMinMargin,
+                                                    height: geometry.size.height - 2 * Theme.settingsMinMargin))
+                        .panelSurface(palette, radius: Theme.settingsRadius, fill: palette.bg)
                         #if DEBUG
                         .modifier(LayoutProbe.FrameLogger(name: "settingsPanel"))
                         #endif

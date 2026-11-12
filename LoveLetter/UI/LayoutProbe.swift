@@ -171,8 +171,52 @@ enum LayoutProbe {
         }
     }
 
+    /// Renders the whole window offscreen with Settings open on each section, light (warmth 8) and dark, to PNGs.
+    @MainActor
+    private static func renderSettingsScreens() {
+        let directory = URL(fileURLWithPath: CommandLine.arguments.first.map { _ in
+            UserDefaults.standard.string(forKey: "ScreensDir") ?? NSTemporaryDirectory() } ?? NSTemporaryDirectory())
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for dark in [false, true] {
+            guard let container = try? ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self, ReplyDraft.self,
+                                                      configurations: ModelConfiguration(isStoredInMemoryOnly: true)) else { return }
+            let model = AppModel(container: container)
+            let palette = Palette.make(darkMode: dark, warmth: 8)
+            let wasCollapsed = model.isSidebarCollapsed
+            if wasCollapsed { model.toggleSidebar() }
+            let host = NSHostingView(rootView: MailView()
+                .environment(model)
+                .modelContainer(container)
+                .environment(\.palette, palette)
+                .background(palette.bg)
+                .environment(\.colorScheme, palette.colorScheme))
+            let size = NSSize(width: 1100, height: 720)
+            host.frame = NSRect(origin: .zero, size: size)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.contentView = host
+            model.showThread(MailThread.key(DemoData.personal, "demo-1"))
+            let savedSection = model.settingsSection
+            for section in AppModel.SettingsSection.allCases {
+                model.openSettings(section)
+                for _ in 0..<3 {
+                    host.layoutSubtreeIfNeeded()
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+                }
+                guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
+                host.cacheDisplay(in: host.bounds, to: rep)
+                let url = directory.appendingPathComponent("settings-\(section.rawValue)-\(dark ? "dark" : "light").png")
+                try? rep.representation(using: .png, properties: [:])?.write(to: url)
+                log.notice("screen \(url.path, privacy: .public) panel \(NSStringFromRect(frames["settingsPanel"] ?? .null), privacy: .public)")
+            }
+            model.closePanel()
+            model.settingsSection = savedSection
+            if wasCollapsed { model.toggleSidebar() }
+        }
+    }
+
     @MainActor
     static func runIfRequested() {
+        if UserDefaults.standard.bool(forKey: "RenderScreens") { renderSettingsScreens() }
         guard UserDefaults.standard.bool(forKey: "LayoutProbe") else { return }
         probeSidebar()
         let lastDate = Date()
