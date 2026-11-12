@@ -31,8 +31,15 @@ struct ConversationMessages: View {
     var body: some View {
         let items = model.conversationItems(for: thread)
         ForEach(Array(items.enumerated()), id: \.element.rowId) { position, item in
+            let gap = position == 0 ? 0 : Self.gap(after: items[position - 1], before: item)
             row(item)
-                .padding(.top, position == 0 ? 0 : Self.gap(after: items[position - 1], before: item))
+                .padding(.top, gap)
+                // A faint rule between a full message and its neighbours (one rule per gap, never doubled).
+                .overlay(alignment: .top) {
+                    if position > 0, Self.ruled(after: items[position - 1], before: item) {
+                        MessageRule().offset(y: gap / 2).transition(.opacity)
+                    }
+                }
                 .transition(Motion.insertion(reduceMotion))
         }
     }
@@ -59,7 +66,13 @@ struct ConversationMessages: View {
 
     /// Lines sit close together; full messages get room.
     static func gap(after previous: ConversationLayout.Item, before item: ConversationLayout.Item) -> CGFloat {
-        previous.isLine && item.isLine ? Theme.conversationLineGap : Theme.readingMessageGap
+        if previous.isLine && item.isLine { return Theme.conversationLineGap }
+        return ruled(after: previous, before: item) ? Theme.conversationRuledGap : Theme.readingMessageGap
+    }
+
+    /// Every edge of an open message gets a rule; two lines in a row don't.
+    static func ruled(after previous: ConversationLayout.Item, before item: ConversationLayout.Item) -> Bool {
+        !previous.isLine || !item.isLine
     }
 }
 
@@ -196,5 +209,17 @@ struct EarlierLine: View {
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
         .accessibilityLabel("Show \(count) earlier messages")
+    }
+}
+
+/// The faint warm rule that sets an open message apart in a thread.
+struct MessageRule: View {
+    @Environment(\.palette) private var palette
+    var body: some View {
+        Rectangle()
+            .fill(palette.line.opacity(Theme.messageRuleOpacity))
+            .frame(height: Theme.hairline)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

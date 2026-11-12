@@ -314,6 +314,10 @@ enum Theme {
     static let conversationLineHeight: CGFloat = 34
     static let conversationLineGap: CGFloat = 4
     static let conversationLineInset: CGFloat = 12
+    /// Between an open message and its neighbours: room for the faint rule centred in it.
+    static let conversationRuledGap: CGFloat = 56
+    /// The thread rules are the palette's line color, mostly faded out: there, but barely.
+    static let messageRuleOpacity = 0.55
     /// Space between messages (no rules between them; the sender line starts each one).
     static let readingMessageGap: CGFloat = 48
 
