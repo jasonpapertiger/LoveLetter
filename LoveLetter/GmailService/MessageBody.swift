@@ -1,6 +1,15 @@
 import Foundation
 
 extension GmailMessage {
+    /// The HTML part, if this message should be shown as HTML: it has no plain text part, or its HTML is
+    /// rich (tables, images, headings) rather than a styled copy of the text.
+    var readableHTMLBody: String? {
+        guard let html = payload?.firstDecodedBody(mimeType: "text/html") else { return nil }
+        let plain = payload?.firstDecodedBody(mimeType: "text/plain")
+        let hasPlain = !(plain ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !hasPlain || HTMLSanitizer.isRich(html) ? html : nil
+    }
+
     /// The readable text of the message: the first text/plain part, else text/html with tags stripped.
     var plainTextBody: String {
         guard let payload else { return (snippet ?? "").htmlEntitiesDecoded }

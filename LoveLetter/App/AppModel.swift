@@ -59,7 +59,10 @@ final class AppModel {
     init(container: ModelContainer) {
         context = container.mainContext
         sync = SyncEngine(context: container.mainContext)
-        if DemoData.isEnabled { DemoData.seedIfNeeded(container.mainContext) }
+        if DemoData.isEnabled {
+            DemoData.seedIfNeeded(container.mainContext)
+            DemoData.addExtrasIfNeeded(container.mainContext)
+        }
     }
 
     // MARK: - Accounts
@@ -852,6 +855,7 @@ extension ThreadMessage {
                   to: names(message.header("To")),
                   date: message.date,
                   bodyText: message.plainTextBody,
+                  bodyHTML: message.readableHTMLBody,
                   fromContact: EmailContact.list(message.header("From")).first,
                   replyToContact: EmailContact.list(message.header("Reply-To")).first,
                   toContacts: EmailContact.list(message.header("To")),

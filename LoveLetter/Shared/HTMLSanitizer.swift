@@ -1,0 +1,41 @@
+import Foundation
+
+/// Makes email HTML safe to show: no scripts, frames, forms, embeds, event handlers, javascript: links,
+/// meta refreshes or external stylesheets. (Network loads are also blocked separately in the web view.)
+enum HTMLSanitizer {
+    private static let removeBlocks = ["script", "iframe", "object", "form", "noscript", "frameset", "applet"]
+    private static let removeTags = ["embed", "link", "base", "frame", "input", "button", "textarea", "select"]
+
+    static func sanitize(_ html: String) -> String {
+        var s = html
+        let options: String.CompareOptions = [.regularExpression, .caseInsensitive]
+        for tag in removeBlocks {
+            s = s.replacingOccurrences(of: "<\\s*\(tag)\\b[\\s\\S]*?<\\s*/\\s*\(tag)\\s*>", with: "", options: options)
+            s = s.replacingOccurrences(of: "<\\s*/?\\s*\(tag)\\b[^>]*>", with: "", options: options)
+        }
+        for tag in removeTags {
+            s = s.replacingOccurrences(of: "<\\s*/?\\s*\(tag)\\b[^>]*>", with: "", options: options)
+        }
+        s = s.replacingOccurrences(of: "<meta[^>]*http-equiv[^>]*>", with: "", options: options)
+        // on…= handlers, quoted or not.
+        s = s.replacingOccurrences(of: "\\son[a-z]+\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)", with: "", options: options)
+        // javascript:/vbscript:/data:text URLs in links and sources.
+        s = s.replacingOccurrences(of: "(href|src|action)\\s*=\\s*([\"']?)\\s*(javascript|vbscript|data:text)[^\"'\\s>]*",
+                                   with: "$1=$2#", options: options)
+        // CSS expressions and imports.
+        s = s.replacingOccurrences(of: "expression\\s*\\(", with: "(", options: options)
+        s = s.replacingOccurrences(of: "@import[^;]+;", with: "", options: options)
+        return s
+    }
+
+    /// Whether the HTML loads images from the network (blocked until "Load images").
+    static func hasRemoteImages(_ html: String) -> Bool {
+        html.range(of: "<img[^>]+src\\s*=\\s*[\"']?https?://", options: [.regularExpression, .caseInsensitive]) != nil
+            || html.range(of: "url\\(\\s*[\"']?https?://", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// Tables, images or headings: worth showing as HTML rather than flattened text.
+    static func isRich(_ html: String) -> Bool {
+        html.range(of: "<(table|img|h1|h2|h3|ul|ol)\\b", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+}

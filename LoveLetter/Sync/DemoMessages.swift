@@ -8,6 +8,7 @@ extension DemoData {
         /// How long before the thread's last message this one was sent.
         let hoursBefore: Double
         let body: String
+        var html: String? = nil
     }
 
     static func messages(threadId: String, lastDate: Date) -> [ThreadMessage] {
@@ -17,11 +18,69 @@ extension DemoData {
                           from: line.from,
                           to: line.to,
                           date: lastDate.addingTimeInterval(-line.hoursBefore * 3600),
-                          bodyText: line.body)
+                          bodyText: line.body,
+                          bodyHTML: line.html)
         }
     }
 
-    private static let scripts: [String: [Line]] = [
+    private static let scripts: [String: [Line]] = baseScripts.merging(htmlScripts) { a, _ in a }
+
+    private static let htmlScripts: [String: [Line]] = [
+        "demo-13": [
+            Line(from: "The Slow Reader", to: "me", hoursBefore: 0, body: """
+            Issue 42: On margins. Why the empty space around a page is doing more work than you think.
+            """, html: """
+            <html><head><style>
+              body { font-family: Helvetica, Arial, sans-serif; background: #ffffff; color: #222; }
+              .wrap { max-width: 600px; margin: 0 auto; }
+              h1 { font-size: 30px; color: #b03a2e; }
+              .cta { background: #b03a2e; color: #fff; padding: 12px 18px; border-radius: 4px; text-decoration: none; }
+            </style></head>
+            <body><div class="wrap">
+              <p style="font-size:12px;color:#888">Issue 42 &middot; <a href="https://example.com/archive">Read online</a></p>
+              <h1>On margins</h1>
+              <p><img src="https://images.unsplash.com/photo-1512820790803-83ca734da794?w=1200" alt="An open book on a table" width="600"></p>
+              <p>Why the empty space around a page is doing more work than you think. Margins give the eye somewhere to rest,
+              a place for the thumb to hold the book, and a quiet frame that tells you where reading begins.</p>
+              <h2>Three things to notice this week</h2>
+              <ul>
+                <li>How far the text sits from the edge of your phone screen.</li>
+                <li>Whether the bottom margin is larger than the top. In good books it usually is.</li>
+                <li>What happens to a paragraph when you give it twice the room.</li>
+              </ul>
+              <p>Robert Bringhurst wrote that the margin is part of the page, not what is left over. We tend to agree.
+              <a href="https://example.com/margins">Read the full essay</a>.</p>
+              <p><a class="cta" href="https://example.com/subscribe">Share The Slow Reader</a></p>
+              <script>alert("tracking")</script>
+              <img src="https://tracker.example.com/open.gif" width="1" height="1" onload="track()">
+              <p style="font-size:11px;color:#999">You are receiving this because you subscribed. <a href="https://example.com/unsubscribe">Unsubscribe</a>.</p>
+            </div></body></html>
+            """),
+        ],
+        "demo-14": [
+            Line(from: "Juniper Books", to: "me", hoursBefore: 0, body: """
+            Receipt for order 4821. The Elements of Typographic Style, $32.00. Total $36.40.
+            """, html: """
+            <html><body style="font-family:Arial,sans-serif;background:#f4f4f4">
+              <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4"><tr><td align="center">
+                <table width="560" cellpadding="12" cellspacing="0" style="background:#ffffff;border:1px solid #ddd">
+                  <tr><td colspan="3"><h2 style="margin:0">Thank you for your order</h2>
+                    <p style="color:#666;margin:6px 0 0">Order 4821 &middot; Placed November 9</p></td></tr>
+                  <tr style="background:#fafafa"><th align="left">Item</th><th align="center">Qty</th><th align="right">Price</th></tr>
+                  <tr><td>The Elements of Typographic Style</td><td align="center">1</td><td align="right">$32.00</td></tr>
+                  <tr><td>Brown paper wrapping</td><td align="center">1</td><td align="right">$0.00</td></tr>
+                  <tr><td>Shipping</td><td></td><td align="right">$4.40</td></tr>
+                  <tr><td><strong>Total</strong></td><td></td><td align="right"><strong>$36.40</strong></td></tr>
+                  <tr><td colspan="3" style="color:#666">Questions? <a href="https://example.com/help">Write to us</a>.</td></tr>
+                </table>
+              </td></tr></table>
+              <form action="https://example.com/survey"><input type="text" name="q"><button>Rate us</button></form>
+            </body></html>
+            """),
+        ],
+    ]
+
+    private static let baseScripts: [String: [Line]] = [
         "demo-1": [
             Line(from: "Mara Ellison", to: "me", hoursBefore: 30, body: """
             Hi love,

@@ -10,6 +10,8 @@ struct ThreadMessage: Identifiable, Hashable, Sendable {
     let date: Date
     /// Plain text body. Paragraphs are separated by blank lines.
     let bodyText: String
+    /// The HTML body, when the message is better read as HTML (newsletters, receipts, HTML-only mail).
+    var bodyHTML: String? = nil
 
     // Reply metadata (filled for Gmail messages; demo messages derive what they need).
     var fromContact: EmailContact? = nil

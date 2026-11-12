@@ -3,6 +3,7 @@ import AppKit
 import OSLog
 import SwiftData
 import SwiftUI
+import WebKit
 
 /// Debug-only: launch with `-LayoutProbe YES` to lay out a demo thread offscreen at 1440x800 and log where
 /// each message body lands, to check widths and overlaps without driving the UI.
@@ -158,6 +159,14 @@ enum LayoutProbe {
             log.notice("search \(query, privacy: .public): \(hits.map(\.subject).joined(separator: " | "), privacy: .public)")
         }
 
+        // HTML sanitizing on the demo newsletter and receipt.
+        for id in ["demo-13", "demo-14"] {
+            let html = DemoData.messages(threadId: id, lastDate: Date()).first?.bodyHTML ?? ""
+            let clean = HTMLSanitizer.sanitize(html)
+            let leftovers = ["<script", "onload=", "<form", "<input", "<button", "alert("].filter { clean.lowercased().contains($0.lowercased()) }
+            log.notice("html \(id, privacy: .public): \(html.count) -> \(clean.count) chars, remote images \(HTMLSanitizer.hasRemoteImages(html)), rich \(HTMLSanitizer.isRich(html)), leftovers \(leftovers.isEmpty ? "none" : leftovers.joined(separator: ","), privacy: .public)")
+        }
+
         // Quoted history detection.
         let samples = [
             "Sounds good, see you then.\n\nOn Tue, Nov 10, 2026 at 7:14 PM Mara Ellison <mara@example.com> wrote:\n> Are you around on Sunday?\n> Dad keeps asking.",
@@ -240,6 +249,34 @@ enum LayoutProbe {
             }
             model.closePanel()
             model.settingsSection = savedSection
+            for id in ["demo-13", "demo-14"] {
+                model.showThread(MailThread.key(DemoData.personal, id))
+                for _ in 0..<6 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.5)) }
+                let htmlFrames = frames.filter { $0.key.hasPrefix("html-") }.map { NSStringFromRect($0.value) }
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    let url = directory.appendingPathComponent("html-\(id)-\(dark ? "dark" : "light").png")
+                    try? rep.representation(using: .png, properties: [:])?.write(to: url)
+                    log.notice("screen \(url.path, privacy: .public) html frames \(htmlFrames.joined(separator: " "), privacy: .public)")
+                }
+                // The web content renders out of process; snapshot it directly as well.
+                var webViews: [WKWebView] = []
+                func walk(_ view: NSView) { if let web = view as? WKWebView { webViews.append(web) }; view.subviews.forEach(walk) }
+                walk(host)
+                for (index, web) in webViews.enumerated() {
+                    let done = DispatchSemaphore(value: 0)
+                    var image: NSImage?
+                    web.takeSnapshot(with: nil) { snapshot, _ in image = snapshot; done.signal() }
+                    let deadline = Date().addingTimeInterval(3)
+                    while image == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+                    if let tiff = image?.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+                       let png = bitmap.representation(using: .png, properties: [:]) {
+                        let url = directory.appendingPathComponent("html-\(id)-web\(index)-\(dark ? "dark" : "light").png")
+                        try? png.write(to: url)
+                        log.notice("screen \(url.path, privacy: .public) web size \(NSStringFromSize(image?.size ?? .zero), privacy: .public)")
+                    }
+                }
+            }
             for query in ["lisbon", "zzz"] {
                 model.openSearch()
                 model.setSearchQuery(query)

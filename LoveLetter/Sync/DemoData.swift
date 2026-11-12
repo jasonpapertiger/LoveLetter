@@ -113,4 +113,38 @@ enum DemoData {
 
         try? context.save()
     }
+
+    /// Demo threads added after the first seed (HTML mail), inserted into existing demo stores too.
+    @MainActor
+    static func addExtrasIfNeeded(_ context: ModelContext) {
+        let extras: [(id: String, account: String, from: String, subject: String, snippet: String, minutesAgo: Double, labels: [String])] = [
+            ("demo-13", personal, "The Slow Reader", "Issue 42: On margins",
+             "Why the empty space around a page is doing more work than you think.", 70, ["INBOX", "UNREAD"]),
+            ("demo-14", personal, "Juniper Books", "Receipt for order 4821",
+             "The Elements of Typographic Style, $32.00. Total $36.40.", 100, ["INBOX", "Label_2"]),
+        ]
+        let now = Date()
+        var inserted = false
+        for extra in extras {
+            let key = MailThread.key(extra.account, extra.id)
+            let exists = ((try? context.fetchCount(FetchDescriptor<MailThread>(predicate: #Predicate { $0.key == key }))) ?? 0) > 0
+            guard !exists else { continue }
+            let thread = MailThread(accountEmail: extra.account, threadId: extra.id)
+            thread.setLabels(extra.labels)
+            thread.participants = extra.from
+            thread.subject = extra.subject
+            thread.snippet = extra.snippet
+            thread.lastDate = now.addingTimeInterval(-extra.minutesAgo * 60)
+            thread.messageCount = 1
+            context.insert(thread)
+            if extra.labels.contains("UNREAD") {
+                let labelKey = MailLabel.key(extra.account, "INBOX")
+                if let inbox = try? context.fetch(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == labelKey })).first {
+                    inbox.unreadCount += 1
+                }
+            }
+            inserted = true
+        }
+        if inserted { try? context.save() }
+    }
 }

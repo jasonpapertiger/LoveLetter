@@ -88,6 +88,63 @@ enum Theme {
     static let emptyListText = "\u{00AF}\\_(\u{30C4})_/\u{00AF}"
     static let emptyListFont = font(15)
 
+    // MARK: HTML mail
+
+    /// The body serif as a data URL, so the (separate) web content process can use it.
+    static let htmlFontFace: String = {
+        guard let url = Bundle.main.url(forResource: "Baskervville-Variable", withExtension: "ttf"),
+              let data = try? Data(contentsOf: url) else { return "" }
+        return "@font-face { font-family: 'LLSerif'; src: url(data:font/ttf;base64,\(data.base64EncodedString())) format('truetype'); font-weight: 400 700; }"
+    }()
+
+    /// A full HTML document for a sanitized email. Reader view sets it in the app's typography and colors
+    /// (overriding the email's own); original keeps the email's styling on its own white page.
+    static func htmlDocument(_ body: String, reader: Bool, palette: Palette, size: Double, imagesAllowed: Bool) -> String {
+        let fg = palette.fg.cssHex, muted = palette.muted.cssHex, line = palette.line.cssHex
+        let highlight = palette.highlight.cssHex
+        let hideRemote = imagesAllowed ? "" : "img[src^='http'], img[src^='//'] { display: none !important; }"
+        let css: String
+        if reader {
+            css = """
+            \(htmlFontFace)
+            html, body { margin: 0; padding: 0; background: transparent !important; overflow: hidden; }
+            html body { color: \(fg) !important; font-family: 'LLSerif', 'New York', Georgia, serif !important;
+                   font-size: \(size)px !important; line-height: \(readingLineHeight) !important; font-weight: 450 !important;
+                   -webkit-font-smoothing: antialiased; word-wrap: break-word; margin: 0 !important; padding: 0 !important; }
+            body * { background: transparent !important; background-color: transparent !important; color: inherit !important;
+                     font-family: inherit !important; box-shadow: none !important; text-shadow: none !important;
+                     border-color: \(line) !important; max-width: 100% !important; }
+            p, li, div, span, td { font-size: inherit !important; line-height: \(readingLineHeight) !important; }
+            p { margin: 0 0 \(readingParagraphSpacing(size))px; }
+            h1 { font-size: 1.5em !important; font-weight: 500 !important; line-height: 1.2 !important; margin: 0 0 0.5em; }
+            h2 { font-size: 1.25em !important; font-weight: 500 !important; line-height: 1.25 !important; margin: 1.2em 0 0.4em; }
+            h3, h4 { font-size: 1.1em !important; font-weight: 500 !important; margin: 1em 0 0.3em; }
+            a { color: \(fg) !important; text-decoration: underline !important; text-decoration-color: \(muted) !important;
+                text-underline-offset: 0.18em; padding: 0 !important; border-radius: 0 !important; }
+            img { max-width: 100% !important; height: auto !important; border-radius: 8px; }
+            img[width="1"], img[height="1"] { display: none !important; }
+            table { width: auto !important; border: 0 !important; border-collapse: collapse !important; font-size: 0.92em !important; }
+            table table { width: 100% !important; }
+            td, th { padding: 6px 12px 6px 0 !important; border: 0 !important; vertical-align: top; }
+            /* Rules between rows only, so single-row layout tables stay invisible. */
+            tr:not(:last-child) > td, tr:not(:last-child) > th { border-bottom: 1px solid \(line) !important; }
+            th { font-weight: 500 !important; color: \(muted) !important; }
+            small, .footer, [style*="font-size:11px"], [style*="font-size:12px"] { color: \(muted) !important; }
+            hr { border: 0; border-top: 1px solid \(line); }
+            ::selection { background: \(highlight); }
+            \(hideRemote)
+            """
+        } else {
+            css = """
+            html { background: #ffffff; } body { margin: 16px; overflow: hidden; }
+            img { max-width: 100%; height: auto; }
+            ::selection { background: \(highlight); }
+            \(hideRemote)
+            """
+        }
+        return "<!doctype html><html><head><meta charset=\"utf-8\"><style>\(css)</style></head><body>\(body)</body></html>"
+    }
+
     // MARK: Composer
 
     static let composerPlaceholder = "Start writing\u{2026}"
@@ -990,4 +1047,13 @@ extension NSAttributedString.Key {
     /// Composer styling flags, kept alongside the font so bold/italic survive text size changes.
     static let llBold = NSAttributedString.Key("LLBold")
     static let llItalic = NSAttributedString.Key("LLItalic")
+}
+
+extension Color {
+    /// "#RRGGBB" for CSS.
+    var cssHex: String {
+        guard let c = NSColor(self).usingColorSpace(.sRGB) else { return "#000000" }
+        return String(format: "#%02X%02X%02X", Int((c.redComponent * 255).rounded()),
+                      Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
+    }
 }

@@ -154,9 +154,13 @@ struct MessageView: View {
             }
             .padding(.bottom, Theme.readingParagraphSpacing(bodySize))
 
-            SelectableText(text: Theme.readingBodyText(message.paragraphs, size: bodySize, palette: palette),
-                           highlight: palette.highlight)
-            if let quoted = message.quotedHistory {
+            if let html = message.bodyHTML {
+                HTMLMessageView(html: html, bodySize: bodySize)
+            } else {
+                SelectableText(text: Theme.readingBodyText(message.paragraphs, size: bodySize, palette: palette),
+                               highlight: palette.highlight)
+            }
+            if message.bodyHTML == nil, let quoted = message.quotedHistory {
                 QuotedFold(text: quoted, bodySize: bodySize)
                     .padding(.top, Theme.readingParagraphSpacing(bodySize))
             }
