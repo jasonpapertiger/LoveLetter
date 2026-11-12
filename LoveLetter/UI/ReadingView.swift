@@ -234,13 +234,13 @@ struct ReaderControls: View {
 
 struct ReaderSettingsPanel: View {
     var body: some View {
-        ReadingControls()
+        ReadingControls(showsPaperTexture: true)
             .padding(20)
             .frame(width: 300)
     }
 }
 
-/// Dark Mode, Warmth and Text size (and, in Settings, Paper texture). Shared by the "Aa" panel and Settings > Reading.
+/// The "Aa" panel's controls: Dark Mode, Warmth, Text size and (paper) Texture.
 struct ReadingControls: View {
     var showsPaperTexture = false
     @Environment(AppModel.self) private var model
@@ -274,7 +274,7 @@ struct ReadingControls: View {
                          range: ReaderSettings.bodySizeRange, label: "Text size")
                 .padding(.top, 14)
             if showsPaperTexture {
-                Text("Paper texture")
+                Text("Texture")
                     .font(Theme.bodyStrong)
                     .foregroundStyle(palette.fg)
                     .padding(.top, 12)

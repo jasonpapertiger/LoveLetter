@@ -22,12 +22,11 @@ final class AppModel {
     private(set) var openPanel: FloatingPanel?
 
     enum SettingsSection: String, CaseIterable, Identifiable {
-        case accounts, reading, shortcuts, about
+        case accounts, shortcuts, about
         var id: String { rawValue }
         var title: String {
             switch self {
             case .accounts: "Accounts"
-            case .reading: "Reading"
             case .shortcuts: "Keyboard shortcuts"
             case .about: "About"
             }

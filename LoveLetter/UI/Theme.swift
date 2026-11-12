@@ -574,8 +574,8 @@ struct Palette {
                        outline: outlineRGB(darkMode: darkMode, warmth: warmth).color,
                        highlight: (darkMode ? RGB(0x6E5A1F).mix(RGB(0x765617), t)
                                             : RGB(0xF6E38A).mix(RGB(0xF2D774), t)).color,
-                       scrim: darkMode ? bg.mix(RGB(0x000000), 0.5).color.opacity(0.35)
-                                       : bg.mix(tones.shade, 0.75).color.opacity(0.2),
+                       scrim: darkMode ? bg.mix(RGB(0x000000), 0.5).color.opacity(0.52)
+                                       : bg.mix(tones.shade, 0.75).color.opacity(0.3),
                        navTint: darkMode ? bg.mix(RGB(0x000000), 0.18).color : bg.mix(tones.shade, 0.12).color,
                        grainTint: darkMode ? tones.lift.nsColor : RGB(0x6B4E2E).mix(tones.shade, 0.3).nsColor)
     }

@@ -8,8 +8,6 @@ struct MailView: View {
     @Environment(AppModel.self) private var model
     @State private var trafficLightCenterY: CGFloat = 20
     @State private var trafficLightMaxX: CGFloat = 62
-    /// The reading pane's frame in this view, for centering Settings over it.
-    @State private var readingFrame: CGRect = .zero
     /// How many threads the list has loaded; grows a page at a time as you scroll, resets per mailbox.
     @State private var listLimit = Theme.listPageSize
     @Namespace private var chrome
@@ -75,7 +73,6 @@ struct MailView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(palette.paper)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { readingFrame = $0 }
             #if DEBUG
             .modifier(LayoutProbe.FrameLogger(name: "reading"))
             #endif
@@ -145,18 +142,14 @@ struct MailView: View {
                 GeometryReader { geometry in
                     let available = CGSize(width: geometry.size.width - 2 * Theme.settingsMinMargin,
                                            height: geometry.size.height - 2 * Theme.settingsMinMargin)
-                    let scale = min(1, available.width / Theme.settingsSize.width, available.height / Theme.settingsSize.height)
-                    let half = Theme.settingsSize.width * scale / 2
-                    // Centered over the reading pane, pulled in only as far as needed to stay inside the window.
-                    let x = min(max(readingFrame.midX, Theme.settingsMinMargin + half),
-                                geometry.size.width - Theme.settingsMinMargin - half)
+                    // Centered in the window.
                     SettingsPanel(close: close, available: available)
                         .panelSurface(palette, radius: Theme.settingsRadius, fill: palette.bg)
                         #if DEBUG
                         .modifier(LayoutProbe.FrameLogger(name: "settingsPanel"))
                         #endif
                         .background(PanelEscapeCatcher(close: close))
-                        .position(x: readingFrame.width > 0 ? x : geometry.size.width / 2, y: geometry.size.height / 2)
+                        .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
                 }
                 .transition(Motion.panel(reduceMotion, anchor: .center))
             }

@@ -36,7 +36,6 @@ struct SettingsPanel: View {
                 Group {
                     switch model.settingsSection {
                     case .accounts: AccountsSettings()
-                    case .reading: ReadingSettings()
                     case .shortcuts: ShortcutsLegend()
                     case .about: AboutSettings()
                     }
@@ -61,16 +60,6 @@ struct SettingsPanel: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.settingsRadius, style: .continuous))
         .animation(Motion.gentle(reduceMotion), value: model.settingsSection)
-    }
-}
-
-/// Reading: the shared Dark Mode / Warmth / Text size controls, under the same heading style as the other sections.
-struct ReadingSettings: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SettingsHeading(text: "Reading")
-            ReadingControls(showsPaperTexture: true).frame(maxWidth: 320, alignment: .leading)
-        }
     }
 }
 
