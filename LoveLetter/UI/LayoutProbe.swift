@@ -319,6 +319,12 @@ enum LayoutProbe {
             model.setComposerBody(RichText(runs: [.init(text: "Rye it is. See you at five.")]))
             shot("composer")
             model.discardComposer()
+            model.showThread(MailThread.key(DemoData.work, "demo-4"))
+            if let first = model.openThread?.messages.first(where: { !$0.ccContacts.isEmpty }) {
+                model.setExpanded(first.id, true)
+                model.toggleDetails(first.id)
+            }
+            shot("message-details")
             model.showThread(MailThread.key(DemoData.personal, "demo-15"))
             shot("conversation-long")
             if let messages = model.openThread?.messages {

@@ -249,6 +249,7 @@ final class AppModel {
         }
         guard key != selectedThreadKey else { return }
         if composer != nil { collapseComposer() }
+        detailsMessageId = nil
         conversation = nil
         selectedThreadKey = key
         threadLoadTask?.cancel()
@@ -412,6 +413,11 @@ final class AppModel {
     }
 
     var focusedMessageId: String? { conversation?.focused }
+
+    /// The message whose From / To / Cc details are showing (click the sender's name; Esc closes).
+    private(set) var detailsMessageId: String?
+    func toggleDetails(_ id: String) { detailsMessageId = detailsMessageId == id ? nil : id }
+    func closeDetails() { detailsMessageId = nil }
 
     // MARK: - Search
 
@@ -1442,6 +1448,7 @@ extension ThreadMessage {
                   replyToContact: EmailContact.list(message.header("Reply-To")).first,
                   toContacts: EmailContact.list(message.header("To")),
                   ccContacts: EmailContact.list(message.header("Cc")),
+                  bccContacts: EmailContact.list(message.header("Bcc")),
                   messageIdHeader: message.header("Message-ID") ?? message.header("Message-Id"),
                   references: message.header("References"),
                   subject: message.header("Subject"),

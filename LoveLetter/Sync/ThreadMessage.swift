@@ -21,6 +21,8 @@ struct ThreadMessage: Identifiable, Hashable, Sendable {
     var replyToContact: EmailContact? = nil
     var toContacts: [EmailContact] = []
     var ccContacts: [EmailContact] = []
+    /// Only on your own sent mail (Gmail keeps the Bcc header there).
+    var bccContacts: [EmailContact] = []
     /// RFC 5322 Message-ID header, with angle brackets.
     var messageIdHeader: String? = nil
     var references: String? = nil
@@ -31,15 +33,20 @@ struct ThreadMessage: Identifiable, Hashable, Sendable {
     var isFromMe: Bool { from == "me" }
 
     /// Several recipients (worth a "to …" line under the sender).
-    var hasSeveralRecipients: Bool {
-        let count = toContacts.isEmpty ? to.split(separator: ",").count : toContacts.count + ccContacts.count
-        return count > 1
+    var hasSeveralRecipients: Bool { toDetails.count + ccContacts.count + bccContacts.count > 1 }
+
+    /// "to Mara, Rowan, cc Theo"
+    var recipientsLine: String {
+        var line = "to " + toDetails.map(\.displayName).joined(separator: ", ")
+        if !ccContacts.isEmpty { line += ", cc " + ccContacts.map(\.displayName).joined(separator: ", ") }
+        return line
     }
 
-    /// "to Jason, Ana"
-    var recipientsLine: String {
-        let names = toContacts.isEmpty ? to.components(separatedBy: ", ") : (toContacts + ccContacts).map(\.displayName)
-        return "to " + names.filter { !$0.isEmpty }.joined(separator: ", ")
+    // Details (click the sender): full names and addresses. Demo messages only have names; their addresses are
+    // made up the way replies make them (first name @example.com).
+    var fromDetail: EmailContact { fromContact ?? EmailContact.named(from) }
+    var toDetails: [EmailContact] {
+        toContacts.isEmpty ? to.components(separatedBy: ", ").filter { !$0.isEmpty }.map(EmailContact.named) : toContacts
     }
 
     /// The start of the body on one line (paragraphs run together), for a collapsed message.
@@ -86,6 +93,13 @@ struct EmailContact: Hashable, Sendable, Codable {
     }
 
     var displayName: String { name.isEmpty ? address : name }
+
+    /// A contact from a display name alone (demo mail): "Mara Ellison" → mara@example.com; "me" has no address shown.
+    static func named(_ name: String) -> EmailContact {
+        guard name != "me" else { return EmailContact(name: "me", address: "") }
+        let slug = name.lowercased().split(separator: " ").first.map(String.init) ?? "someone"
+        return EmailContact(name: name, address: "\(slug.filter { $0.isLetter || $0.isNumber })@example.com")
+    }
 
     /// Parses a header like `"Doe, Jane" <jane@x.com>, bob@y.com` (commas inside quotes are kept).
     static func list(_ header: String?) -> [EmailContact] {

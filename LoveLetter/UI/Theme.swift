@@ -328,6 +328,8 @@ enum Theme {
     static let messageActionSpacing: CGFloat = chromeIconSpacing
     /// From a message's icons to "Unsubscribe".
     static let messageActionTextGap: CGFloat = 8
+    /// The sender's name rests a touch lighter than full ink and darkens under the pointer (it opens the details).
+    static let senderNameRestOpacity = 0.86
     /// Lifts the controls on a message's sender line so they centre on its text.
     static let messageHeaderControlOffset: CGFloat = -(chromeIconBox - 17) / 2
     /// Space between messages (no rules between them; the sender line starts each one).

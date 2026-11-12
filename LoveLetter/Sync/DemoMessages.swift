@@ -5,6 +5,7 @@ extension DemoData {
     private struct Line {
         let from: String
         let to: String
+        var cc = ""
         /// How long before the thread's last message this one was sent.
         let hoursBefore: Double
         let body: String
@@ -36,6 +37,7 @@ extension DemoData {
                                                 size: bundledSize(name), bundledName: name)
                           },
                           isUnread: line.unread,
+                          ccContacts: line.cc.isEmpty ? [] : line.cc.components(separatedBy: ", ").map(EmailContact.named),
                           unsubscribe: line.unsubscribe)
         }
     }
@@ -58,7 +60,7 @@ extension DemoData {
     /// A long conversation (12 messages, three people, one unread in the middle) for the conversation view.
     private static let longScripts: [String: [Line]] = [
         "demo-15": [
-            Line(from: "Mara Ellison", to: "Rowan Hale, me", hoursBefore: 300, body: """
+            Line(from: "Mara Ellison", to: "Rowan Hale, me", cc: "Theo Park", hoursBefore: 300, body: """
             Book club for next year: I'd like us to pick fewer books and actually finish them.
 
             Twelve felt like a lot. What if we did eight, with a long gap in the summer?
@@ -317,7 +319,7 @@ extension DemoData {
 
             Let's keep it to the two of us for the first half hour, then bring Theo in once we have a shape.
             """),
-            Line(from: "Ana Ruiz", to: "me", hoursBefore: 0, body: """
+            Line(from: "Ana Ruiz", to: "me", cc: "Theo Park, Lena Fischer", hoursBefore: 0, body: """
             Attached the notes from this morning. The short version: fewer projects, more time on each.
 
             We landed on three things for the quarter. Everything else moves to a "later" list, which we'll look at again in April.

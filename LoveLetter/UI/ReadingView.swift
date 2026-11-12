@@ -47,6 +47,9 @@ struct ReadingPane: View {
         case (36, _), (76, _), (49, _):
             guard let id = model.focusedMessageId else { return false }
             ConversationMotion.toggle(id, model: model, reduceMotion: reduceMotion)
+        case (53, _):
+            guard model.detailsMessageId != nil else { return false }
+            withAnimation(Motion.reveal(reduceMotion)) { model.closeDetails() }
         case (_, "E"):
             withAnimation(Motion.reveal(reduceMotion)) { model.toggleExpandAll() }
         default:
@@ -166,40 +169,54 @@ struct MessageView: View {
     /// Clicking the sender line closes the message (nil for a single-message thread).
     var onHeaderClick: (() -> Void)? = nil
     @Environment(\.palette) private var palette
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
+
+    private var showsDetails: Bool { model.detailsMessageId == message.id }
+
+    private func toggleDetails() {
+        withAnimation(Motion.reveal(reduceMotion)) { model.toggleDetails(message.id) }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { onHeaderClick?() } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(message.from)
-                            .font(Theme.readingSender)
-                            .foregroundStyle(palette.fg)
-                            // n/p focus: a small dot in the margin, taking no space.
-                            .overlay(alignment: .leading) {
-                                Circle().fill(palette.muted).frame(width: 5, height: 5)
-                                    .offset(x: -13)
-                                    .opacity(focused ? 1 : 0)
-                            }
-                        Text(MailDateText.reading(message.date))
-                            .font(Theme.readingDate)
-                            .foregroundStyle(palette.muted)
-                        Spacer(minLength: 0)
+            // The name and the "to …" line open the details; anywhere else on the header closes the message.
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Button { toggleDetails() } label: {
+                        Text(message.from).font(Theme.readingSender)
                     }
-                    if message.hasSeveralRecipients {
-                        Text(message.recipientsLine)
-                            .font(Theme.readingDate)
-                            .foregroundStyle(palette.muted)
-                            .lineLimit(1)
+                    .buttonStyle(SenderNameButtonStyle())
+                    .help(showsDetails ? "Hide details" : "Show addresses")
+                    // n/p focus: a small dot in the margin, taking no space.
+                    .overlay(alignment: .leading) {
+                        Circle().fill(palette.muted).frame(width: 5, height: 5)
+                            .offset(x: -13)
+                            .opacity(focused ? 1 : 0)
                     }
+                    Text(MailDateText.reading(message.date))
+                        .font(Theme.readingDate)
+                        .foregroundStyle(palette.muted)
+                    Spacer(minLength: 0)
                 }
-                .contentShape(Rectangle())
+                if message.hasSeveralRecipients {
+                    Button { toggleDetails() } label: {
+                        Text(message.recipientsLine).font(Theme.readingDate).lineLimit(1)
+                    }
+                    .buttonStyle(SenderNameButtonStyle(muted: true))
+                    .opacity(showsDetails ? 0 : 1)
+                    .frame(height: showsDetails ? 0 : nil, alignment: .top)
+                    .clipped()
+                }
+                Collapsible(isExpanded: showsDetails) {
+                    MessageDetails(message: message).padding(.top, 6)
+                }
             }
-            .buttonStyle(.plain)
-            .focusable(false)
-            .disabled(onHeaderClick == nil)
+            .contentShape(Rectangle())
+            .onTapGesture { onHeaderClick?() }
             .help(onHeaderClick == nil ? "" : "Close")
+            .accessibilityAction(named: "Close") { onHeaderClick?() }
             // This message's own Reply / Forward, there when the pointer is over it (or it has n/p focus).
             // Newsletters keep a quiet "Unsubscribe" on the right of the sender line.
             .overlay(alignment: .topTrailing) {
@@ -287,6 +304,77 @@ struct UnsubscribeControl: View {
     }
 
     private func change(_ update: () -> Void) { withAnimation(Motion.gentle(reduceMotion)) { update() } }
+}
+
+/// From / To / Cc / Bcc / Date with full addresses, under the sender line. Addresses can be selected and copied.
+struct MessageDetails: View {
+    let message: ThreadMessage
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 4) {
+            row("From", [message.fromDetail])
+            row("To", message.toDetails)
+            if !message.ccContacts.isEmpty { row("Cc", message.ccContacts) }
+            if !message.bccContacts.isEmpty { row("Bcc", message.bccContacts) }
+            GridRow {
+                label("Date")
+                Text(message.date.formatted(date: .complete, time: .shortened))
+                    .foregroundStyle(palette.fg)
+                    .textSelection(.enabled)
+            }
+        }
+        .font(Theme.readingDate)
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text).foregroundStyle(palette.muted).gridColumnAlignment(.trailing)
+    }
+
+    private func row(_ title: String, _ contacts: [EmailContact]) -> some View {
+        GridRow {
+            label(title)
+            contacts.enumerated().reduce(Text("")) { text, item in
+                let (index, contact) = item
+                var piece = text + Text(index == 0 ? "" : ", ")
+                piece = piece + Text(contact.name.isEmpty ? contact.address : contact.name).foregroundColor(palette.fg)
+                if !contact.address.isEmpty, !contact.name.isEmpty, contact.name != contact.address {
+                    piece = piece + Text(" <\(contact.address)>").foregroundColor(palette.muted)
+                }
+                return piece
+            }
+            .foregroundStyle(palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+        }
+    }
+}
+
+/// The sender's name (or the "to …" line): plain text that darkens a little under the pointer, with a hand cursor.
+struct SenderNameButtonStyle: ButtonStyle {
+    var muted = false
+    func makeBody(configuration: Configuration) -> some View { NameBody(configuration: configuration, muted: muted) }
+
+    private struct NameBody: View {
+        let configuration: Configuration
+        let muted: Bool
+        @State private var hovering = false
+        @Environment(\.palette) private var palette
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(muted ? (hovering ? palette.fgSoft : palette.muted)
+                                       : (hovering ? palette.fg : palette.fg.opacity(Theme.senderNameRestOpacity)))
+                .contentShape(Rectangle())
+                .onHover { inside in
+                    guard inside != hovering else { return }
+                    hovering = inside
+                    if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+                }
+                .onDisappear { if hovering { hovering = false; NSCursor.pop() } }
+                .animation(Motion.hover, value: hovering)
+        }
+    }
 }
 
 /// Reply and Forward for one message in a thread (forwarding quotes just that message, with its attachments).
