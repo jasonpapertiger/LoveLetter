@@ -9,6 +9,7 @@ struct SidebarView: View {
     @Query private var labels: [MailLabel]
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 section(id: "unified", title: "All accounts") {
@@ -39,16 +40,21 @@ struct SidebarView: View {
                         Button("Remove \(account.email)") { model.removeAccount(account.email) }
                     }
                 }
-
-                Button("Add account") { model.addAccount() }
-                    .buttonStyle(QuietButtonStyle())
-                    .foregroundStyle(palette.muted)
-                    .disabled(model.isSigningIn)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 12)
         }
         .scrollIndicators(.never)
+
+        // Pinned to the bottom; its bottom edge lines up with the end of the thread list.
+        Button("Add account") { model.addAccount() }
+            .buttonStyle(QuietButtonStyle())
+            .foregroundStyle(palette.muted)
+            .disabled(model.isSigningIn)
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
+            .padding(.bottom, Theme.columnBottomInset)
+        }
         .background(palette.bg)
     }
 
@@ -118,10 +124,10 @@ struct SidebarRow: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .liftedSurface(isLifted: isSelected, isHovered: hovering, restingFill: .clear,
-                           cornerRadius: Theme.pillRadius, palette: palette, strength: 0.5, scales: false)
+            .cardSurface(isSelected: isSelected, isHovered: hovering, restingFill: .clear,
+                         cornerRadius: Theme.pillRadius, palette: palette)
             .animation(Motion.hover, value: hovering)
-            .animation(Motion.flow(reduceMotion), value: isSelected)
+            .animation(Motion.gentle(reduceMotion), value: isSelected)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

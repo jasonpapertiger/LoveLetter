@@ -67,9 +67,8 @@ enum Theme {
     static let cardRadius: CGFloat = 12
     static let cardInset: CGFloat = 14
     static let cardGap: CGFloat = 12
-    static let liftShadowRadius: CGFloat = 14
-    static let liftShadowY: CGFloat = 4
-    static let restingScale: CGFloat = 0.99
+    /// Space below the last card / the sidebar's "Add account" row, so the two columns end on the same line.
+    static let columnBottomInset: CGFloat = 16
     static let pillRadius: CGFloat = 8
     /// Space between the three panes, which have no dividing lines.
     static let paneGutter: CGFloat = 10
@@ -188,12 +187,12 @@ struct Palette {
     let colorScheme: ColorScheme
     /// Thread list cards: bg lifted just enough to read as a separate surface.
     let card: Color
-    /// Hover tint over a card (fg, faint).
+    /// Hovered card / sidebar pill: a little lighter than a resting card.
     let cardHover: Color
-    /// The active card / sidebar pill: a lifted sheet, clearly lighter than the other cards.
+    /// Selected card / sidebar pill: the same lighter fill (paired with `outline`).
     let cardSelected: Color
-    /// Soft, warm shadow under the lifted card.
-    let shadow: Color
+    /// Hairline outline around the selected card or pill.
+    let outline: Color
 
     static let warmthRange: ClosedRange<Double> = 0...24
 
@@ -214,9 +213,9 @@ struct Palette {
                        alert: Color(hex: darkMode ? 0xD9705F : 0xC0392B),
                        colorScheme: darkMode ? .dark : .light,
                        card: bgRGB.mix(RGB(0xFFFFFF), darkMode ? 0.04 : 0.25).color,
-                       cardHover: fg.color.opacity(0.03),
-                       cardSelected: bgRGB.mix(RGB(0xFFFFFF), darkMode ? 0.09 : 0.7).color,
-                       shadow: darkMode ? Color.black.opacity(0.45) : RGB(0x3A2A18).mix(fg, 0.3).color.opacity(0.08))
+                       cardHover: bgRGB.mix(RGB(0xFFFFFF), darkMode ? 0.075 : 0.5).color,
+                       cardSelected: bgRGB.mix(RGB(0xFFFFFF), darkMode ? 0.075 : 0.5).color,
+                       outline: fg.color.opacity(0.1))
     }
 
     private struct Stop { let bg, fg, muted, line: RGB }
@@ -604,21 +603,15 @@ struct SpinningGlyph: View {
 }
 
 extension View {
-    /// The active-state "lifted sheet": lighter fill with a soft warm shadow, settling back when inactive.
-    /// `strength` scales the shadow (1 for thread cards, 0.5 for sidebar pills).
-    func liftedSurface(isLifted: Bool, isHovered: Bool, restingFill: Color, cornerRadius: CGFloat,
-                       palette: Palette, strength: Double = 1, scales: Bool = true) -> some View {
-        background(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(isLifted ? palette.cardSelected : restingFill)
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(!isLifted && isHovered ? palette.cardHover : .clear)
-                )
-                .shadow(color: isLifted ? palette.shadow.opacity(strength) : .clear,
-                        radius: Theme.liftShadowRadius * strength,
-                        y: Theme.liftShadowY * strength)
+    /// Card / pill states: resting fill, a slightly lighter fill on hover, and the same lighter fill plus a
+    /// hairline outline when selected. No shadows.
+    func cardSurface(isSelected: Bool, isHovered: Bool, restingFill: Color, cornerRadius: CGFloat,
+                     palette: Palette) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return background(
+            shape
+                .fill(isSelected ? palette.cardSelected : isHovered ? palette.cardHover : restingFill)
+                .overlay(shape.strokeBorder(isSelected ? palette.outline : .clear, lineWidth: 1))
         )
-        .scaleEffect(scales && !isLifted ? Theme.restingScale : 1)
     }
 }

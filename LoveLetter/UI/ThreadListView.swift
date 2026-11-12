@@ -31,10 +31,10 @@ struct ThreadListView: View {
             }
             .padding(.horizontal, Theme.cardInset)
             .padding(.top, 4)
-            .padding(.bottom, Theme.cardInset)
+            .padding(.bottom, Theme.columnBottomInset)
             .animation(Motion.gentle(reduceMotion), value: threads.map(\.key))
         }
-        .scrollIndicators(.automatic)
+        .scrollIndicators(.never)
         .background(palette.bg)
         .overlay {
             if threads.isEmpty {
@@ -90,10 +90,10 @@ struct ThreadRow: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .liftedSurface(isLifted: isSelected, isHovered: hovering, restingFill: palette.card,
-                           cornerRadius: Theme.cardRadius, palette: palette, scales: !reduceMotion)
+            .cardSurface(isSelected: isSelected, isHovered: hovering, restingFill: palette.card,
+                         cornerRadius: Theme.cardRadius, palette: palette)
             .animation(Motion.hover, value: hovering)
-            .animation(Motion.flow(reduceMotion), value: isSelected)
+            .animation(Motion.gentle(reduceMotion), value: isSelected)
             .animation(Motion.gentle(reduceMotion), value: thread.isUnread)
             .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         }

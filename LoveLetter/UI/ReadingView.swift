@@ -66,7 +66,7 @@ struct ReadingColumn: View {
             .padding(.bottom, Theme.readingBottomMargin)
             .frame(maxWidth: .infinity)
         }
-        .scrollIndicators(.automatic)
+        .scrollIndicators(.never)
         .animation(Motion.flow(reduceMotion), value: bodySize)
         .onAppear { showLatest(proxy) }
         .onChange(of: thread.messages.count) { showLatest(proxy) }
