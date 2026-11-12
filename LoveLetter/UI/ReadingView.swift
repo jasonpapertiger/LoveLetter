@@ -72,6 +72,18 @@ struct ReadingColumn: View {
             VStack(alignment: .leading, spacing: 0) {
                 SelectableText(text: Theme.readingSubjectText(thread.subject, bodySize: bodySize, palette: palette),
                                highlight: palette.highlight)
+                    // Room for archive and trash, which sit on the subject's first line at the column's right edge.
+                    .padding(.trailing, showsTriage ? Theme.subjectTriageReserve : 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .topTrailing) {
+                        if showsTriage {
+                            ThreadTriageButtons()
+                                .offset(x: (Theme.chromeIconBox - Theme.chromeTrashInkWidth) / 2,
+                                        y: (bodySize * Theme.readingSubjectScale * Theme.readingSubjectLineHeight
+                                            - Theme.chromeIconBox) / 2)
+                                .transition(.opacity)
+                        }
+                    }
                     .padding(.bottom, Theme.readingMessageSpacing)
 
                 if thread.isLoading && thread.messages.isEmpty {
@@ -119,6 +131,11 @@ struct ReadingColumn: View {
     }
 
     static let composerAnchor = "composer"
+
+    /// Archive and trash for a real thread (not a scheduled message or a new one).
+    private var showsTriage: Bool {
+        !thread.messages.isEmpty && model.scheduledItem(forKey: thread.key) == nil
+    }
 
     /// Under the last message: "Sent · Undo" while a send can be undone, then the composer or the reply actions.
     @ViewBuilder
@@ -419,61 +436,10 @@ struct ScheduledActions: View {
     }
 }
 
-/// The reading pane's top band: "Aa" at the window margin behind a faint rule, and the open thread's archive and
-/// trash lined up with the email's right edge (the trash glyph ends where the text column ends).
+/// The reading pane's top band: "Aa" at the window margin, on the window buttons' line.
 struct ReadingChrome: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.trafficLightCenterY) private var trafficLightCenterY
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            ZStack(alignment: .topLeading) {
-                ChromeBar {
-                    HStack(spacing: Theme.chromeRuleGap - Theme.chromeAaInkInset) {
-                        ChromeRule()
-                        ReaderControls()
-                    }
-                }
-                if showsTriage {
-                    ThreadTriageButtons()
-                        .position(x: Self.triageCenterX(paneWidth: width), y: trafficLightCenterY)
-                        .transition(.opacity)
-                }
-            }
-            .animation(Motion.gentle(reduceMotion), value: showsTriage)
-        }
-        .frame(height: Theme.chromeBarHeight)
-    }
-
-    private var showsTriage: Bool {
-        guard let open = model.openThread, model.composer?.isNewMessage != true else { return false }
-        return model.scheduledItem(forKey: open.key) == nil
-    }
-
-    /// Centre of the archive + trash pair: trash's ink right edge on the reading column's right edge, but never
-    /// closer than `chromeRuleGap` to the rule.
-    static func triageCenterX(paneWidth: CGFloat) -> CGFloat {
-        let column = min(paneWidth - 2 * Theme.readingHorizontalMargin, Theme.readingColumnWidth)
-        let columnRight = paneWidth - (paneWidth - column) / 2
-        let ruleX = paneWidth - Theme.chromeTrailingInset - Theme.chromeIconBox
-            - (Theme.chromeRuleGap - Theme.chromeAaInkInset) - Theme.hairline
-        let inkRight = min(columnRight, ruleX - Theme.chromeRuleGap)
-        // The trash glyph's ink is 11pt wide (measured at 2x), centred in its box.
-        let trashBoxRight = inkRight + (Theme.chromeIconBox - Theme.chromeTrashInkWidth) / 2
-        return trashBoxRight - Theme.chromeIconBox - Theme.chromeIconSpacing / 2
-    }
-}
-
-/// A short, faint vertical rule in the chrome (the thread dividers' warm tint).
-struct ChromeRule: View {
-    @Environment(\.palette) private var palette
-    var body: some View {
-        Rectangle()
-            .fill(palette.line.opacity(Theme.messageRuleOpacity))
-            .frame(width: Theme.hairline, height: Theme.chromeRuleHeight)
-            .accessibilityHidden(true)
+        ChromeBar { ReaderControls() }
     }
 }
 

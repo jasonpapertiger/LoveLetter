@@ -354,13 +354,10 @@ enum Theme {
     static let chromeAaFont = font(12)
     /// Boxes touch; the glyphs end up ~15pt apart.
     static let chromeIconSpacing: CGFloat = 0
-    /// The rule before "Aa": its height, and the room on each side.
-    static let chromeRuleHeight: CGFloat = 14
-    /// Ink to rule, on both sides (at the narrowest panes; wider ones leave trash further left).
-    static let chromeRuleGap: CGFloat = 11
-    /// "Aa" ink is ~14pt wide in its 28pt box (measured).
-    static let chromeAaInkInset: CGFloat = 7
+    /// Trash's ink is 11pt wide in its 28pt box (measured at 2x): it ends this far inside the box.
     static let chromeTrashInkWidth: CGFloat = 11
+    /// Archive + trash on the subject line, and a little air before them.
+    static let subjectTriageReserve: CGFloat = 2 * chromeIconBox + 12
     /// Icon rows in the reading column start this far left, so the first glyph sits on the text edge.
     static let iconRowLeadingInset: CGFloat = -7
     // In-window panels
