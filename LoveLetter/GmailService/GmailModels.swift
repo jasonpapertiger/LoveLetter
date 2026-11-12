@@ -30,6 +30,11 @@ struct GmailThreadRef: Decodable, Sendable {
     let historyId: String?
 }
 
+struct GmailAttachmentBody: Decodable, Sendable {
+    let size: Int?
+    let data: String?
+}
+
 struct GmailSendAsList: Decodable, Sendable {
     let sendAs: [GmailSendAs]?
 }

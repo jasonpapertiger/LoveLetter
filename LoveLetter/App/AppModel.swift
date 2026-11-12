@@ -535,6 +535,27 @@ final class AppModel {
 
     func showRecipientFields() { composer?.showsFields = true }
 
+    // MARK: - Received attachments
+
+    /// A local file for an attachment: the bundled sample (demo), or downloaded once into the cache.
+    func attachmentFile(_ attachment: MessageAttachment, threadKey: String) async throws -> URL {
+        if let name = attachment.bundledName {
+            let base = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+            guard let url = Bundle.main.url(forResource: base, withExtension: ext) else { throw CocoaError(.fileNoSuchFile) }
+            return url
+        }
+        guard let messageId = attachment.gmailMessageId, let attachmentId = attachment.gmailAttachmentId,
+              let account = cachedThread(threadKey)?.accountEmail else { throw CocoaError(.fileNoSuchFile) }
+        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Attachments/\(messageId)", isDirectory: true)
+        let file = folder.appendingPathComponent(attachment.filename.replacingOccurrences(of: "/", with: "-"))
+        if FileManager.default.fileExists(atPath: file.path) { return file }
+        let data = try await GmailClient(email: account).attachment(messageId: messageId, attachmentId: attachmentId)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try data.write(to: file)
+        return file
+    }
+
     // MARK: - Sender names
 
     func setDisplayName(_ name: String, for email: String) {
@@ -856,6 +877,7 @@ extension ThreadMessage {
                   date: message.date,
                   bodyText: message.plainTextBody,
                   bodyHTML: message.readableHTMLBody,
+                  attachments: message.attachments,
                   fromContact: EmailContact.list(message.header("From")).first,
                   replyToContact: EmailContact.list(message.header("Reply-To")).first,
                   toContacts: EmailContact.list(message.header("To")),

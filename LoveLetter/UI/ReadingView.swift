@@ -1,4 +1,6 @@
 import SwiftUI
+import QuickLook
+import UniformTypeIdentifiers
 
 /// The right-hand pane: a single centered column of the open conversation, with a quiet control bar.
 struct ReadingPane: View {
@@ -159,6 +161,10 @@ struct MessageView: View {
             } else {
                 SelectableText(text: Theme.readingBodyText(message.paragraphs, size: bodySize, palette: palette),
                                highlight: palette.highlight)
+            }
+            if !message.attachments.isEmpty {
+                ReceivedAttachments(attachments: message.attachments)
+                    .padding(.top, Theme.readingParagraphSpacing(bodySize))
             }
             if message.bodyHTML == nil, let quoted = message.quotedHistory {
                 QuotedFold(text: quoted, bodySize: bodySize)
@@ -368,5 +374,96 @@ struct NewMessageColumn: View {
                 .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.never)
+    }
+}
+
+/// Attachments under a received message: small muted chips (icon, name, size). Click to Quick Look;
+/// hover shows "Save".
+struct ReceivedAttachments: View {
+    let attachments: [MessageAttachment]
+    @Environment(AppModel.self) private var model
+    @State private var previewURL: URL?
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.attachmentChipMinWidth), spacing: 8, alignment: .leading)],
+                  alignment: .leading, spacing: 8) {
+            ForEach(attachments) { attachment in
+                ReceivedAttachmentChip(attachment: attachment, open: { open(attachment) }, save: { save(attachment) })
+            }
+        }
+        .quickLookPreview($previewURL)
+    }
+
+    private var threadKey: String { model.openThread?.key ?? "" }
+
+    private func open(_ attachment: MessageAttachment) {
+        Task {
+            do { previewURL = try await model.attachmentFile(attachment, threadKey: threadKey) }
+            catch { model.lastError = "Couldn't open \(attachment.filename): \(error.localizedDescription)" }
+        }
+    }
+
+    private func save(_ attachment: MessageAttachment) {
+        Task {
+            do {
+                let file = try await model.attachmentFile(attachment, threadKey: threadKey)
+                let panel = NSSavePanel()
+                panel.nameFieldStringValue = attachment.filename
+                guard panel.runModal() == .OK, let destination = panel.url else { return }
+                if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
+                try FileManager.default.copyItem(at: file, to: destination)
+            } catch {
+                model.lastError = "Couldn't save \(attachment.filename): \(error.localizedDescription)"
+            }
+        }
+    }
+}
+
+struct ReceivedAttachmentChip: View {
+    let attachment: MessageAttachment
+    let open: () -> Void
+    let save: () -> Void
+    @Environment(\.palette) private var palette
+    @State private var hovering = false
+
+    private var symbol: String {
+        let type = UTType(mimeType: attachment.mimeType) ?? UTType(filenameExtension: (attachment.filename as NSString).pathExtension)
+        if type?.conforms(to: .image) == true { return "photo" }
+        if type?.conforms(to: .pdf) == true { return "doc.richtext" }
+        if type?.conforms(to: .archive) == true { return "archivebox" }
+        return "doc"
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: open) {
+                HStack(spacing: 8) {
+                    Image(systemName: symbol).font(.system(size: 12))
+                    Text(attachment.filename)
+                        .font(Theme.font(12))
+                        .foregroundStyle(palette.fg)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(MailDateText.fileSize(attachment.size))
+                        .font(Theme.font(11))
+                        .foregroundStyle(palette.muted)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(palette.muted)
+            .help("Quick Look")
+            Spacer(minLength: 0)
+            Button("Save", action: save)
+                .buttonStyle(QuietTextButtonStyle())
+                .font(Theme.font(11))
+                .opacity(hovering ? 1 : 0)
+                .accessibilityLabel("Save \(attachment.filename)")
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 32)
+        .background(Capsule().fill(hovering ? palette.cardHover : palette.card))
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
     }
 }

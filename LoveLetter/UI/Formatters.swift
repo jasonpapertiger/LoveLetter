@@ -31,3 +31,12 @@ extension MailDateText {
         return readingFormatter.string(from: date)
     }
 }
+
+extension MailDateText {
+    private static let bytes: ByteCountFormatter = {
+        let f = ByteCountFormatter(); f.countStyle = .file; f.allowedUnits = [.useKB, .useMB, .useGB]; return f
+    }()
+
+    /// "22 KB"
+    static func fileSize(_ size: Int) -> String { bytes.string(fromByteCount: Int64(size)) }
+}

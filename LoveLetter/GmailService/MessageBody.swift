@@ -23,6 +23,25 @@ extension GmailMessage {
     }
 }
 
+extension GmailMessage {
+    /// Every part with a filename (attachments and named inline files).
+    var attachments: [MessageAttachment] {
+        var found: [MessageAttachment] = []
+        func walk(_ part: GmailMessagePart) {
+            if let name = part.filename, !name.isEmpty, let body = part.body,
+               body.attachmentId != nil || body.data != nil {
+                found.append(MessageAttachment(id: "\(id)-\(part.partId ?? name)", filename: name,
+                                               mimeType: part.mimeType ?? "application/octet-stream",
+                                               size: body.size ?? 0, gmailMessageId: id,
+                                               gmailAttachmentId: body.attachmentId))
+            }
+            part.parts?.forEach(walk)
+        }
+        if let payload { walk(payload) }
+        return found
+    }
+}
+
 extension GmailMessagePart {
     /// Depth-first search for the first part of a MIME type that carries inline data (attachments skipped).
     func firstDecodedBody(mimeType wanted: String) -> String? {

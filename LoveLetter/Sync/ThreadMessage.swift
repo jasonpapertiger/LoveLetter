@@ -12,6 +12,7 @@ struct ThreadMessage: Identifiable, Hashable, Sendable {
     let bodyText: String
     /// The HTML body, when the message is better read as HTML (newsletters, receipts, HTML-only mail).
     var bodyHTML: String? = nil
+    var attachments: [MessageAttachment] = []
 
     // Reply metadata (filled for Gmail messages; demo messages derive what they need).
     var fromContact: EmailContact? = nil
@@ -124,4 +125,16 @@ enum QuotedHistory {
         }
         return start
     }
+}
+
+/// A file attached to a received message. Gmail attachments are fetched on demand; demo ones are bundled.
+struct MessageAttachment: Identifiable, Hashable, Sendable {
+    let id: String
+    let filename: String
+    let mimeType: String
+    let size: Int
+    var gmailMessageId: String? = nil
+    var gmailAttachmentId: String? = nil
+    /// Demo only: a file in Resources/Samples.
+    var bundledName: String? = nil
 }

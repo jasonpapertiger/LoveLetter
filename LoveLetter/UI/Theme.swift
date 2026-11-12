@@ -303,6 +303,7 @@ enum Theme {
     /// Points per scroll event that count as a flick.
     static let swipeFlickSpeed: CGFloat = 18
     static let toastHeight: CGFloat = 30
+    static let attachmentChipMinWidth: CGFloat = 200
     /// Space below the last card / the sidebar's "Add account" row, so the two columns end on the same line.
     static let columnBottomInset: CGFloat = 16
     /// The gear row at the bottom of the sidebar (same height the "Add account" row had).

@@ -167,6 +167,31 @@ enum LayoutProbe {
             log.notice("html \(id, privacy: .public): \(html.count) -> \(clean.count) chars, remote images \(HTMLSanitizer.hasRemoteImages(html)), rich \(HTMLSanitizer.isRich(html)), leftovers \(leftovers.isEmpty ? "none" : leftovers.joined(separator: ","), privacy: .public)")
         }
 
+        // Attachments: demo files resolve; a Gmail-shaped message yields its attachment parts.
+        for id in ["demo-4", "demo-8"] {
+            let messages = DemoData.messages(threadId: id, lastDate: Date())
+            for attachment in messages.flatMap(\.attachments) {
+                let done = Task { try? await model.attachmentFile(attachment, threadKey: MailThread.key(DemoData.personal, id)) }
+                var url: URL??
+                Task { url = await done.value }
+                let deadline = Date().addingTimeInterval(2)
+                while url == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+                let path = (url ?? nil)?.path ?? "nil"
+                log.notice("attachment \(attachment.filename, privacy: .public) \(attachment.size) bytes -> \(path, privacy: .public) exists \(FileManager.default.fileExists(atPath: path))")
+            }
+        }
+        let gmailJSON = """
+        {"id":"m1","threadId":"t1","payload":{"mimeType":"multipart/mixed","parts":[
+          {"partId":"0","mimeType":"multipart/alternative","parts":[
+            {"partId":"0.0","mimeType":"text/plain","body":{"size":5,"data":"SGVsbG8"}},
+            {"partId":"0.1","mimeType":"text/html","body":{"size":12,"data":"PGI-SGVsbG88L2I-"}}]},
+          {"partId":"1","mimeType":"application/pdf","filename":"Invoice 2026-114.pdf","body":{"size":48211,"attachmentId":"ANGjdJ8"}},
+          {"partId":"2","mimeType":"image/png","filename":"logo.png","body":{"size":912,"attachmentId":"ANGjdK2"}}]}}
+        """
+        if let message = try? JSONDecoder().decode(GmailMessage.self, from: Data(gmailJSON.utf8)) {
+            log.notice("gmail attachments: \(message.attachments.map { "\($0.filename) (\($0.size), \($0.gmailAttachmentId ?? "-"))" }.joined(separator: ", "), privacy: .public); plain \(message.plainTextBody.debugDescription, privacy: .public); html shown \(message.readableHTMLBody != nil)")
+        }
+
         // Quoted history detection.
         let samples = [
             "Sounds good, see you then.\n\nOn Tue, Nov 10, 2026 at 7:14 PM Mara Ellison <mara@example.com> wrote:\n> Are you around on Sunday?\n> Dad keeps asking.",
@@ -249,6 +274,14 @@ enum LayoutProbe {
             }
             model.closePanel()
             model.settingsSection = savedSection
+            model.showThread(MailThread.key(DemoData.work, "demo-4"))
+            for _ in 0..<4 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.4)) }
+            if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                host.cacheDisplay(in: host.bounds, to: rep)
+                let url = directory.appendingPathComponent("attachments-\(dark ? "dark" : "light").png")
+                try? rep.representation(using: .png, properties: [:])?.write(to: url)
+                log.notice("screen \(url.path, privacy: .public)")
+            }
             for id in ["demo-13", "demo-14"] {
                 model.showThread(MailThread.key(DemoData.personal, id))
                 for _ in 0..<6 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.5)) }

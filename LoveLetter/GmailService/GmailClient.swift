@@ -47,6 +47,13 @@ struct GmailClient: Sendable {
         return try await get("threads/\(id)", query: items)
     }
 
+    /// An attachment's bytes.
+    func attachment(messageId: String, attachmentId: String) async throws -> Data {
+        let body: GmailAttachmentBody = try await get("messages/\(messageId)/attachments/\(attachmentId)")
+        guard let data = Data(base64URLEncoded: body.data ?? "") else { throw GmailError.http(0, "Attachment data was unreadable") }
+        return data
+    }
+
     /// Adds and removes labels on every message in a thread (archive = remove INBOX, star, read/unread).
     func modifyThread(id: String, add: [String] = [], remove: [String] = []) async throws {
         var request = URLRequest(url: Self.base.appendingPathComponent("threads/\(id)/modify"))

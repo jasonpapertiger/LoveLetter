@@ -19,8 +19,26 @@ extension DemoData {
                           to: line.to,
                           date: lastDate.addingTimeInterval(-line.hoursBefore * 3600),
                           bodyText: line.body,
-                          bodyHTML: line.html)
+                          bodyHTML: line.html,
+                          attachments: (demoAttachments["\(threadId)-\(index + 1)"] ?? []).map { name in
+                              MessageAttachment(id: "\(threadId)-\(index + 1)-\(name)", filename: name,
+                                                mimeType: name.hasSuffix(".pdf") ? "application/pdf" : "image/jpeg",
+                                                size: bundledSize(name), bundledName: name)
+                          })
         }
+    }
+
+    /// Demo attachments by message id (files in Resources/Samples).
+    private static let demoAttachments: [String: [String]] = [
+        "demo-4-4": ["Q1 notes.pdf"],
+        "demo-8-3": ["Specimen.jpg"],
+    ]
+
+    private static func bundledSize(_ name: String) -> Int {
+        let base = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+        guard let url = Bundle.main.url(forResource: base, withExtension: ext),
+              let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { return 0 }
+        return size
     }
 
     private static let scripts: [String: [Line]] = baseScripts.merging(htmlScripts) { a, _ in a }
