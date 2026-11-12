@@ -71,7 +71,8 @@ enum Theme {
     /// Sidebar's refresh glyph: its right edge lines up with the thread cards' right inset (14pt; button frame adds 7).
     static let chromeSidebarTrailingInset: CGFloat = 7
     static let chromeControlHeight: CGFloat = 22
-    static let chromeTextOpticalOffset: CGFloat = 1.5
+    /// "Aa" in the reading pane is centered here (points from the top), set by eye: lower than the traffic lights.
+    static let readerControlsCenterY: CGFloat = 24
 
     // Thread list cards
     static let cardRadius: CGFloat = 12
@@ -595,8 +596,10 @@ private struct RevealRow: ViewModifier {
 /// vertically with the traffic lights.
 struct ChromeBar<Trailing: View>: View {
     var trailingInset: CGFloat = Theme.chromeTrailingInset
+    /// Fixed vertical center for the controls; nil centers them on the traffic lights.
+    var centerY: CGFloat? = nil
     @ViewBuilder let trailing: Trailing
-    @Environment(\.trafficLightCenterY) private var centerY
+    @Environment(\.trafficLightCenterY) private var trafficLightCenterY
 
     var body: some View {
         HStack(spacing: 0) {
@@ -607,7 +610,7 @@ struct ChromeBar<Trailing: View>: View {
         .padding(.trailing, trailingInset)
         .frame(height: Theme.chromeBarHeight, alignment: .top)
         // Center the controls on the traffic lights' measured center.
-        .offset(y: centerY - Theme.chromeControlHeight / 2)
+        .offset(y: (centerY ?? trafficLightCenterY) - Theme.chromeControlHeight / 2)
         .frame(height: Theme.chromeBarHeight, alignment: .top)
         .background(WindowDragArea())
     }

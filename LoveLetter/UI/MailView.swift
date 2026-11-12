@@ -30,7 +30,7 @@ struct MailView: View {
             }
             .frame(width: Theme.listWidth)
             VStack(spacing: 0) {
-                ChromeBar { ReaderControls() }
+                ChromeBar(centerY: Theme.readerControlsCenterY) { ReaderControls() }
                 ReadingPane()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

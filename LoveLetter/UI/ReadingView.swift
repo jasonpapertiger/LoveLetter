@@ -114,10 +114,7 @@ struct ReaderControls: View {
     @State private var showsSettings = false
 
     var body: some View {
-        Button { showsSettings.toggle() } label: {
-            // Text ink sits above the center of its line box (no descenders), so nudge it down to match the glyphs.
-            Text("Aa").offset(y: Theme.chromeTextOpticalOffset)
-        }
+        Button("Aa") { showsSettings.toggle() }
             .buttonStyle(ReaderControlButtonStyle())
             .help("Reading settings")
             .accessibilityLabel("Reading settings")
