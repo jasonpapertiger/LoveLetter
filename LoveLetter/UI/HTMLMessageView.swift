@@ -13,14 +13,12 @@ struct HTMLMessageView: View {
     @State private var loadImages = false
     @State private var original = false
 
-    private var sanitized: String { HTMLSanitizer.sanitize(html) }
-    private var hasRemoteImages: Bool { HTMLSanitizer.hasRemoteImages(html) }
-
     var body: some View {
+        let prepared = HTMLSanitizer.prepared(html)
+        let hasRemoteImages = prepared.hasRemoteImages
+        let variables = Theme.htmlVariables(palette: palette, size: bodySize)
         VStack(alignment: .leading, spacing: 12) {
-            HTMLWebView(document: Theme.htmlDocument(sanitized, reader: !original, palette: palette, size: bodySize,
-                                                     imagesAllowed: loadImages),
-                        imagesAllowed: loadImages,
+            HTMLWebView(source: prepared.html, reader: !original, imagesAllowed: loadImages, variables: variables,
                         height: $height)
                 .frame(height: height)
                 .clipShape(RoundedRectangle(cornerRadius: original ? Theme.cardRadius : 0, style: .continuous))
@@ -49,12 +47,19 @@ struct HTMLMessageView: View {
 /// The WKWebView behind HTMLMessageView. Transparent, never scrolls itself (wheel events go to the thread),
 /// reports its content height.
 struct HTMLWebView: NSViewRepresentable {
-    let document: String
+    /// Sanitized email HTML.
+    let source: String
+    let reader: Bool
     let imagesAllowed: Bool
+    /// Colors and size, applied as CSS variables without reloading.
+    let variables: [String: String]
     @Binding var height: CGFloat
 
     final class Coordinator: NSObject, WKNavigationDelegate {
-        var loaded: String?
+        /// What's loaded: the document identity (source, mode, images), not the whole string.
+        var loaded: (source: Int, reader: Bool, images: Bool)?
+        var appliedVariables: [String: String] = [:]
+        var isLoaded = false
         var height: Binding<CGFloat>
 
         init(height: Binding<CGFloat>) { self.height = height }
@@ -71,6 +76,7 @@ struct HTMLWebView: NSViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            isLoaded = true
             measure(webView)
             // Allowed images arrive after the document; measure again once they've had a moment.
             for delay in [0.3, 1.0, 2.5] {
@@ -99,10 +105,13 @@ struct HTMLWebView: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(height: $height) }
 
+    /// One ephemeral data store for every message, so the web views can share a web content process.
+    @MainActor private static let dataStore = WKWebsiteDataStore.nonPersistent()
+
     func makeNSView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
-        configuration.websiteDataStore = .nonPersistent()
+        configuration.websiteDataStore = Self.dataStore
         configuration.suppressesIncrementalRendering = true
         let view = ReadingWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
@@ -113,11 +122,23 @@ struct HTMLWebView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: WKWebView, context: Context) {
-        context.coordinator.height = $height
-        let key = "\(imagesAllowed)|\(document)"
-        guard context.coordinator.loaded != key else { return }
-        context.coordinator.loaded = key
-        let document = document
+        let coordinator = context.coordinator
+        coordinator.height = $height
+        let identity = (source: source.hashValue, reader: reader, images: imagesAllowed)
+        if let loaded = coordinator.loaded, loaded == identity {
+            // Same document: only colors or size changed. Update the variables in place and re-measure.
+            guard coordinator.appliedVariables != variables, coordinator.isLoaded else { return }
+            coordinator.appliedVariables = variables
+            view.evaluateJavaScript(Theme.htmlVariablesScript(variables)) { [weak coordinator, weak view] _, _ in
+                guard let coordinator, let view else { return }
+                coordinator.measure(view)
+            }
+            return
+        }
+        coordinator.loaded = identity
+        coordinator.appliedVariables = variables
+        coordinator.isLoaded = false
+        let document = Theme.htmlDocument(source, reader: reader, imagesAllowed: imagesAllowed, variables: variables)
         let imagesAllowed = imagesAllowed
         Task { @MainActor in
             let rules = await HTMLRules.shared.lists(imagesAllowed: imagesAllowed)

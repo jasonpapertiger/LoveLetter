@@ -3,6 +3,31 @@ import Foundation
 /// Makes email HTML safe to show: no scripts, frames, forms, embeds, event handlers, javascript: links,
 /// meta refreshes or external stylesheets. (Network loads are also blocked separately in the web view.)
 enum HTMLSanitizer {
+    /// A sanitized email and whether it has remote images, computed once per HTML string.
+    struct Prepared: Sendable {
+        let html: String
+        let hasRemoteImages: Bool
+    }
+
+    private final class Box: NSObject {
+        let value: Prepared
+        init(_ value: Prepared) { self.value = value }
+    }
+
+    nonisolated(unsafe) private static let cache: NSCache<NSString, Box> = {
+        let cache = NSCache<NSString, Box>()
+        cache.countLimit = 200
+        return cache
+    }()
+
+    static func prepared(_ html: String) -> Prepared {
+        let key = html as NSString
+        if let hit = cache.object(forKey: key) { return hit.value }
+        let value = Prepared(html: sanitize(html), hasRemoteImages: hasRemoteImages(html))
+        cache.setObject(Box(value), forKey: key)
+        return value
+    }
+
     private static let removeBlocks = ["script", "iframe", "object", "form", "noscript", "frameset", "applet"]
     private static let removeTags = ["embed", "link", "base", "frame", "input", "button", "textarea", "select"]
 

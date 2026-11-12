@@ -54,6 +54,9 @@ struct ComposerView: View {
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editor = EditorController()
+    /// Changes when the editor's text height changes, so SwiftUI re-measures it (typing doesn't otherwise touch
+    /// observed state).
+    @State private var editorHeight: CGFloat = 0
     @State private var confirmsDiscard = false
     @State private var isDropTargeted = false
 
@@ -79,7 +82,8 @@ struct ComposerView: View {
             }
 
             ComposerEditor(composer: composer, bodySize: bodySize, palette: palette, controller: editor,
-                           autoFocus: composer.mode != .forward && composer.mode != .new)
+                           autoFocus: composer.mode != .forward && composer.mode != .new,
+                           textHeight: editorHeight, onTextHeight: { editorHeight = $0 })
                 .overlay(alignment: .topLeading) { formatBar }
 
             if let quoted = composer.quotedText {
@@ -160,7 +164,7 @@ struct ComposerView: View {
             .help("Attach files")
             .accessibilityLabel("Attach files")
             Button("Discard") {
-                if composer.body.isBlank && composer.attachments.isEmpty {
+                if !composer.hasBodyText && composer.attachments.isEmpty {
                     withAnimation(Motion.flow(reduceMotion)) { model.discardComposer() }
                 } else {
                     confirmsDiscard = true
@@ -348,12 +352,19 @@ struct ComposerEditor: NSViewRepresentable {
     let palette: Palette
     let controller: EditorController
     let autoFocus: Bool
+    /// Not read here; passing it makes SwiftUI update and re-measure the editor when the text height changes.
+    let textHeight: CGFloat
+    let onTextHeight: (CGFloat) -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     final class Coordinator {
         var size: Double = 0
         var fg: NSColor?
+        var composerId: UUID?
+        var bodyVersion = -1
+        /// Last measured height by (width, edit generation, size), so repeated layout probes are free.
+        var measured: (width: CGFloat, generation: Int, size: Double, height: CGFloat)?
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -374,7 +385,9 @@ struct ComposerEditor: NSViewRepresentable {
         view.palette = palette
         view.bodySize = bodySize
         view.insertionPointColor = NSColor(palette.fg)
-        view.onChange = { model.setComposerBody($0) }
+        view.onEdited = { model.composerEdited(hasText: $0) }
+        view.onTextHeight = onTextHeight
+        composer.bodyReader = { [weak view] in Theme.richText(from: view?.textStorage ?? NSAttributedString()) }
         view.onSend = { withAnimation(Motion.flow(reduceMotion)) { model.sendComposer() } }
         view.onEscape = { withAnimation(Motion.flow(reduceMotion)) { model.collapseComposer() } }
         view.onRequestLink = { controller.isEditingLink = true }
@@ -386,26 +399,34 @@ struct ComposerEditor: NSViewRepresentable {
         }
 
         let fg = NSColor(palette.fg)
-        let current = Theme.richText(from: view.textStorage ?? NSAttributedString())
-        if current != composer.body {
-            // A restored draft (or undo) replaced the body.
+        if context.coordinator.composerId != composer.id || context.coordinator.bodyVersion != composer.bodyVersion {
+            // A new composer, a restored draft or an undo: load its body.
+            context.coordinator.composerId = composer.id
+            context.coordinator.bodyVersion = composer.bodyVersion
             view.textStorage?.setAttributedString(Theme.composerText(composer.body, size: bodySize, palette: palette))
+            view.editGeneration += 1
         } else if context.coordinator.size != bodySize || context.coordinator.fg != fg, let storage = view.textStorage {
             // Text size or palette changed: re-style in place, keeping the selection.
             let selection = view.selectedRanges
             Theme.restyleParagraphs(storage, size: bodySize, palette: palette)
             view.selectedRanges = selection
+            view.editGeneration += 1
         }
         view.resetTypingAttributes()
         context.coordinator.size = bodySize
         context.coordinator.fg = fg
     }
 
-    /// Measures on a throwaway layout (see SelectableText); at least one line tall so the placeholder fits.
+    /// Measures a copy of the editor's text on a throwaway layout (see SelectableText), once per edit and width;
+    /// at least one line tall so the placeholder fits.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: ComposerTextView, context: Context) -> CGSize? {
         var width = proposal.width ?? Theme.readingColumnWidth
         if !width.isFinite || width <= 0 { width = Theme.readingColumnWidth }
-        let text = Theme.composerText(composer.body, size: bodySize, palette: palette)
+        if let cached = context.coordinator.measured, cached.width == width,
+           cached.generation == view.editGeneration, cached.size == bodySize {
+            return CGSize(width: width, height: cached.height)
+        }
+        let text = NSAttributedString(attributedString: view.textStorage ?? NSAttributedString())
         let storage = NSTextStorage(attributedString: text)
         let layout = NSLayoutManager()
         let container = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
@@ -416,7 +437,9 @@ struct ComposerEditor: NSViewRepresentable {
         var height = layout.usedRect(for: container).height
         // A trailing newline adds an empty last line the used rect doesn't include.
         if text.string.hasSuffix("\n") || text.length == 0 { height += bodySize * Theme.readingLineHeight }
-        return CGSize(width: width, height: max(ceil(height), ceil(bodySize * Theme.readingLineHeight)))
+        let result = max(ceil(height), ceil(bodySize * Theme.readingLineHeight))
+        context.coordinator.measured = (width, view.editGeneration, bodySize, result)
+        return CGSize(width: width, height: result)
     }
 }
 
@@ -426,7 +449,12 @@ final class ComposerTextView: ReadingTextView {
     var placeholderColor: NSColor = .secondaryLabelColor
     var palette: Palette = .make(darkMode: false, warmth: 8)
     var bodySize: Double = 17
-    var onChange: ((RichText) -> Void)?
+    /// Every edit: whether there's any text (cheap); the full body is read on demand via `bodyReader`.
+    var onEdited: ((Bool) -> Void)?
+    /// Bumped on every change to the text, for measurement caching.
+    var editGeneration = 0
+    var onTextHeight: ((CGFloat) -> Void)?
+    private var lastTextHeight: CGFloat = -1
     var onSend: (() -> Void)?
     var onEscape: (() -> Void)?
     var onRequestLink: (() -> Void)?
@@ -464,6 +492,18 @@ final class ComposerTextView: ReadingTextView {
         return super.resignFirstResponder()
     }
 
+    /// The live layout's height (the container tracks this view's width); reported only when it changes.
+    private func reportTextHeightIfChanged() {
+        guard let layoutManager, let textContainer else { return }
+        layoutManager.ensureLayout(for: textContainer)
+        var height = layoutManager.usedRect(for: textContainer).height
+        if string.hasSuffix("\n") { height += bodySize * Theme.readingLineHeight }
+        height = ceil(height)
+        guard height != lastTextHeight else { return }
+        lastTextHeight = height
+        onTextHeight?(height)
+    }
+
     func resetTypingAttributes() {
         let bold = typingAttributes[.llBold] as? Bool ?? false
         let italic = typingAttributes[.llItalic] as? Bool ?? false
@@ -486,7 +526,9 @@ final class ComposerTextView: ReadingTextView {
 
     override func didChangeText() {
         super.didChangeText()
-        onChange?(Theme.richText(from: textStorage ?? NSAttributedString()))
+        editGeneration += 1
+        onEdited?(string.contains { !$0.isWhitespace })
+        reportTextHeightIfChanged()
         needsDisplay = true
         DispatchQueue.main.async { [weak self] in self?.keepCaretAndActionsInView() }
     }

@@ -99,27 +99,48 @@ enum Theme {
 
     /// A full HTML document for a sanitized email. Reader view sets it in the app's typography and colors
     /// (overriding the email's own); original keeps the email's styling on its own white page.
-    static func htmlDocument(_ body: String, reader: Bool, palette: Palette, size: Double, imagesAllowed: Bool) -> String {
-        let fg = palette.fg.cssHex, muted = palette.muted.cssHex, line = palette.line.cssHex
-        let highlight = palette.highlight.cssHex
+    /// The palette- and size-dependent values the HTML stylesheet reads as CSS variables. Changing Warmth, Dark
+    /// Mode or Text size updates these in place (no reload).
+    static func htmlVariables(palette: Palette, size: Double) -> [String: String] {
+        ["--ll-fg": palette.fg.cssHex, "--ll-muted": palette.muted.cssHex, "--ll-line": palette.line.cssHex,
+         "--ll-hl": palette.highlight.cssHex, "--ll-size": "\(size)px",
+         "--ll-para": "\(readingParagraphSpacing(size))px", "--ll-lh": "\(readingLineHeight)"]
+    }
+
+    static func htmlVariablesCSS(_ variables: [String: String]) -> String {
+        variables.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value);" }.joined(separator: " ")
+    }
+
+    /// Script the app (not the page) runs to apply new variables to a loaded document.
+    static func htmlVariablesScript(_ variables: [String: String]) -> String {
+        let assignments = variables.sorted { $0.key < $1.key }
+            .map { "s.setProperty('\($0.key)', '\($0.value)');" }.joined()
+        return "(function(){var s=document.documentElement.style;\(assignments)})();"
+    }
+
+    /// A full HTML document for a sanitized email. Reader view sets it in the app's typography and colors
+    /// (overriding the email's own); original keeps the email's styling on its own white page. Colors and size
+    /// come from CSS variables (`htmlVariables`), so the document itself doesn't change with them.
+    static func htmlDocument(_ body: String, reader: Bool, imagesAllowed: Bool, variables: [String: String]) -> String {
         let hideRemote = imagesAllowed ? "" : "img[src^='http'], img[src^='//'] { display: none !important; }"
         let css: String
         if reader {
             css = """
             \(htmlFontFace)
+            :root { \(htmlVariablesCSS(variables)) }
             html, body { margin: 0; padding: 0; background: transparent !important; overflow: hidden; }
-            html body { color: \(fg) !important; font-family: 'LLSerif', 'New York', Georgia, serif !important;
-                   font-size: \(size)px !important; line-height: \(readingLineHeight) !important; font-weight: 450 !important;
+            html body { color: var(--ll-fg) !important; font-family: 'LLSerif', 'New York', Georgia, serif !important;
+                   font-size: var(--ll-size) !important; line-height: var(--ll-lh) !important; font-weight: 450 !important;
                    -webkit-font-smoothing: antialiased; word-wrap: break-word; margin: 0 !important; padding: 0 !important; }
             body * { background: transparent !important; background-color: transparent !important; color: inherit !important;
                      font-family: inherit !important; box-shadow: none !important; text-shadow: none !important;
-                     border-color: \(line) !important; max-width: 100% !important; }
-            p, li, div, span, td { font-size: inherit !important; line-height: \(readingLineHeight) !important; }
-            p { margin: 0 0 \(readingParagraphSpacing(size))px; }
+                     border-color: var(--ll-line) !important; max-width: 100% !important; }
+            p, li, div, span, td { font-size: inherit !important; line-height: var(--ll-lh) !important; }
+            p { margin: 0 0 var(--ll-para); }
             h1 { font-size: 1.5em !important; font-weight: 500 !important; line-height: 1.2 !important; margin: 0 0 0.5em; }
             h2 { font-size: 1.25em !important; font-weight: 500 !important; line-height: 1.25 !important; margin: 1.2em 0 0.4em; }
             h3, h4 { font-size: 1.1em !important; font-weight: 500 !important; margin: 1em 0 0.3em; }
-            a { color: \(fg) !important; text-decoration: underline !important; text-decoration-color: \(muted) !important;
+            a { color: var(--ll-fg) !important; text-decoration: underline !important; text-decoration-color: var(--ll-muted) !important;
                 text-underline-offset: 0.18em; padding: 0 !important; border-radius: 0 !important; }
             img { max-width: 100% !important; height: auto !important; border-radius: 8px; }
             img[width="1"], img[height="1"] { display: none !important; }
@@ -127,18 +148,19 @@ enum Theme {
             table table { width: 100% !important; }
             td, th { padding: 6px 12px 6px 0 !important; border: 0 !important; vertical-align: top; }
             /* Rules between rows only, so single-row layout tables stay invisible. */
-            tr:not(:last-child) > td, tr:not(:last-child) > th { border-bottom: 1px solid \(line) !important; }
-            th { font-weight: 500 !important; color: \(muted) !important; }
-            small, .footer, [style*="font-size:11px"], [style*="font-size:12px"] { color: \(muted) !important; }
-            hr { border: 0; border-top: 1px solid \(line); }
-            ::selection { background: \(highlight); }
+            tr:not(:last-child) > td, tr:not(:last-child) > th { border-bottom: 1px solid var(--ll-line) !important; }
+            th { font-weight: 500 !important; color: var(--ll-muted) !important; }
+            small, .footer, [style*="font-size:11px"], [style*="font-size:12px"] { color: var(--ll-muted) !important; }
+            hr { border: 0; border-top: 1px solid var(--ll-line); }
+            ::selection { background: var(--ll-hl); }
             \(hideRemote)
             """
         } else {
             css = """
+            :root { \(htmlVariablesCSS(variables)) }
             html { background: #ffffff; } body { margin: 16px; overflow: hidden; }
             img { max-width: 100%; height: auto; }
-            ::selection { background: \(highlight); }
+            ::selection { background: var(--ll-hl); }
             \(hideRemote)
             """
         }
@@ -249,8 +271,11 @@ enum Theme {
     }
 
     static func readingBodyNSFont(_ size: Double) -> NSFont {
-        BodySerif.nsFont(size: size)
-            ?? NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) }
+        BodySerif.nsFont(size: size) ?? serifFallback(size)
+    }
+
+    private static func serifFallback(_ size: Double) -> NSFont {
+        NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) }
             ?? NSFont.systemFont(ofSize: size)
     }
 
@@ -303,6 +328,8 @@ enum Theme {
     /// Points per scroll event that count as a flick.
     static let swipeFlickSpeed: CGFloat = 18
     static let toastHeight: CGFloat = 30
+    /// Threads loaded per page in the list.
+    static let listPageSize = 300
     static let attachmentChipMinWidth: CGFloat = 200
     /// Space below the last card / the sidebar's "Add account" row, so the two columns end on the same line.
     static let columnBottomInset: CGFloat = 16
@@ -418,13 +445,34 @@ enum BodySerif {
 
     /// The face's own line height (ascender + descender + line gap) at this size, for whichever font is in use.
     static func naturalLineHeight(size: Double, weight: Double = weight) -> Double {
+        let key = "\(size)|\(weight)"
+        if let cached = FontCache.lineHeights[key] { return cached }
         let font = nsFont(size: size, weight: weight)
             ?? NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) }
             ?? NSFont.systemFont(ofSize: size)
-        return Double(font.ascender - font.descender + font.leading)
+        let height = Double(font.ascender - font.descender + font.leading)
+        FontCache.lineHeights[key] = height
+        return height
+    }
+
+    /// Resolving a variable-font descriptor is slow; fonts are looked up once per (size, weight, italic).
+    private enum FontCache {
+        nonisolated(unsafe) static var fonts: [String: NSFont?] = [:]
+        nonisolated(unsafe) static var lineHeights: [String: Double] = [:]
+        static let lock = NSLock()
     }
 
     static func nsFont(size: Double, weight: Double = weight, italic: Bool = false) -> NSFont? {
+        let key = "\(size)|\(weight)|\(italic)"
+        FontCache.lock.lock()
+        defer { FontCache.lock.unlock() }
+        if let cached = FontCache.fonts[key] { return cached }
+        let font = makeFont(size: size, weight: weight, italic: italic)
+        FontCache.fonts[key] = .some(font)
+        return font
+    }
+
+    private static func makeFont(size: Double, weight: Double, italic: Bool) -> NSFont? {
         var attributes: [NSFontDescriptor.AttributeName: Any] = [
             .family: family,
             .variation: [wghtAxis: NSNumber(value: weight)],

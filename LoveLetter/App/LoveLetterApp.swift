@@ -7,6 +7,9 @@ struct LoveLetterApp: App {
     @State private var model: AppModel
 
     init() {
+        #if PERF
+        _ = PerfProbe.launchStart
+        #endif
         BodySerif.register()
         #if DEBUG
         LayoutProbe.runIfRequested()
@@ -19,7 +22,11 @@ struct LoveLetterApp: App {
             fatalError("Could not open the mail cache: \(error)")
         }
         if case .stress(let count) = launch { DemoData.seedStress(container.mainContext, threads: count) }
-        _model = State(initialValue: AppModel(container: container))
+        let model = AppModel(container: container)
+        _model = State(initialValue: model)
+        #if PERF
+        PerfProbe.runIfRequested(container: container, model: model)
+        #endif
     }
 
     var body: some Scene {

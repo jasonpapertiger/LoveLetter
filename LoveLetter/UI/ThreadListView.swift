@@ -7,38 +7,46 @@ struct ThreadListView: View {
     @Environment(AppModel.self) private var model
     @Query private var cached: [MailThread]
     private let search: String?
+    private let limit: Int
+    private let onReachEnd: () -> Void
 
-    /// A mailbox, or (when `search` is non-empty) every cached thread matching it.
-    init(mailbox: Mailbox, search: String? = nil) {
+    /// A mailbox, newest first, `limit` at a time (scrolling to the end asks for more); or, when `search` is
+    /// non-empty, every cached thread matching it.
+    init(mailbox: Mailbox, search: String? = nil, limit: Int = .max, onReachEnd: @escaping () -> Void = {}) {
         self.search = search
+        self.limit = limit
+        self.onReachEnd = onReachEnd
         let token = MailThread.token(mailbox.labelId)
+        var descriptor: FetchDescriptor<MailThread>
         if search != nil {
-            _cached = Query(sort: \.lastDate, order: .reverse)
+            descriptor = FetchDescriptor(sortBy: [SortDescriptor(\.lastDate, order: .reverse)])
         } else if let email = mailbox.accountEmail {
-            _cached = Query(filter: #Predicate<MailThread> { $0.accountEmail == email && $0.labelTokens.contains(token) },
-                            sort: \.lastDate, order: .reverse)
+            descriptor = FetchDescriptor(predicate: #Predicate<MailThread> { $0.accountEmail == email && $0.labelTokens.contains(token) },
+                                         sortBy: [SortDescriptor(\.lastDate, order: .reverse)])
         } else {
-            _cached = Query(filter: #Predicate<MailThread> { $0.labelTokens.contains(token) },
-                            sort: \.lastDate, order: .reverse)
+            descriptor = FetchDescriptor(predicate: #Predicate<MailThread> { $0.labelTokens.contains(token) },
+                                         sortBy: [SortDescriptor(\.lastDate, order: .reverse)])
         }
+        if search == nil, limit < .max { descriptor.fetchLimit = limit }
+        _cached = Query(descriptor)
     }
 
     /// The cards shown: the mailbox, or search matches (local, plus Gmail's results after Enter).
     private var threads: [MailThread] {
         guard let search else { return cached }
-        let matcher = SearchMatcher(search)
-        let remote = model.remoteSearchKeys
-        return cached.filter { thread in
-            guard !thread.labelIds.contains("SPAM") else { return false }
-            return remote.contains(thread.key)
-                || matcher.matches(subject: thread.subject, participants: thread.participants, snippet: thread.snippet,
-                                   isUnread: thread.isUnread, isStarred: thread.isStarred)
-        }
+        let all = cached
+        return searchSnapshot.matches(all, dataVersion: model.dataVersion, matcher: SearchMatcher(search),
+                                      remote: model.remoteSearchKeys).map { all[$0] }
     }
+
+    /// Reused across keystrokes (a plain cache object, not observed state).
+    @State private var searchSnapshot = SearchSnapshot()
 
     @State private var swipe = SwipeController()
 
     var body: some View {
+        // Filtered once per update (search runs over every cached thread).
+        let threads = self.threads
         ScrollView {
             LazyVStack(spacing: Theme.cardGap) {
                 ForEach(threads, id: \.key) { thread in
@@ -49,11 +57,16 @@ struct ThreadListView: View {
                     }
                     .transition(swipe.transition(for: thread.key, reduceMotion: reduceMotion))
                 }
+                if search == nil, cached.count >= limit {
+                    // Reaching the end of what's loaded loads the next page.
+                    Color.clear.frame(height: 1).onAppear(perform: onReachEnd)
+                }
             }
             .padding(.horizontal, Theme.cardInset)
             .padding(.top, 4)
             .padding(.bottom, Theme.columnBottomInset)
-            .animation(Motion.flow(reduceMotion), value: threads.map(\.key))
+            // Rows animate in and out for archive/delete/sync; search results just swap.
+            .animation(search == nil ? Motion.flow(reduceMotion) : nil, value: Self.signature(threads))
         }
         .scrollIndicators(.never)
         .background(palette.bg)
@@ -75,6 +88,14 @@ struct ThreadListView: View {
         .background(ListKeyMonitor { handleKey($0) })
         .background(SwipeScrollMonitor(controller: swipe) { key, edge in commitSwipe(key, edge) })
         .onAppear { swipe.reduceMotion = reduceMotion }
+    }
+
+    /// A cheap identity for the list's contents (count + hash of the keys, no array copy) to animate on.
+    private static func signature(_ threads: [MailThread]) -> Int {
+        var hasher = Hasher()
+        hasher.combine(threads.count)
+        for thread in threads { hasher.combine(thread.key) }
+        return hasher.finalize()
     }
 
     // MARK: Keys
@@ -201,7 +222,10 @@ struct ThreadRow: View {
         card
             .offset(x: offset)
             .background(SwipeBackdrop(offset: offset, threshold: swipe.threshold))
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { swipe.width = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                // Every row measures the same width; writing an unchanged value would re-render them all.
+                if swipe.width != width { swipe.width = width }
+            }
             .onHover { inside in
                 hovering = inside
                 swipe.hover(thread.key, inside)

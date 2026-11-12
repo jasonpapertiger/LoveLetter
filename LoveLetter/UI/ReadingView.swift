@@ -242,20 +242,59 @@ struct SelectableText: NSViewRepresentable {
     let text: NSAttributedString
     let highlight: Color
 
+    /// What decides the text's layout: its characters, font and spacing (not its color).
+    static func layoutKey(_ text: NSAttributedString) -> Int {
+        var hasher = Hasher()
+        hasher.combine(text.string)
+        if text.length > 0 {
+            let attributes = text.attributes(at: 0, effectiveRange: nil)
+            hasher.combine((attributes[.font] as? NSFont)?.fontName)
+            hasher.combine((attributes[.font] as? NSFont)?.pointSize)
+            hasher.combine((attributes[.paragraphStyle] as? NSParagraphStyle)?.lineSpacing)
+            hasher.combine((attributes[.paragraphStyle] as? NSParagraphStyle)?.paragraphSpacing)
+            hasher.combine((attributes[.paragraphStyle] as? NSParagraphStyle)?.maximumLineHeight)
+        }
+        return hasher.finalize()
+    }
+
+    final class Coordinator {
+        var layoutKey: Int?
+        var color: NSColor?
+        /// Measured heights by width for the current layout key.
+        var heights: [CGFloat: CGFloat] = [:]
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeNSView(context: Context) -> ReadingTextView { ReadingTextView.make() }
 
     func updateNSView(_ view: ReadingTextView, context: Context) {
-        if view.textStorage?.isEqual(to: text) != true {
+        let coordinator = context.coordinator
+        let key = Self.layoutKey(text)
+        let color = text.length > 0 ? text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor : nil
+        if coordinator.layoutKey != key {
             view.textStorage?.setAttributedString(text)
+            coordinator.layoutKey = key
+            coordinator.color = color
+            coordinator.heights = [:]
+        } else if coordinator.color != color, let storage = view.textStorage, let color {
+            // Only the color changed (Warmth, Dark Mode): recolor in place, no relayout.
+            storage.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: storage.length))
+            coordinator.color = color
         }
         view.highlight = NSColor(highlight)
     }
 
     /// Measures on a separate, throwaway layout: SwiftUI probes several widths while sizing, and resizing the
-    /// live text container for a probe would leave the visible text wrapped at the wrong width.
+    /// live text container for a probe would leave the visible text wrapped at the wrong width. Cached per width
+    /// until the text's layout changes.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: ReadingTextView, context: Context) -> CGSize? {
         var width = proposal.width ?? Theme.readingColumnWidth
         if !width.isFinite || width <= 0 { width = Theme.readingColumnWidth }
+        let key = Self.layoutKey(text)
+        if context.coordinator.layoutKey == key, let height = context.coordinator.heights[width] {
+            return CGSize(width: width, height: height)
+        }
         let storage = NSTextStorage(attributedString: text)
         let layout = NSLayoutManager()
         let container = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
@@ -263,7 +302,9 @@ struct SelectableText: NSViewRepresentable {
         layout.addTextContainer(container)
         storage.addLayoutManager(layout)
         layout.ensureLayout(for: container)
-        return CGSize(width: width, height: ceil(layout.usedRect(for: container).height))
+        let height = ceil(layout.usedRect(for: container).height)
+        if context.coordinator.layoutKey == key { context.coordinator.heights[width] = height }
+        return CGSize(width: width, height: height)
     }
 }
 

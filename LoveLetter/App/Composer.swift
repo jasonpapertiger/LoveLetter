@@ -25,7 +25,15 @@ final class Composer: Identifiable {
     var ccText: String
     /// Whether the To/Cc fields are expanded for editing (otherwise a single "To …" line).
     var showsFields: Bool
-    var body: RichText
+    /// The body as last synced from the editor (or restored from a draft). While typing, the editor's text view
+    /// is the live copy; `syncBody` is pulled in when the body is needed (autosave, send, close).
+    private(set) var body: RichText
+    /// Cheap "anything written?" flag the editor keeps current on every keystroke.
+    private(set) var hasBodyText: Bool
+    /// Bumped when the body is replaced from outside the editor (draft restore, undo), so the editor reloads it.
+    private(set) var bodyVersion = 0
+    /// Set by the editor: reads its current text as RichText.
+    @ObservationIgnored var bodyReader: (() -> RichText)?
     var attachments: [URL]
 
     init(threadKey: String, accountEmail: String, mode: Mode, subject: String, inReplyTo: String?, references: String?,
@@ -41,6 +49,7 @@ final class Composer: Identifiable {
         self.ccText = cc.map(\.headerValue).joined(separator: ", ")
         self.showsFields = mode == .forward || mode == .new
         self.body = body
+        self.hasBodyText = !body.isBlank
         self.attachments = attachments
     }
 
@@ -56,10 +65,28 @@ final class Composer: Identifiable {
     }
 
     var canSend: Bool {
-        !toContacts.isEmpty && (!body.isBlank || quotedText != nil || !attachments.isEmpty
+        !toContacts.isEmpty && (hasBodyText || quotedText != nil || !attachments.isEmpty
                                 || (mode == .new && !subject.trimmingCharacters(in: .whitespaces).isEmpty))
     }
     var isNewMessage: Bool { mode == .new }
+
+    /// Replaces the body from outside the editor; the editor reloads it.
+    func replaceBody(_ body: RichText) {
+        self.body = body
+        hasBodyText = !body.isBlank
+        bodyVersion += 1
+    }
+
+    /// Pulls the editor's current text into `body` (no reload).
+    func syncBody() {
+        guard let read = bodyReader?() else { return }
+        if read != body { body = read }
+        hasBodyText = !read.isBlank
+    }
+
+    func setHasBodyText(_ value: Bool) {
+        if hasBodyText != value { hasBodyText = value }
+    }
 }
 
 /// A sent message waiting out its undo window.

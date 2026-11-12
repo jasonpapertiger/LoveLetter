@@ -27,16 +27,20 @@ final class SyncEngine {
         for label in remote {
             let name = LabelCatalog.displayName(for: label.id, fallback: label.name)
             if let cached = byId.removeValue(forKey: label.id) {
-                cached.name = name
-                cached.unreadCount = label.threadsUnread ?? cached.unreadCount
+                if cached.name != name { cached.name = name }
+                let unread = label.threadsUnread ?? cached.unreadCount
+                if cached.unreadCount != unread { cached.unreadCount = unread }
             } else {
                 context.insert(MailLabel(accountEmail: email, labelId: label.id, name: name,
                                          isSystem: label.type == "system", unreadCount: label.threadsUnread ?? 0))
             }
         }
         byId.values.forEach { context.delete($0) }
-        try context.save()
+        if context.hasChanges { try context.save() }
     }
+
+    /// Threads to leave alone during a sync (an archive/delete waiting out its undo window).
+    var protectedKeys: Set<String> = []
 
     /// Fetches the newest page of threads for a label (and/or Gmail query) and upserts them.
     @discardableResult
@@ -44,23 +48,38 @@ final class SyncEngine {
         let client = GmailClient(email: email)
         let list = try await client.listThreads(labelIds: labelId.map { [$0] } ?? [], query: query, maxResults: maxResults)
         let refs = list.threads ?? []
-        let threads = try await fetchThreads(refs.map(\.id), client: client)
+        // Only fetch threads that changed since we cached them (their historyId moves with every change).
+        let cachedThreads = try context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.accountEmail == email }))
+        let cachedById = Dictionary(cachedThreads.map { ($0.threadId, $0) }, uniquingKeysWith: { first, _ in first })
+        let stale = refs.filter { ref in
+            guard let cached = cachedById[ref.id], let history = ref.historyId else { return true }
+            return cached.historyId != history
+        }
+        let threads = try await fetchThreads(stale.map(\.id), client: client)
+        // The account may have been removed while we were waiting on the network.
+        guard try context.fetchCount(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == email })) > 0 else {
+            return []
+        }
 
-        for thread in threads { upsert(thread, account: email) }
+        for thread in threads where !protectedKeys.contains(MailThread.key(email, thread.id)) {
+            upsert(thread, account: email, existing: cachedById[thread.id])
+        }
 
         // Threads we have cached under this label that Gmail no longer lists there were archived/moved elsewhere.
         if let labelId, query == nil {
             let fetched = Set(refs.map(\.id))
-            let oldest = threads.compactMap { $0.messages?.last?.date }.min() ?? .distantPast
+            let oldest = refs.compactMap { cachedById[$0.id]?.lastDate }.min()
+                ?? threads.compactMap { $0.messages?.last?.date }.min() ?? .distantPast
             let pageIsComplete = list.nextPageToken == nil
             let token = MailThread.token(labelId)
             let cached = try context.fetch(FetchDescriptor<MailThread>(
                 predicate: #Predicate { $0.accountEmail == email && $0.labelTokens.contains(token) }))
-            for thread in cached where !fetched.contains(thread.threadId) && (pageIsComplete || thread.lastDate >= oldest) {
+            for thread in cached where !fetched.contains(thread.threadId) && !protectedKeys.contains(thread.key)
+                && (pageIsComplete || thread.lastDate >= oldest) {
                 thread.setLabels(thread.labelIds.filter { $0 != labelId })
             }
         }
-        try context.save()
+        if context.hasChanges { try context.save() }
         return refs.map(\.id)
     }
 
@@ -91,25 +110,28 @@ final class SyncEngine {
         }
     }
 
-    private func upsert(_ remote: GmailThread, account: String) {
+    private func upsert(_ remote: GmailThread, account: String, existing: MailThread?) {
         let messages = remote.messages ?? []
         guard let first = messages.first, let last = messages.last else { return }
 
-        let key = MailThread.key(account, remote.id)
         let thread: MailThread
-        if let existing = try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.key == key })).first {
+        if let existing {
             thread = existing
         } else {
             thread = MailThread(accountEmail: account, threadId: remote.id)
             context.insert(thread)
         }
 
-        thread.subject = first.header("Subject").flatMap { $0.isEmpty ? nil : $0 } ?? "(no subject)"
-        thread.snippet = (last.snippet ?? "").htmlEntitiesDecoded
-        thread.participants = participants(messages, me: account)
-        thread.lastDate = last.date
-        thread.messageCount = messages.count
-        thread.historyId = remote.historyId ?? ""
+        // Set only what changed, so unchanged threads don't re-render.
+        func set<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<MailThread, Value>, _ value: Value) {
+            if thread[keyPath: keyPath] != value { thread[keyPath: keyPath] = value }
+        }
+        set(\.subject, first.header("Subject").flatMap { $0.isEmpty ? nil : $0 } ?? "(no subject)")
+        set(\.snippet, (last.snippet ?? "").htmlEntitiesDecoded)
+        set(\.participants, participants(messages, me: account))
+        set(\.lastDate, last.date)
+        set(\.messageCount, messages.count)
+        set(\.historyId, remote.historyId ?? "")
         thread.setLabels(Set(messages.flatMap { $0.labelIds ?? [] }).sorted())
     }
 

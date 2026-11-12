@@ -10,6 +10,8 @@ struct MailView: View {
     @State private var trafficLightMaxX: CGFloat = 62
     /// The reading pane's frame in this view, for centering Settings over it.
     @State private var readingFrame: CGRect = .zero
+    /// How many threads the list has loaded; grows a page at a time as you scroll, resets per mailbox.
+    @State private var listLimit = Theme.listPageSize
     @Namespace private var chrome
 
     var body: some View {
@@ -46,11 +48,11 @@ struct MailView: View {
                 }
                 Group {
                     if model.isSearchActive, let mailbox = model.selection ?? .unifiedInbox as Mailbox? {
-                        ThreadListView(mailbox: mailbox, search: model.searchQuery)
+                        ThreadListView(mailbox: mailbox, search: model.appliedSearch)
                             .id("search")
                             .transition(.opacity)
                     } else if let mailbox = model.selection {
-                        ThreadListView(mailbox: mailbox)
+                        ThreadListView(mailbox: mailbox, limit: listLimit) { listLimit += Theme.listPageSize }
                             .id(mailbox)
                             .transition(.opacity)
                     } else {
@@ -59,6 +61,7 @@ struct MailView: View {
                 }
                 .animation(Motion.gentle(reduceMotion), value: model.selection)
                 .animation(Motion.gentle(reduceMotion), value: model.isSearchActive)
+                .onChange(of: model.selection) { listLimit = Theme.listPageSize }
             }
             .frame(width: Theme.listWidth)
             #if DEBUG

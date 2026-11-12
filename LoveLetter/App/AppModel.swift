@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import SwiftData
@@ -59,6 +60,10 @@ final class AppModel {
     init(container: ModelContainer) {
         context = container.mainContext
         sync = SyncEngine(context: container.mainContext)
+        saveObserver = NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: container.mainContext,
+                                                              queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.dataVersion += 1 }
+        }
         if DemoData.isEnabled {
             DemoData.seedIfNeeded(container.mainContext)
             DemoData.addExtrasIfNeeded(container.mainContext)
@@ -114,42 +119,79 @@ final class AppModel {
 
     // MARK: - Sync
 
+    /// Syncs every two minutes while the app is active, and as soon as it becomes active again.
     func start() {
         guard autoRefreshTask == nil else { return }
         autoRefreshTask = Task {
             while !Task.isCancelled {
-                await refresh()
+                if NSApplication.shared.isActive { await refresh() }
                 try? await Task.sleep(nanoseconds: 120 * 1_000_000_000)
+            }
+        }
+        activeObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                                                object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                Task { await self.refresh() }
             }
         }
     }
 
+    @ObservationIgnored private var activeObserver: NSObjectProtocol?
+    /// A refresh was asked for while one was running (e.g. switching mailbox mid-sync); run again after.
+    private var refreshAgain = false
+    /// Accounts whose Gmail display name was already checked this launch.
+    private var checkedSenderNames: Set<String> = []
+
     func refresh() async {
-        guard !isSyncing else { return }
+        guard !isSyncing else {
+            refreshAgain = true
+            return
+        }
         isSyncing = true
-        defer { isSyncing = false }
+        defer {
+            isSyncing = false
+            if refreshAgain {
+                refreshAgain = false
+                Task { await refresh() }
+            }
+        }
+        sync.protectedKeys = pendingTriage.map { [$0.threadKey] } ?? []
 
         let target = selection ?? .unifiedInbox
         let accounts = (try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? []
 
-        for account in accounts where target.accountEmail == nil || target.accountEmail == account.email {
-            if DemoData.isDemo(account.email) { continue }
+        let emails = accounts.map(\.email)
+        for email in emails where target.accountEmail == nil || target.accountEmail == email {
+            if DemoData.isDemo(email) { continue }
             do {
-                try await sync.syncLabels(for: account.email)
-                await syncSenderName(for: account.email)
-                try await sync.syncThreads(for: account.email, labelId: target.labelId)
-                account.needsReauth = false
+                try await sync.syncLabels(for: email)
+                if checkedSenderNames.insert(email).inserted { await syncSenderName(for: email) }
+                try await sync.syncThreads(for: email, labelId: target.labelId)
+                setNeedsReauth(false, for: email)
             } catch AuthError.signedOut {
-                account.needsReauth = true
+                setNeedsReauth(true, for: email)
             } catch is CancellationError {
                 return
-            } catch let error as URLError where error.code == .notConnectedToInternet {
-                // Offline: keep showing the cache.
+            } catch let error as URLError where Self.quietNetworkErrors.contains(error.code) {
+                // Offline, waking from sleep, or cancelled: keep showing the cache.
             } catch {
                 lastError = error.localizedDescription
             }
         }
-        try? context.save()
+        if context.hasChanges { try? context.save() }
+    }
+
+    /// Network errors that aren't worth an alert: the cache stays on screen and the next sync retries.
+    static let quietNetworkErrors: Set<URLError.Code> = [.notConnectedToInternet, .networkConnectionLost, .timedOut,
+                                                          .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+                                                          .cancelled, .internationalRoamingOff, .dataNotAllowed]
+
+    /// Re-fetches the account by address (it may have been removed during an await) and sets the flag if changed.
+    private func setNeedsReauth(_ value: Bool, for email: String) {
+        guard let account = try? context.fetch(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == email })).first,
+              account.needsReauth != value else { return }
+        account.needsReauth = value
     }
 
     func select(_ mailbox: Mailbox?) {
@@ -244,24 +286,45 @@ final class AppModel {
 
     // MARK: - Search
 
+    /// Bumped whenever the store saves, so caches built from SwiftData (like search) know to rebuild.
+    private(set) var dataVersion = 0
+    @ObservationIgnored private var saveObserver: NSObjectProtocol?
+
     /// The search line's text; nil when search is closed.
     private(set) var searchQuery: String?
+    /// The query the list filters by: follows `searchQuery` after a short pause in typing.
+    private(set) var appliedSearch: String?
+    private var searchDebounce: Task<Void, Never>?
     /// Threads Gmail returned for the last submitted query (real accounts), shown alongside local matches.
     private(set) var remoteSearchKeys: Set<String> = []
     private(set) var isSearchingRemote = false
 
-    var isSearchActive: Bool { !(searchQuery ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+    var isSearchActive: Bool { !(appliedSearch ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
 
     func openSearch() { if searchQuery == nil { searchQuery = "" } }
 
     func closeSearch() {
+        searchDebounce?.cancel()
         searchQuery = nil
+        appliedSearch = nil
         remoteSearchKeys = []
     }
 
-    func setSearchQuery(_ text: String) {
+    static let searchDebounceDelay: Duration = .milliseconds(120)
+
+    func setSearchQuery(_ text: String, immediately: Bool = false) {
         searchQuery = text
         if text.trimmingCharacters(in: .whitespaces).isEmpty { remoteSearchKeys = [] }
+        searchDebounce?.cancel()
+        if immediately || text.isEmpty {
+            appliedSearch = text
+            return
+        }
+        searchDebounce = Task {
+            try? await Task.sleep(for: Self.searchDebounceDelay)
+            guard !Task.isCancelled else { return }
+            appliedSearch = searchQuery
+        }
     }
 
     /// Enter: ask Gmail too (real accounts only), with its full query syntax.
@@ -464,7 +527,7 @@ final class AppModel {
             composer.toText = saved.toText
             composer.ccText = saved.ccText
             composer.subject = saved.subject
-            composer.body = (try? JSONDecoder().decode(RichText.self, from: saved.bodyData)) ?? RichText()
+            composer.replaceBody((try? JSONDecoder().decode(RichText.self, from: saved.bodyData)) ?? RichText())
             composer.attachments = saved.attachmentPaths.map { URL(fileURLWithPath: $0) }
         }
         self.composer = composer
@@ -481,6 +544,7 @@ final class AppModel {
         guard let composer, composer.isNewMessage else { return }
         let accounts = ((try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? []).map(\.email)
         guard let index = accounts.firstIndex(of: composer.accountEmail), accounts.count > 1 else { return }
+        composer.syncBody()
         let next = Composer(threadKey: composer.threadKey, accountEmail: accounts[(index + 1) % accounts.count], mode: .new,
                             subject: composer.subject, inReplyTo: nil, references: nil, quotedText: nil, to: [], cc: [],
                             body: composer.body, attachments: composer.attachments)
@@ -494,6 +558,7 @@ final class AppModel {
     func collapseComposer() {
         guard let composer else { return }
         draftSaveTask?.cancel()
+        composer.syncBody()
         if composer.body.isBlank && composer.attachments.isEmpty {
             deleteDraft(composer.threadKey)
         } else {
@@ -516,13 +581,21 @@ final class AppModel {
         draftSaveTask = Task {
             try? await Task.sleep(for: .milliseconds(600))
             guard !Task.isCancelled, self.composer === composer else { return }
+            composer.syncBody()
             saveDraft(composer)
         }
     }
 
+    /// Replaces the body (drafts, tests); the editor reloads it.
     func setComposerBody(_ body: RichText) {
         guard let composer, composer.body != body else { return }
-        composer.body = body
+        composer.replaceBody(body)
+        composerDidChange()
+    }
+
+    /// The editor's text changed: only the cheap "has text" flag updates now; the body syncs on autosave/send/close.
+    func composerEdited(hasText: Bool) {
+        composer?.setHasBodyText(hasText)
         composerDidChange()
     }
 
@@ -597,6 +670,7 @@ final class AppModel {
 
     /// Sends after the undo window: the message shows in the thread right away; Undo brings the composer back.
     func sendComposer() {
+        composer?.syncBody()
         guard let composer, composer.canSend else { return }
         draftSaveTask?.cancel()
         let localId = "local-\(UUID().uuidString)"
@@ -838,7 +912,7 @@ final class AppModel {
         let base = makeComposer(mode, thread: thread, open: open)
         base.toText = saved.toText
         base.ccText = saved.ccText
-        base.body = (try? JSONDecoder().decode(RichText.self, from: saved.bodyData)) ?? RichText()
+        base.replaceBody((try? JSONDecoder().decode(RichText.self, from: saved.bodyData)) ?? RichText())
         base.attachments = saved.attachmentPaths.map { URL(fileURLWithPath: $0) }
         return base
     }

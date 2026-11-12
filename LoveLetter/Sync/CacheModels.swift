@@ -77,10 +77,14 @@ final class MailThread {
 
     var labelIds: [String] { labelTokens.split(separator: ",").map(String.init) }
 
+    /// Writes only what changed: SwiftData notifies observers on every set, even with the same value.
     func setLabels(_ ids: [String]) {
-        labelTokens = "," + ids.joined(separator: ",") + ","
-        isUnread = ids.contains("UNREAD")
-        isStarred = ids.contains("STARRED")
+        let tokens = "," + ids.joined(separator: ",") + ","
+        guard tokens != labelTokens else { return }
+        labelTokens = tokens
+        let unread = ids.contains("UNREAD"), starred = ids.contains("STARRED")
+        if isUnread != unread { isUnread = unread }
+        if isStarred != starred { isStarred = starred }
     }
 }
 

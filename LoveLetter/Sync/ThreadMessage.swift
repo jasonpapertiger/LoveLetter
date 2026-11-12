@@ -93,7 +93,25 @@ struct EmailContact: Hashable, Sendable, Codable {
 
 /// Finds quoted history at the end of a plain-text body so it can be folded away.
 enum QuotedHistory {
+    private final class Box: NSObject {
+        let main: String, quoted: String?
+        init(_ main: String, _ quoted: String?) { self.main = main; self.quoted = quoted }
+    }
+    nonisolated(unsafe) private static let cache: NSCache<NSString, Box> = {
+        let cache = NSCache<NSString, Box>()
+        cache.countLimit = 500
+        return cache
+    }()
+
+    /// Splits once per body (cached): views ask for the paragraphs and the quote on every update.
     static func split(_ body: String) -> (main: String, quoted: String?) {
+        if let hit = cache.object(forKey: body as NSString) { return (hit.main, hit.quoted) }
+        let result = computeSplit(body)
+        cache.setObject(Box(result.main, result.quoted), forKey: body as NSString)
+        return result
+    }
+
+    private static func computeSplit(_ body: String) -> (main: String, quoted: String?) {
         let lines = body.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         guard let start = startIndex(lines) else { return (body, nil) }
         let main = lines[..<start].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
