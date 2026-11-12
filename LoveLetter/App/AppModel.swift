@@ -14,9 +14,33 @@ final class AppModel {
     /// The conversation in the reading pane, once a thread is selected.
     var openThread: OpenThread?
     let reader = ReaderSettings()
-    /// The in-window panel that's open, if any ("Aa" reading settings, or accounts from the gear).
-    enum FloatingPanel { case reader, accounts }
+    /// The in-window panel that's open, if any: "Aa" reading settings, or the settings window from the gear.
+    enum FloatingPanel { case reader, settings }
     private(set) var openPanel: FloatingPanel?
+
+    enum SettingsSection: String, CaseIterable, Identifiable {
+        case accounts, reading, shortcuts, about
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .accounts: "Accounts"
+            case .reading: "Reading"
+            case .shortcuts: "Keyboard shortcuts"
+            case .about: "About"
+            }
+        }
+    }
+
+    /// The settings section last shown. Persisted.
+    var settingsSection: SettingsSection =
+        SettingsSection(rawValue: UserDefaults.standard.string(forKey: "SettingsSection") ?? "") ?? .accounts {
+        didSet { UserDefaults.standard.set(settingsSection.rawValue, forKey: "SettingsSection") }
+    }
+
+    func openSettings(_ section: SettingsSection? = nil) {
+        if let section { settingsSection = section }
+        openPanel = .settings
+    }
 
     /// Whether the left sidebar is hidden. Persisted.
     private(set) var isSidebarCollapsed = UserDefaults.standard.bool(forKey: "SidebarCollapsed")
@@ -139,7 +163,6 @@ final class AppModel {
     func closePanel() { openPanel = nil }
 
     func toggleSidebar() {
-        if openPanel == .accounts { openPanel = nil }
         isSidebarCollapsed.toggle()
         UserDefaults.standard.set(isSidebarCollapsed, forKey: "SidebarCollapsed")
     }
@@ -167,10 +190,11 @@ final class AppModel {
             openThread = OpenThread(key: key, subject: thread.subject,
                                     messages: demoMessages(thread),
                                     isLoading: false)
-            markReadLocally(thread)
+            setUnread(false, thread: thread)
             return
         }
         openThread = OpenThread(key: key, subject: thread.subject, messages: [], isLoading: true)
+        if thread.isUnread { setUnread(false, thread: thread) }
 
         threadLoadTask = Task {
             let messages = await loadThread(key)
@@ -207,6 +231,141 @@ final class AppModel {
             return []
         }
     }
+
+    // MARK: - Triage
+
+    enum TriageKind: Equatable { case archive, delete }
+
+    /// An archive/delete still inside its undo window. Gmail is told when the window ends.
+    struct PendingTriage: Equatable {
+        let kind: TriageKind
+        let threadKey: String
+        let previousLabels: [String]
+        let wasOpen: Bool
+    }
+
+    private(set) var pendingTriage: PendingTriage?
+    /// A short muted note at the bottom of the list ("Search is coming soon").
+    private(set) var listNote: String?
+    private var triageTask: Task<Void, Never>?
+    private var noteTask: Task<Void, Never>?
+
+    /// Archive (remove from Inbox) or delete (to Trash) right away in the cache; Gmail follows after the undo window.
+    /// `next` is the thread to select if this one was open.
+    func triage(_ kind: TriageKind, _ key: String, next: String?) {
+        guard let thread = cachedThread(key) else { return }
+        commitPendingTriage()
+        let previous = thread.labelIds
+        let wasOpen = selectedThreadKey == key
+        var labels = previous.filter { $0 != "INBOX" }
+        if kind == .delete { labels = labels.filter { $0 != "STARRED" } + ["TRASH"] }
+        adjustInboxUnread(thread, removing: previous.contains("INBOX") && thread.isUnread)
+        thread.setLabels(labels)
+        try? context.save()
+        pendingTriage = PendingTriage(kind: kind, threadKey: key, previousLabels: previous, wasOpen: wasOpen)
+        if wasOpen {
+            if let next { showThread(next) } else { closeThread() }
+        }
+        triageTask = Task {
+            try? await Task.sleep(for: Self.undoWindow)
+            guard !Task.isCancelled else { return }
+            commitPendingTriage()
+        }
+    }
+
+    func undoTriage() {
+        guard let pending = pendingTriage, let thread = cachedThread(pending.threadKey) else { return }
+        triageTask?.cancel()
+        pendingTriage = nil
+        thread.setLabels(pending.previousLabels)
+        adjustInboxUnread(thread, adding: pending.previousLabels.contains("INBOX") && thread.isUnread)
+        try? context.save()
+        if pending.wasOpen { showThread(pending.threadKey) }
+    }
+
+    private func commitPendingTriage() {
+        guard let pending = pendingTriage else { return }
+        triageTask?.cancel()
+        pendingTriage = nil
+        guard let thread = cachedThread(pending.threadKey), !DemoData.isDemo(thread.accountEmail) else { return }
+        let client = GmailClient(email: thread.accountEmail)
+        let id = thread.threadId
+        Task {
+            do {
+                switch pending.kind {
+                case .archive: try await client.modifyThread(id: id, remove: ["INBOX"])
+                case .delete: try await client.trashThread(id: id)
+                }
+            } catch {
+                // Put it back where it was.
+                thread.setLabels(pending.previousLabels)
+                try? context.save()
+                lastError = "Couldn't \(pending.kind == .archive ? "archive" : "delete") that conversation: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func toggleStar(_ key: String) {
+        guard let thread = cachedThread(key) else { return }
+        let starred = !thread.isStarred
+        let previous = thread.labelIds
+        thread.setLabels(starred ? previous + ["STARRED"] : previous.filter { $0 != "STARRED" })
+        try? context.save()
+        syncLabels(thread, previous: previous, add: starred ? ["STARRED"] : [], remove: starred ? [] : ["STARRED"])
+    }
+
+    func toggleUnread(_ key: String) {
+        guard let thread = cachedThread(key) else { return }
+        setUnread(!thread.isUnread, thread: thread)
+    }
+
+    private func setUnread(_ unread: Bool, thread: MailThread) {
+        guard thread.isUnread != unread else { return }
+        let previous = thread.labelIds
+        if previous.contains("INBOX") {
+            if unread { adjustInboxUnread(thread, adding: true) } else { adjustInboxUnread(thread, removing: true) }
+        }
+        thread.setLabels(unread ? previous + ["UNREAD"] : previous.filter { $0 != "UNREAD" })
+        try? context.save()
+        syncLabels(thread, previous: previous, add: unread ? ["UNREAD"] : [], remove: unread ? [] : ["UNREAD"])
+    }
+
+    /// Tells Gmail about a label change already made in the cache; rolls it back if Gmail says no.
+    private func syncLabels(_ thread: MailThread, previous: [String], add: [String], remove: [String]) {
+        guard !DemoData.isDemo(thread.accountEmail) else { return }
+        let client = GmailClient(email: thread.accountEmail)
+        let id = thread.threadId
+        Task {
+            do {
+                try await client.modifyThread(id: id, add: add, remove: remove)
+            } catch {
+                thread.setLabels(previous)
+                try? context.save()
+                lastError = "Couldn't update that conversation: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func adjustInboxUnread(_ thread: MailThread, adding: Bool = false, removing: Bool = false) {
+        guard adding || removing else { return }
+        let labelKey = MailLabel.key(thread.accountEmail, "INBOX")
+        guard let inbox = try? context.fetch(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == labelKey })).first
+        else { return }
+        inbox.unreadCount = max(0, inbox.unreadCount + (adding ? 1 : 0) - (removing ? 1 : 0))
+    }
+
+    /// Shows a quiet note under the list for a few seconds.
+    func showListNote(_ text: String) {
+        listNote = text
+        noteTask?.cancel()
+        noteTask = Task {
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            listNote = nil
+        }
+    }
+
+    func showKeyLegend() { openSettings(.shortcuts) }
 
     // MARK: - Composing
 
@@ -490,19 +649,6 @@ final class AppModel {
         try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.key == key })).first
     }
 
-    /// Demo accounts never talk to Gmail, so clear UNREAD and the inbox badge in the cache directly.
-    private func markReadLocally(_ thread: MailThread) {
-        guard thread.isUnread else { return }
-        let ids = thread.labelIds
-        thread.setLabels(ids.filter { $0 != "UNREAD" })
-        if ids.contains("INBOX") {
-            let labelKey = MailLabel.key(thread.accountEmail, "INBOX")
-            if let inbox = try? context.fetch(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == labelKey })).first {
-                inbox.unreadCount = max(0, inbox.unreadCount - 1)
-            }
-        }
-        try? context.save()
-    }
 }
 
 extension ThreadMessage {

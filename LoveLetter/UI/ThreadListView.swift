@@ -18,21 +18,24 @@ struct ThreadListView: View {
         }
     }
 
+    @State private var swipe = SwipeController()
+
     var body: some View {
         ScrollView {
             LazyVStack(spacing: Theme.cardGap) {
                 ForEach(threads, id: \.key) { thread in
                     ThreadRow(thread: thread,
-                              isSelected: model.selectedThreadKey == thread.key) {
+                              isSelected: model.selectedThreadKey == thread.key,
+                              swipe: swipe) {
                         model.showThread(thread.key)
                     }
-                    .transition(Motion.listRow(reduceMotion))
+                    .transition(swipe.transition(for: thread.key, reduceMotion: reduceMotion))
                 }
             }
             .padding(.horizontal, Theme.cardInset)
             .padding(.top, 4)
             .padding(.bottom, Theme.columnBottomInset)
-            .animation(Motion.gentle(reduceMotion), value: threads.map(\.key))
+            .animation(Motion.flow(reduceMotion), value: threads.map(\.key))
         }
         .scrollIndicators(.never)
         .background(palette.bg)
@@ -49,7 +52,101 @@ struct ThreadListView: View {
                 .transition(.opacity)
             }
         }
+        .overlay(alignment: .bottom) { ListToast().padding(.bottom, Theme.columnBottomInset) }
         .animation(Motion.gentle(reduceMotion), value: threads.isEmpty)
+        .background(ListKeyMonitor { handleKey($0) })
+        .background(SwipeScrollMonitor(controller: swipe) { key, edge in commitSwipe(key, edge) })
+        .onAppear { swipe.reduceMotion = reduceMotion }
+    }
+
+    // MARK: Keys
+
+    /// j/k/↓/↑ move, Enter/o open, e archive, # delete, s star, u unread, c compose, / search, ? keys, ⌘Z undo.
+    private func handleKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .control, .option])
+        let keys = threads.map(\.key)
+        let current = model.selectedThreadKey.flatMap { keys.firstIndex(of: $0) }
+        if flags == .command {
+            guard event.charactersIgnoringModifiers?.lowercased() == "z", model.pendingTriage != nil else { return false }
+            withAnimation(Motion.flow(reduceMotion)) { model.undoTriage() }
+            return true
+        }
+        guard flags.isEmpty, model.openPanel == nil || event.characters == "?" else { return false }
+        switch (event.keyCode, event.characters ?? "") {
+        case (125, _), (_, "j"):
+            guard !keys.isEmpty else { return true }
+            model.showThread(keys[min((current ?? -1) + 1, keys.count - 1)])
+        case (126, _), (_, "k"):
+            guard !keys.isEmpty else { return true }
+            model.showThread(keys[max((current ?? keys.count) - 1, 0)])
+        case (36, _), (76, _), (_, "o"):
+            if current == nil, let first = keys.first { model.showThread(first) }
+        case (_, "e"):
+            guard let current else { return true }
+            commitSwipe(keys[current], .trailing)
+        case (_, "#"):
+            guard let current else { return true }
+            commitSwipe(keys[current], .leading)
+        case (_, "s"):
+            guard let current else { return true }
+            withAnimation(Motion.gentle(reduceMotion)) { model.toggleStar(keys[current]) }
+        case (_, "u"):
+            guard let current else { return true }
+            withAnimation(Motion.gentle(reduceMotion)) { model.toggleUnread(keys[current]) }
+        case (_, "c"):
+            model.showListNote("Writing a new message is coming soon")
+        case (_, "/"):
+            model.showListNote("Search is coming soon")
+        case (_, "?"):
+            withAnimation(Motion.flow(reduceMotion)) { model.showKeyLegend() }
+        default:
+            return false
+        }
+        return true
+    }
+
+    /// Slides the card out (archive to the right, delete to the left), then archives/deletes it.
+    private func commitSwipe(_ key: String, _ edge: HorizontalEdge) {
+        let keys = threads.map(\.key)
+        let index = keys.firstIndex(of: key)
+        let next = index.flatMap { i in i + 1 < keys.count ? keys[i + 1] : (i > 0 ? keys[i - 1] : nil) }
+        swipe.slideOut(key, edge) {
+            withAnimation(Motion.flow(reduceMotion)) {
+                model.triage(edge == .trailing ? .archive : .delete, key, next: next)
+            }
+        }
+    }
+}
+
+/// "Archived · Undo" / "Deleted · Undo" during the undo window, or a short note. Muted, at the bottom of the list.
+struct ListToast: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            if let pending = model.pendingTriage {
+                HStack(spacing: 6) {
+                    Text(pending.kind == .archive ? "Archived" : "Deleted").foregroundStyle(palette.muted)
+                    Text("\u{00B7}").foregroundStyle(palette.muted)
+                    Button("Undo") { withAnimation(Motion.flow(reduceMotion)) { model.undoTriage() } }
+                        .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                }
+                .id("triage-\(pending.threadKey)")
+            } else if let note = model.listNote {
+                Text(note).foregroundStyle(palette.muted)
+            }
+        }
+        .font(Theme.undoLineFont)
+        .padding(.horizontal, 14)
+        .frame(height: Theme.toastHeight)
+        .background(Capsule().fill(palette.cardSelected))
+        .opacity(model.pendingTriage == nil && model.listNote == nil ? 0 : 1)
+        .offset(y: model.pendingTriage == nil && model.listNote == nil ? 8 : 0)
+        .animation(Motion.flow(reduceMotion), value: model.pendingTriage)
+        .animation(Motion.flow(reduceMotion), value: model.listNote)
+        .allowsHitTesting(model.pendingTriage != nil)
     }
 }
 
@@ -58,11 +155,31 @@ struct ThreadRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let thread: MailThread
     let isSelected: Bool
+    let swipe: SwipeController
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
+        let offset = swipe.offset(for: thread.key)
+        card
+            .offset(x: offset)
+            .background(SwipeBackdrop(offset: offset, threshold: swipe.threshold))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { swipe.width = $0 }
+            .onHover { inside in
+                hovering = inside
+                swipe.hover(thread.key, inside)
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 10)
+                    .onChanged { swipe.drag(thread.key, translation: $0.translation) }
+                    .onEnded { swipe.dragEnded(thread.key, predicted: $0.predictedEndTranslation.width) }
+            )
+            .accessibilityAction(named: "Archive") { swipe.onCommit?(thread.key, .trailing) }
+            .accessibilityAction(named: "Delete") { swipe.onCommit?(thread.key, .leading) }
+    }
+
+    private var card: some View {
+        Button(action: { if !swipe.isSwiping(thread.key) { action() } }) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(thread.participants.isEmpty ? " " : thread.participants)
@@ -113,6 +230,30 @@ struct ThreadRow: View {
         }
         .buttonStyle(.plain)
         .focusable(false)
-        .onHover { hovering = $0 }
+    }
+}
+
+/// What shows behind a card while it's being swiped: "Archive" on the left as it moves right, "Delete" on the
+/// right as it moves left, on a slightly deeper warm fill. The label firms up once the swipe would commit.
+struct SwipeBackdrop: View {
+    let offset: CGFloat
+    let threshold: CGFloat
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let archiving = offset > 0
+        let committed = abs(offset) >= threshold
+        HStack(spacing: 6) {
+            if !archiving { Spacer(minLength: 0) }
+            Image(systemName: archiving ? "archivebox" : "trash").font(.system(size: 12))
+            Text(archiving ? "Archive" : "Delete").font(Theme.font(13))
+            if archiving { Spacer(minLength: 0) }
+        }
+        .foregroundStyle(committed ? (archiving ? palette.fg : palette.alert) : palette.muted)
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(palette.hover))
+        .opacity(min(1, abs(offset) / 40))
+        .animation(Motion.hover, value: committed)
     }
 }

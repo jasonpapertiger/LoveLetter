@@ -212,6 +212,14 @@ enum Theme {
     static let panelRadius: CGFloat = 14
     static let panelGap: CGFloat = 6
     static let panelEdgeInset: CGFloat = 14
+    // Settings window
+    static let settingsSize = CGSize(width: 760, height: 500)
+    static let settingsMinMargin: CGFloat = 40
+    static let settingsRadius: CGFloat = 16
+    static let settingsNavWidth: CGFloat = 200
+    static let settingsPadding: CGFloat = 24
+    static let settingsHeading = font(18, .medium)
+    static let keyCapMinWidth: CGFloat = 56
     /// Gap between the traffic lights and the sidebar toggle.
     static let sidebarToggleGap: CGFloat = 10
     /// "Aa" in the reading pane is centered here (points from the top), set by eye: lower than the traffic lights.
@@ -221,6 +229,11 @@ enum Theme {
     static let cardRadius: CGFloat = 12
     static let cardInset: CGFloat = 14
     static let cardGap: CGFloat = 12
+    /// Swipe a card past this fraction of its width (or flick it) to archive / delete.
+    static let swipeCommitFraction: CGFloat = 0.35
+    /// Points per scroll event that count as a flick.
+    static let swipeFlickSpeed: CGFloat = 18
+    static let toastHeight: CGFloat = 30
     /// Space below the last card / the sidebar's "Add account" row, so the two columns end on the same line.
     static let columnBottomInset: CGFloat = 16
     /// The gear row at the bottom of the sidebar (same height the "Add account" row had).
@@ -289,7 +302,7 @@ enum Motion {
     }
     /// In-window panels ("Aa", accounts): grow from their anchor corner and fade.
     static func panel(_ reduceMotion: Bool, anchor: UnitPoint) -> AnyTransition {
-        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: anchor))
+        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: anchor == .center ? 0.97 : 0.96, anchor: anchor))
     }
     /// Thread list rows inserted or removed.
     static func listRow(_ reduceMotion: Bool) -> AnyTransition {
@@ -384,6 +397,8 @@ struct Palette {
     let outline: Color
     /// Text selection: a yellow highlighter (warmer at high Warmth); muted amber in dark mode.
     let highlight: Color
+    /// Dims the window behind the settings panel: a warm dark tint.
+    var scrim: Color { colorScheme == .dark ? Color.black.opacity(0.45) : fg.opacity(0.28) }
 
     static let warmthRange: ClosedRange<Double> = 0...24
 
@@ -915,8 +930,8 @@ extension View {
 
 extension View {
     /// In-window panel surface: the selected-card fill and warm outline, rounded, no shadow.
-    func panelSurface(_ palette: Palette) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous)
+    func panelSurface(_ palette: Palette, radius: CGFloat = Theme.panelRadius) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return background(shape.fill(palette.cardSelected))
             .overlay(shape.strokeBorder(palette.outline, lineWidth: 1))
     }

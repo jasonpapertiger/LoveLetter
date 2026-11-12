@@ -49,16 +49,26 @@ enum LayoutProbe {
         if model.isSidebarCollapsed { model.toggleSidebar() }
         host.frame = NSRect(x: 0, y: 0, width: 900, height: 560)
         window.setContentSize(host.frame.size)
-        for panel in [AppModel.FloatingPanel.reader, .accounts] {
-            model.togglePanel(panel)
-            host.layoutSubtreeIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-            let name = panel == .reader ? "readerPanel" : "accountsPanel"
-            let frame = frames[name] ?? .null
-            let inside = NSRect(x: 0, y: 0, width: 900, height: 560).contains(frame)
-            log.notice("panel \(name, privacy: .public) at 900x560: \(NSStringFromRect(frame), privacy: .public) inside window \(inside)")
+        model.togglePanel(.reader)
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        log.notice("panel readerPanel at 900x560: \(NSStringFromRect(frames["readerPanel"] ?? .null), privacy: .public) inside window \(NSRect(x: 0, y: 0, width: 900, height: 560).contains(frames["readerPanel"] ?? .null))")
+        model.closePanel()
+        let savedSection = model.settingsSection
+        for size in [NSSize(width: 900, height: 560), NSSize(width: 1440, height: 900)] {
+            host.frame = NSRect(origin: .zero, size: size)
+            window.setContentSize(size)
+            for section in AppModel.SettingsSection.allCases {
+                model.openSettings(section)
+                host.layoutSubtreeIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+                let panel = frames["settingsPanel"] ?? .null
+                let content = frames["settingsContent"] ?? .null
+                log.notice("settings \(Int(size.width))x\(Int(size.height)) \(section.rawValue, privacy: .public): panel \(NSStringFromRect(panel), privacy: .public) inside \(NSRect(origin: .zero, size: size).contains(panel)) content \(NSStringFromRect(content), privacy: .public) fits \(panel.contains(content))")
+            }
             model.closePanel()
         }
+        model.settingsSection = savedSection
         if initiallyCollapsed != model.isSidebarCollapsed { model.toggleSidebar() } // restore the saved state
 
         // Composer: open a 3-message demo thread, start a reply, check it sits below the last message.
@@ -90,6 +100,35 @@ enum LayoutProbe {
                 log.notice("forward focus: \(fields.count) fields, focused index \(focused.map(String.init) ?? "none", privacy: .public) (0 = To), caret \((editor?.insertionPointColor.usingColorSpace(.sRGB)).map { String(format: "#%02X%02X%02X", Int($0.redComponent*255), Int($0.greenComponent*255), Int($0.blueComponent*255)) } ?? "-", privacy: .public)")
             }
             model.discardComposer()
+        }
+
+        // Triage on demo data: archive, undo, delete, star, unread; inbox unread count follows.
+        let context = container.mainContext
+        func thread(_ id: String) -> MailThread? {
+            let key = MailThread.key(DemoData.personal, id)
+            return try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.key == key })).first
+        }
+        func inboxUnread() -> Int {
+            let key = MailLabel.key(DemoData.personal, "INBOX")
+            return (try? context.fetch(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == key })).first?.unreadCount) ?? -1
+        }
+        if let lisbon = thread("demo-5") {
+            let key = lisbon.key
+            log.notice("triage start: \(lisbon.labelTokens, privacy: .public) inbox unread \(inboxUnread())")
+            model.triage(.archive, key, next: nil)
+            log.notice("triage archived: \(lisbon.labelTokens, privacy: .public) inbox unread \(inboxUnread()) pending \(model.pendingTriage != nil)")
+            model.undoTriage()
+            log.notice("triage undo: \(lisbon.labelTokens, privacy: .public) inbox unread \(inboxUnread()) pending \(model.pendingTriage != nil)")
+            model.triage(.delete, key, next: nil)
+            log.notice("triage deleted: \(lisbon.labelTokens, privacy: .public) inbox unread \(inboxUnread())")
+            model.undoTriage()
+            model.toggleStar(key)
+            log.notice("triage star toggled: starred \(lisbon.isStarred)")
+            model.toggleStar(key)
+            model.toggleUnread(key)
+            log.notice("triage unread toggled: unread \(lisbon.isUnread) inbox unread \(inboxUnread())")
+            model.toggleUnread(key)
+            log.notice("triage restored: \(lisbon.labelTokens, privacy: .public) inbox unread \(inboxUnread())")
         }
 
         // Quoted history detection.

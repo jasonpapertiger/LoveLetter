@@ -30,6 +30,12 @@ struct LoveLetterApp: App {
             CommandGroup(after: .newItem) {
                 Button("Add Account…") { model.addAccount() }
             }
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings\u{2026}") {
+                    withAnimation(Motion.flow(Motion.systemReduceMotion)) { model.openSettings() }
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
             CommandGroup(replacing: .sidebar) {
                 Button(model.isSidebarCollapsed ? "Show Sidebar" : "Hide Sidebar") {
                     withAnimation(Motion.flow(Motion.systemReduceMotion)) { model.toggleSidebar() }

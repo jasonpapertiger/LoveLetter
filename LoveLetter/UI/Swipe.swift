@@ -1,0 +1,216 @@
+import AppKit
+import SwiftUI
+
+/// Swipe state for the thread list: which card is moving, by how much, and which ones just left (so an undo
+/// can bring them back from the side they went). Gesture input comes from the trackpad monitor and click-drag.
+@Observable
+@MainActor
+final class SwipeController {
+    var width: CGFloat = 330
+    var threshold: CGFloat { width * Theme.swipeCommitFraction }
+    private(set) var activeKey: String?
+    private(set) var activeOffset: CGFloat = 0
+    private(set) var departed: [String: HorizontalEdge] = [:]
+
+    @ObservationIgnored var hoveredKey: String?
+    @ObservationIgnored var reduceMotion = false
+    /// Set by the list on every render so it always sees the current order.
+    @ObservationIgnored var onCommit: ((String, HorizontalEdge) -> Void)?
+    @ObservationIgnored private var dragIsHorizontal: Bool?
+    @ObservationIgnored private var suppressTapUntil = Date.distantPast
+    @ObservationIgnored private var crossedThreshold = false
+
+    func offset(for key: String) -> CGFloat { key == activeKey ? activeOffset : 0 }
+
+    func hover(_ key: String, _ inside: Bool) {
+        if inside { hoveredKey = key } else if hoveredKey == key { hoveredKey = nil }
+    }
+
+    /// True while a card is mid-swipe (or just released), so the swipe doesn't also count as a click.
+    func isSwiping(_ key: String) -> Bool {
+        Date() < suppressTapUntil || (activeKey == key && abs(activeOffset) > 2)
+    }
+
+    // MARK: Tracking
+
+    func move(_ key: String, by dx: CGFloat) {
+        if activeKey != key { activeKey = key; activeOffset = 0; crossedThreshold = false }
+        // Past the card's width it resists, like a rubber band.
+        let next = activeOffset + dx
+        let limit = width * 0.9
+        activeOffset = abs(next) > limit ? (next > 0 ? 1 : -1) * (limit + (abs(next) - limit) * 0.3) : next
+        suppressTapUntil = Date().addingTimeInterval(0.3)
+        let crossed = abs(activeOffset) >= threshold
+        if crossed != crossedThreshold {
+            crossedThreshold = crossed
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+    }
+
+    /// Release: commit past the threshold or on a quick flick in the same direction; otherwise spring back.
+    func end(_ key: String, flick: CGFloat) {
+        guard activeKey == key else { return }
+        let flicked = abs(flick) > Theme.swipeFlickSpeed && (flick > 0) == (activeOffset > 0) && abs(activeOffset) > 24
+        if abs(activeOffset) >= threshold || flicked {
+            onCommit?(key, activeOffset > 0 ? .trailing : .leading)
+        } else {
+            withAnimation(Motion.flow(reduceMotion)) { activeOffset = 0 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                guard let self, self.activeOffset == 0 else { return }
+                self.activeKey = nil
+            }
+        }
+    }
+
+    func drag(_ key: String, translation: CGSize) {
+        if dragIsHorizontal == nil {
+            guard abs(translation.width) + abs(translation.height) > 6 else { return }
+            dragIsHorizontal = abs(translation.width) > abs(translation.height) * 1.2
+        }
+        guard dragIsHorizontal == true else { return }
+        move(key, by: translation.width - (activeKey == key ? activeOffset : 0))
+    }
+
+    func dragEnded(_ key: String, predicted: CGFloat) {
+        defer { dragIsHorizontal = nil }
+        guard dragIsHorizontal == true else { return }
+        end(key, flick: (predicted - activeOffset) / 10)
+    }
+
+    // MARK: Leaving and coming back
+
+    /// Slides a card off toward `edge`, then runs `completion` (which removes it from the list).
+    func slideOut(_ key: String, _ edge: HorizontalEdge, completion: @escaping () -> Void) {
+        if activeKey != key { activeKey = key; activeOffset = 0 }
+        let distance = (width + 40) * (edge == .trailing ? 1 : -1)
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.28)) { activeOffset = distance }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.12 : 0.22)) { [weak self] in
+            guard let self else { return }
+            self.departed[key] = edge
+            completion()
+            self.activeKey = nil
+            self.activeOffset = 0
+        }
+    }
+
+    /// A card that left by swiping comes back (undo) from the side it went; everything else uses the list motion.
+    func transition(for key: String, reduceMotion: Bool) -> AnyTransition {
+        guard let edge = departed[key], !reduceMotion else { return Motion.listRow(reduceMotion) }
+        return .asymmetric(insertion: .opacity.combined(with: .offset(x: edge == .trailing ? 140 : -140)),
+                           removal: .opacity)
+    }
+}
+
+/// Two-finger horizontal swipes over a card. Locks to an axis after the first few points so vertical scrolling
+/// is untouched; a horizontal gesture (and its momentum) is consumed and drives the card.
+struct SwipeScrollMonitor: NSViewRepresentable {
+    let controller: SwipeController
+    let commit: (String, HorizontalEdge) -> Void
+
+    func makeNSView(context: Context) -> MonitorView { MonitorView() }
+
+    func updateNSView(_ view: MonitorView, context: Context) {
+        view.controller = controller
+        controller.onCommit = commit
+    }
+
+    final class MonitorView: NSView {
+        weak var controller: SwipeController?
+        private var monitor: Any?
+        private var key: String?
+        private var horizontal: Bool?
+        private var accumulated = CGSize.zero
+        private var lastDelta: CGFloat = 0
+        private var swallowingMomentum = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                guard let self, event.window === self.window else { return event }
+                return MainActor.assumeIsolated { self.handle(event) }
+            }
+        }
+
+        deinit {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+        }
+
+        @MainActor
+        private func handle(_ event: NSEvent) -> NSEvent? {
+            if !event.momentumPhase.isEmpty {
+                if event.momentumPhase.contains(.ended) || event.momentumPhase.contains(.cancelled) {
+                    defer { swallowingMomentum = false }
+                }
+                return swallowingMomentum ? nil : event
+            }
+            guard event.hasPreciseScrollingDeltas else { return event }
+            if event.phase.contains(.began) {
+                key = controller?.hoveredKey
+                horizontal = nil
+                accumulated = .zero
+                lastDelta = 0
+                swallowingMomentum = false
+            }
+            guard let key, let controller else { return event }
+            // Follow the fingers whichever way the user's scroll direction is set.
+            let dx = event.scrollingDeltaX * (event.isDirectionInvertedFromDevice ? 1 : -1)
+            let dy = event.scrollingDeltaY
+
+            if horizontal == nil {
+                accumulated.width += dx
+                accumulated.height += dy
+                guard abs(accumulated.width) + abs(accumulated.height) > 6 else { return event }
+                horizontal = abs(accumulated.width) > abs(accumulated.height) * 1.2
+                guard horizontal == true else { return event }
+                controller.move(key, by: accumulated.width)
+                return nil
+            }
+            guard horizontal == true else { return event }
+
+            if event.phase.contains(.changed) {
+                controller.move(key, by: dx)
+                lastDelta = dx
+            }
+            if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+                swallowingMomentum = true
+                controller.end(key, flick: lastDelta)
+                self.key = nil
+                horizontal = nil
+            }
+            return nil
+        }
+    }
+}
+
+/// Plain-key shortcuts for the list. Ignored while something is being typed.
+struct ListKeyMonitor: NSViewRepresentable {
+    /// Returns whether the key was used.
+    let handler: (NSEvent) -> Bool
+
+    func makeNSView(context: Context) -> MonitorView { MonitorView() }
+    func updateNSView(_ view: MonitorView, context: Context) { view.handler = handler }
+
+    final class MonitorView: NSView {
+        var handler: ((NSEvent) -> Bool)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, let window = self.window, event.window === window else { return event }
+                if let text = window.firstResponder as? NSTextView, text.isEditable { return event }
+                return MainActor.assumeIsolated { self.handler?(event) == true } ? nil : event
+            }
+        }
+
+        deinit {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+        }
+    }
+}

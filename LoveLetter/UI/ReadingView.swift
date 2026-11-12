@@ -177,6 +177,15 @@ struct ReaderControls: View {
 }
 
 struct ReaderSettingsPanel: View {
+    var body: some View {
+        ReadingControls()
+            .padding(20)
+            .frame(width: 300)
+    }
+}
+
+/// Dark Mode, Warmth and Text size. Shared by the "Aa" panel and Settings > Reading.
+struct ReadingControls: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
 
@@ -208,8 +217,6 @@ struct ReaderSettingsPanel: View {
                          range: ReaderSettings.bodySizeRange, label: "Text size")
                 .padding(.top, 14)
         }
-        .padding(20)
-        .frame(width: 300)
     }
 }
 

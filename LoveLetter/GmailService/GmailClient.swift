@@ -41,6 +41,21 @@ struct GmailClient: Sendable {
         return try await get("threads/\(id)", query: items)
     }
 
+    /// Adds and removes labels on every message in a thread (archive = remove INBOX, star, read/unread).
+    func modifyThread(id: String, add: [String] = [], remove: [String] = []) async throws {
+        var request = URLRequest(url: Self.base.appendingPathComponent("threads/\(id)/modify"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["addLabelIds": add, "removeLabelIds": remove])
+        _ = try await sendRaw(request)
+    }
+
+    func trashThread(id: String) async throws {
+        var request = URLRequest(url: Self.base.appendingPathComponent("threads/\(id)/trash"))
+        request.httpMethod = "POST"
+        _ = try await sendRaw(request)
+    }
+
     /// Sends a complete RFC 5322 message (already base64url encoded) into a thread.
     @discardableResult
     func send(raw: String, threadId: String?) async throws -> GmailMessageRef {

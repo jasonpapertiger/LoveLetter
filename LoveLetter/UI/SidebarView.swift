@@ -140,61 +140,18 @@ struct AccountsButton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let isOpen = model.openPanel == .accounts
-        Button { withAnimation(Motion.flow(reduceMotion)) { model.togglePanel(.accounts) } } label: {
-            MorphingGlyph(isOpen: isOpen) {
-                Image(systemName: "gearshape").font(.system(size: 13, weight: .regular))
-            }
+        Button { withAnimation(Motion.flow(reduceMotion)) { model.openSettings() } } label: {
+            Image(systemName: "gearshape").font(.system(size: 13, weight: .regular))
         }
         .buttonStyle(ReaderControlButtonStyle())
-        .help(isOpen ? "Close" : "Accounts and settings")
-        .accessibilityLabel(isOpen ? "Close accounts and settings" : "Accounts and settings")
-    }
-}
-
-/// "Add account…" and the signed-in accounts, each removable (with confirmation). Same quiet style as the Aa panel.
-struct AccountsPanel: View {
-    @Environment(AppModel.self) private var model
-    @Query(sort: \MailAccount.addedAt) private var accounts: [MailAccount]
-    @State private var pendingRemoval: String?
-
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button("Add account\u{2026}") { model.addAccount() }
-                .buttonStyle(QuietButtonStyle())
-                .disabled(model.isSigningIn)
-                .padding(.bottom, 10)
-
-            if !accounts.isEmpty {
-                Hairline()
-                    .padding(.bottom, 10)
-                SectionLabel(text: "Accounts")
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 6)
-                ForEach(accounts) { account in
-                    AccountRow(email: account.email) { pendingRemoval = account.email }
-                }
-            }
-        }
-        .padding(12)
-        .frame(width: 280, alignment: .leading)
-        .confirmationDialog("Remove \(pendingRemoval ?? "")?",
-                            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } })) {
-            Button("Remove", role: .destructive) {
-                if let email = pendingRemoval { model.removeAccount(email) }
-                pendingRemoval = nil
-            }
-            Button("Cancel", role: .cancel) { pendingRemoval = nil }
-        } message: {
-            Text("Its mail is removed from this Mac. Nothing is deleted from Gmail.")
-        }
+        .help("Settings (\u{2318},)")
+        .accessibilityLabel("Settings")
     }
 }
 
 struct AccountRow: View {
     let email: String
+    var isDemo = false
     let onRemove: () -> Void
     @Environment(\.palette) private var palette
     @State private var hovering = false
@@ -202,9 +159,14 @@ struct AccountRow: View {
     var body: some View {
         HStack {
             Text(email)
-                .font(Theme.body)
+                .font(Theme.font(13))
                 .foregroundStyle(palette.fg)
                 .lineLimit(1)
+            if isDemo {
+                Text("Demo")
+                    .font(Theme.caption)
+                    .foregroundStyle(palette.muted)
+            }
             Spacer(minLength: 8)
             Button("Remove", action: onRemove)
                 .buttonStyle(.plain)

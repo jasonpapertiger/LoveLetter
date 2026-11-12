@@ -89,11 +89,19 @@ struct MailView: View {
     private var panels: some View {
         let close = { withAnimation(Motion.flow(reduceMotion)) { model.closePanel() } }
         ZStack {
-            if model.openPanel != nil {
+            if model.openPanel == .reader {
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture(perform: close)
                     .accessibilityHidden(true)
+            }
+            if model.openPanel == .settings {
+                // Settings dims the whole window; clicking the dim closes it.
+                palette.scrim
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: close)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
             }
             if model.openPanel == .reader {
                 ReaderSettingsPanel()
@@ -107,17 +115,19 @@ struct MailView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .transition(Motion.panel(reduceMotion, anchor: .topTrailing))
             }
-            if model.openPanel == .accounts {
-                AccountsPanel()
-                    .panelSurface(palette)
-                    #if DEBUG
-                    .modifier(LayoutProbe.FrameLogger(name: "accountsPanel"))
-                    #endif
-                    .background(PanelEscapeCatcher(close: close))
-                    .padding(.leading, Theme.panelEdgeInset)
-                    .padding(.bottom, Theme.columnBottomInset + Theme.sidebarFooterHeight + Theme.panelGap)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                    .transition(Motion.panel(reduceMotion, anchor: .bottomLeading))
+            if model.openPanel == .settings {
+                GeometryReader { geometry in
+                    SettingsPanel(close: close)
+                        .frame(width: min(Theme.settingsSize.width, geometry.size.width - 2 * Theme.settingsMinMargin),
+                               height: min(Theme.settingsSize.height, geometry.size.height - 2 * Theme.settingsMinMargin))
+                        .panelSurface(palette, radius: Theme.settingsRadius)
+                        #if DEBUG
+                        .modifier(LayoutProbe.FrameLogger(name: "settingsPanel"))
+                        #endif
+                        .background(PanelEscapeCatcher(close: close))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .transition(Motion.panel(reduceMotion, anchor: .center))
             }
         }
     }
