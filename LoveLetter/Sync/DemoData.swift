@@ -171,6 +171,10 @@ enum DemoData {
              "The Elements of Typographic Style, $32.00. Total $36.40.", 100, ["INBOX", "Label_2"]),
             ("demo-15", personal, "Mara Ellison, Rowan Hale, me", "Book club, next year",
              "Final list is in. Eight books, first Thursdays, the back table.", 30, ["INBOX", "UNREAD", "Label_1"]),
+            ("demo-16", personal, "Fernwood Supply Co.", "The winter desk sale",
+             "20% off notebooks, pens and lamps through Sunday.", 160, ["INBOX", "UNREAD"]),
+            ("demo-17", personal, "Ada Quill", "On keeping a commonplace book",
+             "Notes from the Orchard, no. 18. On keeping a commonplace book.", 220, ["INBOX"]),
         ]
         let now = Date()
         var inserted = false

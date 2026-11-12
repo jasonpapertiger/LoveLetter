@@ -99,6 +99,14 @@ enum Theme {
 
     /// A full HTML document for a sanitized email. Reader view sets it in the app's typography and colors
     /// (overriding the email's own); original keeps the email's styling on its own white page.
+    // Designed emails sit on a white sheet: rounded, padded, no outline or shadow.
+    static let htmlSheetRadius: CGFloat = 14
+    static let htmlSheetPadding: CGFloat = 24
+    /// 600-700 px designs plus the padding on both sides.
+    static let htmlSheetMaxWidth: CGFloat = 720
+    static let htmlSheetDarkBrightness = 0.9
+    static let htmlSheetColor = Color.white
+
     /// Shown instead of an email if the network-blocking rules couldn't be prepared.
     static let htmlUnavailableDocument = "<!doctype html><html><body style='font: 13px -apple-system; color: #8C8273'>"
         + "This email couldn't be shown safely.</body></html>"
@@ -108,7 +116,9 @@ enum Theme {
     static func htmlVariables(palette: Palette, size: Double) -> [String: String] {
         ["--ll-fg": palette.fg.cssHex, "--ll-muted": palette.muted.cssHex, "--ll-line": palette.line.cssHex,
          "--ll-hl": palette.highlight.cssHex, "--ll-size": "\(size)px",
-         "--ll-para": "\(readingParagraphSpacing(size))px", "--ll-lh": "\(readingLineHeight)"]
+         "--ll-para": "\(readingParagraphSpacing(size))px", "--ll-lh": "\(readingLineHeight)",
+         // A designed email's white sheet is dimmed a little in Dark Mode (never inverted).
+         "--ll-dim": palette.colorScheme == .dark ? "\(htmlSheetDarkBrightness)" : "1"]
     }
 
     static func htmlVariablesCSS(_ variables: [String: String]) -> String {
@@ -162,7 +172,9 @@ enum Theme {
         } else {
             css = """
             :root { \(htmlVariablesCSS(variables)) }
-            html { background: #ffffff; } body { margin: 16px; overflow: hidden; }
+            html { background: #ffffff; filter: brightness(var(--ll-dim)); overflow: hidden;
+                   padding: \(Int(htmlSheetPadding))px !important; }
+            body { margin: 0 !important; overflow: hidden; }
             img { max-width: 100%; height: auto; }
             ::selection { background: var(--ll-hl); }
             \(hideRemote)

@@ -104,30 +104,50 @@ extension DemoData {
             Issue 42: On margins. Why the empty space around a page is doing more work than you think.
             """, html: """
             <html><head><style>
-              body { font-family: Helvetica, Arial, sans-serif; background: #ffffff; color: #222; }
-              .wrap { max-width: 600px; margin: 0 auto; }
-              h1 { font-size: 30px; color: #b03a2e; }
-              .cta { background: #b03a2e; color: #fff; padding: 12px 18px; border-radius: 4px; text-decoration: none; }
+              body { margin: 0; font-family: Helvetica, Arial, sans-serif; color: #2b2622; }
+              a { color: #9c3b26; }
+              .col h3 { font-family: Georgia, serif; font-size: 18px; margin: 14px 0 6px; color: #2b2622; }
+              .col p { font-size: 14px; line-height: 21px; margin: 0; color: #4a423b; }
+              .button { display: inline-block; background: #9c3b26; color: #ffffff !important; padding: 12px 22px;
+                        border-radius: 22px; text-decoration: none; font-size: 14px; font-weight: bold; }
             </style></head>
-            <body><div class="wrap">
-              <p style="font-size:12px;color:#888">Issue 42 &middot; <a href="https://example.com/archive">Read online</a></p>
-              <h1>On margins</h1>
-              <p><img src="https://images.unsplash.com/photo-1512820790803-83ca734da794?w=1200" alt="An open book on a table" width="600"></p>
-              <p>Why the empty space around a page is doing more work than you think. Margins give the eye somewhere to rest,
-              a place for the thumb to hold the book, and a quiet frame that tells you where reading begins.</p>
-              <h2>Three things to notice this week</h2>
-              <ul>
-                <li>How far the text sits from the edge of your phone screen.</li>
-                <li>Whether the bottom margin is larger than the top. In good books it usually is.</li>
-                <li>What happens to a paragraph when you give it twice the room.</li>
-              </ul>
-              <p>Robert Bringhurst wrote that the margin is part of the page, not what is left over. We tend to agree.
-              <a href="https://example.com/margins">Read the full essay</a>.</p>
-              <p><a class="cta" href="https://example.com/subscribe">Share The Slow Reader</a></p>
+            <body>
+              <table width="600" align="center" cellpadding="0" cellspacing="0" style="width:600px;margin:0 auto">
+                <tr><td style="padding:0 0 14px;font-size:11px;color:#8a8079;letter-spacing:1px">
+                  ISSUE 42 &middot; NOVEMBER &middot; <a href="https://example.com/archive" style="color:#8a8079">READ ONLINE</a></td></tr>
+                <tr><td bgcolor="#2f3b33" style="background-color:#2f3b33;padding:28px 32px;border-radius:10px 10px 0 0">
+                  <div style="font-family:Georgia,serif;font-size:13px;letter-spacing:3px;color:#c9d4c3">THE SLOW READER</div>
+                  <div style="font-family:Georgia,serif;font-size:34px;line-height:40px;color:#ffffff;margin-top:8px">On margins</div>
+                  <div style="font-size:14px;color:#c9d4c3;margin-top:8px">The empty space is doing more work than you think.</div></td></tr>
+                <tr><td style="height:220px;background:linear-gradient(135deg,#e9d9bd 0%,#d8b98c 45%,#a8754b 100%);border-radius:0 0 10px 10px">
+                  <div style="margin:0 auto;width:240px;height:150px;margin-top:35px;background:#fbf6ec;border-radius:4px;
+                              box-shadow:12px 0 0 #f3ead9"><div style="padding:26px 30px">
+                    <div style="height:6px;background:#d9cdb9;margin-bottom:9px"></div>
+                    <div style="height:6px;background:#d9cdb9;margin-bottom:9px;width:80%"></div>
+                    <div style="height:6px;background:#d9cdb9;margin-bottom:9px"></div>
+                    <div style="height:6px;background:#d9cdb9;width:60%"></div></div></div></td></tr>
+                <tr><td style="padding:26px 4px 6px;font-family:Georgia,serif;font-size:17px;line-height:27px;color:#2b2622">
+                  Margins give the eye somewhere to rest, a place for the thumb to hold the book, and a quiet frame that
+                  tells you where reading begins. This week: three small experiments, and a book that gets it right.</td></tr>
+                <tr><td style="padding:10px 0 4px"><table width="100%" cellpadding="0" cellspacing="0"><tr>
+                  <td class="col" width="50%" valign="top" style="padding-right:14px">
+                    <div style="height:120px;border-radius:8px;background:linear-gradient(160deg,#cfd8cc,#8fa58d)"></div>
+                    <h3>Measure the edge</h3>
+                    <p>How far does the text sit from the edge of your phone? Most apps give it less room than a paperback.</p></td>
+                  <td class="col" width="50%" valign="top" style="padding-left:14px">
+                    <div style="height:120px;border-radius:8px;background:linear-gradient(160deg,#ead6c6,#c48f6c)"></div>
+                    <h3>Bottom-heavy pages</h3>
+                    <p>In well-made books the bottom margin is larger than the top. Look at three on your shelf tonight.</p></td>
+                </tr></table></td></tr>
+                <tr><td align="center" style="padding:28px 0 10px">
+                  <a class="button" href="https://example.com/margins">Read the full essay</a></td></tr>
+                <tr><td style="padding:24px 0 0;border-top:1px solid #ebe4da;font-size:11px;line-height:17px;color:#9a9089" align="center">
+                  You are receiving this because you subscribed to The Slow Reader.<br>
+                  <a href="https://example.com/unsubscribe" style="color:#9a9089">Unsubscribe</a> &middot;
+                  <a href="https://example.com/prefs" style="color:#9a9089">Preferences</a></td></tr>
+              </table>
               <script>alert("tracking")</script>
-              <img src="https://tracker.example.com/open.gif" width="1" height="1" onload="track()">
-              <p style="font-size:11px;color:#999">You are receiving this because you subscribed. <a href="https://example.com/unsubscribe">Unsubscribe</a>.</p>
-            </div></body></html>
+            </body></html>
             """),
         ],
         "demo-14": [
@@ -148,6 +168,81 @@ extension DemoData {
                 </table>
               </td></tr></table>
               <form action="https://example.com/survey"><input type="text" name="q"><button>Rate us</button></form>
+            </body></html>
+            """),
+        ],
+        "demo-16": [
+            Line(from: "Fernwood Supply Co.", to: "me", hoursBefore: 0, body: """
+            The winter desk sale. 20% off notebooks, pens and lamps through Sunday.
+            """, html: """
+            <html><body style="margin:0;background:#efe9e1;font-family:Avenir,Helvetica,Arial,sans-serif;color:#1f2a2e">
+              <table width="100%" cellpadding="0" cellspacing="0" bgcolor="#efe9e1"><tr><td align="center" style="padding:20px 0">
+              <table width="620" cellpadding="0" cellspacing="0" style="width:620px;background:#ffffff;border-radius:12px">
+                <tr><td align="center" style="padding:22px 0;font-size:15px;letter-spacing:4px;font-weight:bold">FERNWOOD</td></tr>
+                <tr><td align="center" bgcolor="#1f3a3d" style="background:#1f3a3d;padding:44px 30px;color:#ffffff">
+                  <div style="font-size:12px;letter-spacing:3px;color:#a8c7c4">THROUGH SUNDAY</div>
+                  <div style="font-size:40px;line-height:46px;font-weight:bold;margin:10px 0">The winter desk sale</div>
+                  <div style="font-size:16px;color:#d6e4e2;margin-bottom:26px">20% off notebooks, pens and lamps. Free shipping over $40.</div>
+                  <a href="https://example.com/sale" style="display:inline-block;background:#f2c14e;color:#1f2a2e;padding:14px 30px;
+                     border-radius:6px;text-decoration:none;font-weight:bold;font-size:15px">Shop the sale</a></td></tr>
+                <tr><td style="padding:30px 30px 10px">
+                  <table width="100%" cellpadding="0" cellspacing="0"><tr>
+                    <td width="33%" align="center" valign="top" style="padding:0 8px">
+                      <div style="height:130px;border-radius:8px;background:linear-gradient(150deg,#d9c3a5,#a37b54)"></div>
+                      <div style="font-weight:bold;margin-top:12px">Linen notebook</div>
+                      <div style="color:#7a8487;font-size:13px;margin:4px 0 10px"><s>$24</s> &nbsp;$19.20</div>
+                      <a href="https://example.com/notebook" style="display:inline-block;border:2px solid #1f3a3d;color:#1f3a3d;
+                         padding:7px 16px;border-radius:5px;text-decoration:none;font-size:13px;font-weight:bold">Add to bag</a></td>
+                    <td width="33%" align="center" valign="top" style="padding:0 8px">
+                      <div style="height:130px;border-radius:8px;background:linear-gradient(150deg,#c8d3d6,#5d7b82)"></div>
+                      <div style="font-weight:bold;margin-top:12px">Brass fountain pen</div>
+                      <div style="color:#7a8487;font-size:13px;margin:4px 0 10px"><s>$58</s> &nbsp;$46.40</div>
+                      <a href="https://example.com/pen" style="display:inline-block;border:2px solid #1f3a3d;color:#1f3a3d;
+                         padding:7px 16px;border-radius:5px;text-decoration:none;font-size:13px;font-weight:bold">Add to bag</a></td>
+                    <td width="33%" align="center" valign="top" style="padding:0 8px">
+                      <div style="height:130px;border-radius:8px;background:linear-gradient(150deg,#efd9a7,#c99a3c)"></div>
+                      <div style="font-weight:bold;margin-top:12px">Reading lamp</div>
+                      <div style="color:#7a8487;font-size:13px;margin:4px 0 10px"><s>$120</s> &nbsp;$96.00</div>
+                      <a href="https://example.com/lamp" style="display:inline-block;border:2px solid #1f3a3d;color:#1f3a3d;
+                         padding:7px 16px;border-radius:5px;text-decoration:none;font-size:13px;font-weight:bold">Add to bag</a></td>
+                  </tr></table></td></tr>
+                <tr><td style="padding:24px 30px">
+                  <table width="100%" cellpadding="10" cellspacing="0" style="font-size:13px;border-collapse:collapse">
+                    <tr bgcolor="#f5f1ea"><th align="left">Category</th><th align="left">Offer</th><th align="right">Ends</th></tr>
+                    <tr><td style="border-bottom:1px solid #eee">Notebooks &amp; paper</td><td style="border-bottom:1px solid #eee">20% off</td><td align="right" style="border-bottom:1px solid #eee">Sunday</td></tr>
+                    <tr><td style="border-bottom:1px solid #eee">Pens &amp; ink</td><td style="border-bottom:1px solid #eee">20% off</td><td align="right" style="border-bottom:1px solid #eee">Sunday</td></tr>
+                    <tr><td>Lighting</td><td>20% off + free bulb</td><td align="right">While stocks last</td></tr>
+                  </table></td></tr>
+                <tr><td align="center" style="padding:6px 30px 28px;font-size:11px;color:#9aa3a5;line-height:17px">
+                  Fernwood Supply Co. &middot; 14 Alder Lane<br>
+                  <a href="https://example.com/unsubscribe" style="color:#9aa3a5">Unsubscribe</a></td></tr>
+              </table></td></tr></table>
+            </body></html>
+            """),
+        ],
+        "demo-17": [
+            Line(from: "Ada Quill", to: "me", hoursBefore: 0, body: """
+            Notes from the Orchard, no. 18. On keeping a commonplace book.
+            """, html: """
+            <html><body>
+              <h1>On keeping a commonplace book</h1>
+              <p><em>Notes from the Orchard, no. 18</em></p>
+              <p>For about three years now I have carried a small notebook whose only job is to hold other people&rsquo;s
+              sentences. Not my thoughts about them, just the sentences, copied out by hand with the page number and a date.</p>
+              <p>It started as a way to slow down. Copying a line takes perhaps thirty seconds, and in those thirty seconds you
+              notice things you skimmed past the first time: where the comma falls, which word was chosen over a plainer one,
+              how the sentence turns at the end.</p>
+              <blockquote>The notebook is not a record of what I read. It is a record of what stopped me.</blockquote>
+              <p>A few things I have learned along the way:</p>
+              <ol>
+                <li>Paper matters less than you think. A cheap notebook you carry beats a beautiful one you don&rsquo;t.</li>
+                <li>Index it. A single line at the back, &ldquo;margins, p. 14&rdquo;, is the difference between a diary and a tool.</li>
+                <li>Reread it in winter. The best entries are the ones you have forgotten writing.</li>
+              </ol>
+              <p>Next week: the orchard in its bare months, and a reader&rsquo;s question about reading aloud.</p>
+              <p>Warmly,<br>Ada</p>
+              <p><a href="https://example.com/orchard/18">Read this on the web</a> &middot;
+              <a href="https://example.com/orchard/unsubscribe">Unsubscribe</a></p>
             </body></html>
             """),
         ],

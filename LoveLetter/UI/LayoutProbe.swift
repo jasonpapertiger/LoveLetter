@@ -332,7 +332,7 @@ enum LayoutProbe {
                 try? rep.representation(using: .png, properties: [:])?.write(to: url)
                 log.notice("screen \(url.path, privacy: .public)")
             }
-            for id in ["demo-13", "demo-14"] {
+            for id in ["demo-13", "demo-14", "demo-16", "demo-17"] {
                 model.showThread(MailThread.key(DemoData.personal, id))
                 for _ in 0..<6 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.5)) }
                 let htmlFrames = frames.filter { $0.key.hasPrefix("html-") }.map { NSStringFromRect($0.value) }

@@ -9,20 +9,29 @@ struct HTMLMessageView: View {
     let bodySize: Double
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var height: CGFloat = 120
+    @State private var height: CGFloat = 0
     @State private var loadImages = false
-    @State private var original = false
+    /// nil: follow the email (designed -> as designed on a sheet, mostly text -> reader view).
+    @State private var readerOverride: Bool?
 
     var body: some View {
         let prepared = HTMLSanitizer.prepared(html)
         let hasRemoteImages = prepared.hasRemoteImages
+        let reader = readerOverride ?? !prepared.isDesigned
         let variables = Theme.htmlVariables(palette: palette, size: bodySize)
         VStack(alignment: .leading, spacing: 12) {
-            HTMLWebView(source: prepared.html, reader: !original, imagesAllowed: loadImages, variables: variables,
+            HTMLWebView(source: prepared.html, reader: reader, imagesAllowed: loadImages, variables: variables,
                         height: $height)
-                .frame(height: height)
-                .clipShape(RoundedRectangle(cornerRadius: original ? Theme.cardRadius : 0, style: .continuous))
+                .frame(height: max(height, 1))
+                // A sheet keeps the email's natural width (scaled down only when the column is narrower).
+                .frame(maxWidth: reader ? .infinity : Theme.htmlSheetMaxWidth)
+                .background(reader ? Color.clear : Theme.htmlSheetColor.opacity(height > 0 ? 1 : 0))
+                .clipShape(RoundedRectangle(cornerRadius: reader ? 0 : Theme.htmlSheetRadius, style: .continuous))
+                // Appears once its height is known (no jump), growing into place with the standard motion.
+                .opacity(height > 0 ? 1 : 0)
                 .animation(Motion.gentle(reduceMotion), value: height)
+                .animation(Motion.gentle(reduceMotion), value: reader)
+                .frame(maxWidth: .infinity)
                 #if DEBUG
                 .modifier(LayoutProbe.FrameLogger(name: "html-\(html.hashValue)"))
                 #endif
@@ -33,8 +42,8 @@ struct HTMLMessageView: View {
                         .buttonStyle(QuietTextButtonStyle())
                         .help("Remote images can tell the sender you opened this")
                 }
-                Button(original ? "Reader view" : "View original") {
-                    withAnimation(Motion.gentle(reduceMotion)) { original.toggle() }
+                Button(reader ? "View original" : "Reader view") {
+                    withAnimation(Motion.gentle(reduceMotion)) { readerOverride = !reader }
                 }
                 .buttonStyle(QuietTextButtonStyle())
                 Spacer(minLength: 0)
@@ -89,10 +98,29 @@ struct HTMLWebView: NSViewRepresentable {
             }
         }
 
+        /// Height of the content; a designed email wider than the column (fixed 600-700 px tables) is scaled
+        /// down to fit, so there's never a sideways scroll.
         func measure(_ webView: WKWebView) {
-            webView.evaluateJavaScript("Math.ceil(document.documentElement.getBoundingClientRect().height)") { [weak self] value, _ in
-                guard let self, let number = value as? NSNumber else { return }
-                let measured = CGFloat(truncating: number)
+            // The body's full width (overflow included) plus the sheet's padding, against the visible width.
+            let script = "(function(){var d=document.documentElement,s=getComputedStyle(d),b=document.body;"
+                + "return [(b?b.scrollWidth:0)+parseFloat(s.paddingLeft)+parseFloat(s.paddingRight),"
+                + "d.clientWidth,Math.ceil(d.getBoundingClientRect().height)];})()"
+            webView.evaluateJavaScript(script) { [weak self, weak webView] value, _ in
+                guard let self, let webView, let values = value as? [NSNumber], values.count == 3 else { return }
+                let contentWidth = CGFloat(truncating: values[0]), viewWidth = CGFloat(truncating: values[1])
+                let cssHeight = CGFloat(truncating: values[2])
+                if contentWidth > viewWidth + 1, viewWidth > 0 {
+                    let zoom = max(0.5, webView.pageZoom * viewWidth / contentWidth)
+                    if abs(zoom - webView.pageZoom) > 0.01 {
+                        webView.pageZoom = zoom
+                        DispatchQueue.main.async { [weak self, weak webView] in
+                            guard let self, let webView else { return }
+                            self.measure(webView)
+                        }
+                        return
+                    }
+                }
+                let measured = ceil(cssHeight * webView.pageZoom)
                 if measured > 0, abs(measured - self.height.wrappedValue) > 1 {
                     self.height.wrappedValue = measured
                 }
@@ -140,6 +168,7 @@ struct HTMLWebView: NSViewRepresentable {
         coordinator.loaded = identity
         coordinator.appliedVariables = variables
         coordinator.isLoaded = false
+        view.pageZoom = 1
         let document = Theme.htmlDocument(source, reader: reader, imagesAllowed: imagesAllowed, variables: variables)
         let imagesAllowed = imagesAllowed
         coordinator.generation += 1
@@ -179,7 +208,9 @@ final class HTMLRules {
         }
         if blockAll == nil {
             blockAll = await compile("LLBlockAll", """
-            [{"trigger":{"url-filter":"^(https?|ftp|wss?):"},"action":{"type":"block"}}]
+            [{"trigger":{"url-filter":"^https?:"},"action":{"type":"block"}},
+             {"trigger":{"url-filter":"^ftp:"},"action":{"type":"block"}},
+             {"trigger":{"url-filter":"^wss?:"},"action":{"type":"block"}}]
             """)
         }
         return blockAll.map { [$0] } ?? []
@@ -188,7 +219,8 @@ final class HTMLRules {
     private func compile(_ identifier: String, _ json: String) async -> WKContentRuleList? {
         await withCheckedContinuation { continuation in
             WKContentRuleListStore.default().compileContentRuleList(forIdentifier: identifier,
-                                                                    encodedContentRuleList: json) { list, _ in
+                                                                    encodedContentRuleList: json) { list, error in
+                if let error { NSLog("Content rules %@ failed to compile: %@", identifier, String(describing: error)) }
                 continuation.resume(returning: list)
             }
         }

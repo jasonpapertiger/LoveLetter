@@ -61,4 +61,29 @@ final class SanitizerTests: XCTestCase {
         XCTAssertTrue(allowed.contains("img[width=\"1\"]"))
         XCTAssertTrue(Theme.htmlVariablesScript(variables).contains("--ll-fg"))
     }
+
+    func testDesignedVersusMostlyText() {
+        XCTAssertTrue(HTMLSanitizer.isDesigned("<table width=\"600\" cellpadding=\"0\"><tr><td>Hi</td></tr></table>"))
+        XCTAssertTrue(HTMLSanitizer.isDesigned("<div style=\"background-color:#123\">Sale</div>"))
+        XCTAssertTrue(HTMLSanitizer.isDesigned("<div style=\"max-width: 640px\">x</div>"))
+        XCTAssertTrue(HTMLSanitizer.isDesigned("<p><img src=\"cid:logo\"></p>"))
+        XCTAssertFalse(HTMLSanitizer.isDesigned("<h1>Letter</h1><p>Some <em>words</em>.</p><blockquote>q</blockquote><ol><li>a</li></ol>"))
+        XCTAssertFalse(HTMLSanitizer.isDesigned("<div>Just text <b>bold</b> <a href=\"https://x.com\">link</a></div>"))
+        // The demo mail: the newsletter, receipt and promo are designed; the essay letter reads as text.
+        for (id, designed) in [("demo-13", true), ("demo-14", true), ("demo-16", true), ("demo-17", false)] {
+            let html = DemoData.messages(threadId: id, lastDate: Date()).first?.bodyHTML ?? ""
+            XCTAssertFalse(html.isEmpty, id)
+            XCTAssertEqual(HTMLSanitizer.prepared(html).isDesigned, designed, id)
+            XCTAssertFalse(html.contains("src=\"http"), "\(id) loads nothing remote")
+        }
+    }
+
+    /// WebKit's rule regex is a small subset (no alternation); a list that fails to compile hides every HTML email.
+    @MainActor
+    func testContentRulesCompile() async {
+        let blockAll = await HTMLRules.shared.lists(imagesAllowed: false)
+        let images = await HTMLRules.shared.lists(imagesAllowed: true)
+        XCTAssertEqual(blockAll.count, 1)
+        XCTAssertEqual(images.count, 1)
+    }
 }

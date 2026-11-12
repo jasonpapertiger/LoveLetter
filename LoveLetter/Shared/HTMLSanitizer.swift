@@ -7,6 +7,8 @@ enum HTMLSanitizer {
     struct Prepared: Sendable {
         let html: String
         let hasRemoteImages: Bool
+        /// Laid out by the sender (shown as designed, on a sheet) rather than mostly text (shown in reader view).
+        let isDesigned: Bool
     }
 
     private final class Box: NSObject {
@@ -23,7 +25,7 @@ enum HTMLSanitizer {
     static func prepared(_ html: String) -> Prepared {
         let key = html as NSString
         if let hit = cache.object(forKey: key) { return hit.value }
-        let value = Prepared(html: sanitize(html), hasRemoteImages: hasRemoteImages(html))
+        let value = Prepared(html: sanitize(html), hasRemoteImages: hasRemoteImages(html), isDesigned: isDesigned(html))
         cache.setObject(Box(value), forKey: key)
         return value
     }
@@ -57,6 +59,20 @@ enum HTMLSanitizer {
     static func hasRemoteImages(_ html: String) -> Bool {
         html.range(of: "<img[^>]+src\\s*=\\s*[\"']?https?://", options: [.regularExpression, .caseInsensitive]) != nil
             || html.range(of: "url\\(\\s*[\"']?https?://", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// Designed by the sender: layout tables, background colors, fixed widths or images. Headings, lists, links
+    /// and plain paragraphs (a mostly-text letter) aren't.
+    static func isDesigned(_ html: String) -> Bool {
+        let patterns = [
+            "<table\\b[^>]*\\b(width|bgcolor|cellpadding|align)\\s*=",
+            "\\bbgcolor\\s*=",
+            "background(-color)?\\s*:",
+            "\\b(max-)?width\\s*:\\s*[3-9][0-9]{2}px",
+            "<img\\b",
+            "<td\\b[^>]*style\\s*=",
+        ]
+        return patterns.contains { html.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }
     }
 
     /// Tables, images or headings: worth showing as HTML rather than flattened text.
