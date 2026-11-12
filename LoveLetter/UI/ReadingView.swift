@@ -7,7 +7,7 @@ struct ReadingPane: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack(alignment: .top) {
             if let thread = model.openThread {
                 ReadingColumn(thread: thread, bodySize: model.reader.bodySize)
                     .id(thread.key)
@@ -19,9 +19,6 @@ struct ReadingPane: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.opacity)
             }
-            ReaderControls()
-                .padding(.top, 10)
-                .padding(.trailing, 14)
         }
         .animation(Motion.gentle(reduceMotion), value: model.openThread?.key)
     }

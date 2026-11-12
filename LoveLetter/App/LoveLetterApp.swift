@@ -22,7 +22,7 @@ struct LoveLetterApp: App {
                 .environment(model)
         }
         .modelContainer(container)
-        .windowToolbarStyle(.unifiedCompact(showsTitle: false))
+        .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(after: .newItem) {
                 Button("Add Account…") { model.addAccount() }

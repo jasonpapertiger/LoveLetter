@@ -55,9 +55,13 @@ enum Theme {
     }
     static let readingColumnWidth: CGFloat = 620
     static let readingHorizontalMargin: CGFloat = 56
-    static let readingTopMargin: CGFloat = 28
+    static let readingTopMargin: CGFloat = 12
     static let readingBottomMargin: CGFloat = 96
     static let readingMessageSpacing: CGFloat = 36
+
+    // Window chrome: the top band of each column (traffic lights, refresh, "Aa"), draggable.
+    static let chromeBarHeight: CGFloat = 38
+    static let chromeTrailingInset: CGFloat = 14
 
     // Metrics
     static let hairline: CGFloat = 1
@@ -435,16 +439,13 @@ extension View {
 }
 
 extension View {
-    /// Paints the window's toolbar/title bar area and container with the palette background, so there's no band at the top.
+    /// Paints the window container with the palette background (content runs under the hidden title bar).
     @ViewBuilder
     func windowChrome(_ palette: Palette) -> some View {
-        let base = self
-            .toolbarBackground(palette.bg, for: .windowToolbar)
-            .toolbarBackground(.visible, for: .windowToolbar)
         if #available(macOS 15.0, *) {
-            base.containerBackground(palette.bg, for: .window)
+            containerBackground(palette.bg, for: .window)
         } else {
-            base
+            self
         }
     }
 }
@@ -502,5 +503,78 @@ private struct RevealRow: ViewModifier {
             .opacity(expanded ? 1 : 0)
             .offset(y: expanded || reduceMotion ? 0 : Motion.rowRevealDrop)
             .animation(Motion.rowReveal(index: index, opening: expanded, reduceMotion: reduceMotion), value: expanded)
+    }
+}
+
+// MARK: - Window chrome
+
+/// The top band of a column: same background as the column, drags the window, trailing controls centered
+/// vertically with the traffic lights.
+struct ChromeBar<Trailing: View>: View {
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            trailing
+        }
+        .padding(.trailing, Theme.chromeTrailingInset)
+        .padding(.top, 2)
+        .frame(height: Theme.chromeBarHeight)
+        .background(WindowDragArea())
+    }
+}
+
+/// Transparent area that moves the window when dragged (and zooms on double-click, like a title bar).
+struct WindowDragArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { DragView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class DragView: NSView {
+        override var mouseDownCanMoveWindow: Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 {
+                window?.performZoom(nil)
+            } else {
+                window?.performDrag(with: event)
+            }
+        }
+    }
+}
+
+/// An SF Symbol that turns continuously (linear, one turn per second) while `isSpinning`,
+/// and eases to rest at the next full turn when it stops.
+struct SpinningGlyph: View {
+    let systemName: String
+    let isSpinning: Bool
+    @State private var angle: Double = 0
+    @State private var spin: Task<Void, Never>?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(size: 12, weight: .regular))
+            .rotationEffect(.degrees(angle))
+            .opacity(reduceMotion && isSpinning ? 0.5 : 1)
+            .animation(Motion.hover, value: isSpinning)
+            .onAppear { if isSpinning { start() } }
+            .onChange(of: isSpinning) { _, spinning in spinning ? start() : stop() }
+    }
+
+    private func start() {
+        guard !reduceMotion, spin == nil else { return }
+        spin = Task { @MainActor in
+            while !Task.isCancelled {
+                withAnimation(.linear(duration: 1)) { angle += 360 }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private func stop() {
+        spin?.cancel()
+        spin = nil
+        let rest = (angle / 360).rounded(.up) * 360
+        withAnimation(.easeOut(duration: 0.5)) { angle = rest == angle ? angle : rest }
     }
 }
