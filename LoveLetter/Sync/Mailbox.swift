@@ -1,0 +1,54 @@
+import Foundation
+
+/// What the thread list is showing: one label across all accounts, or one label in one account.
+enum Mailbox: Hashable {
+    case unified(labelId: String)
+    case account(email: String, labelId: String)
+
+    var labelId: String {
+        switch self {
+        case .unified(let id), .account(_, let id): id
+        }
+    }
+
+    var accountEmail: String? {
+        if case .account(let email, _) = self { return email }
+        return nil
+    }
+
+    static let unifiedInbox = Mailbox.unified(labelId: "INBOX")
+}
+
+/// Which Gmail labels appear in the sidebar, in what order, under what names.
+enum LabelCatalog {
+    static let systemOrder = ["INBOX", "STARRED", "IMPORTANT", "SENT", "DRAFT", "SPAM", "TRASH"]
+    static let unifiedLabels = ["INBOX", "STARRED", "SENT", "DRAFT"]
+
+    static let hidden: Set<String> = ["UNREAD", "CHAT", "CATEGORY_PERSONAL", "CATEGORY_SOCIAL",
+                                      "CATEGORY_PROMOTIONS", "CATEGORY_UPDATES", "CATEGORY_FORUMS"]
+
+    static func displayName(for labelId: String, fallback: String) -> String {
+        switch labelId {
+        case "INBOX": "Inbox"
+        case "STARRED": "Starred"
+        case "IMPORTANT": "Important"
+        case "SENT": "Sent"
+        case "DRAFT": "Drafts"
+        case "SPAM": "Spam"
+        case "TRASH": "Trash"
+        default: fallback
+        }
+    }
+
+    static func isVisible(_ labelId: String) -> Bool { !hidden.contains(labelId) }
+
+    /// System labels first in Gmail order, then user labels alphabetically.
+    static func sorted(_ labels: [MailLabel]) -> [MailLabel] {
+        labels.filter { isVisible($0.labelId) }.sorted { a, b in
+            let ia = systemOrder.firstIndex(of: a.labelId) ?? Int.max
+            let ib = systemOrder.firstIndex(of: b.labelId) ?? Int.max
+            if ia != ib { return ia < ib }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+    }
+}

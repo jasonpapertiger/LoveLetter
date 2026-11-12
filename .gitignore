@@ -1,0 +1,9 @@
+# Secrets (OAuth client ID/secret)
+Config/Secrets.xcconfig
+
+# Xcode
+xcuserdata/
+DerivedData/
+build/
+*.xcuserstate
+.DS_Store

@@ -1,0 +1,81 @@
+import Foundation
+
+/// Thin Gmail REST client for one account. Handles auth headers, 401 refresh, and rate-limit retries.
+struct GmailClient: Sendable {
+    let email: String
+    var tokens: TokenProvider = .shared
+
+    private static let base = URL(string: "https://gmail.googleapis.com/gmail/v1/users/me/")!
+
+    static let metadataHeaders = ["From", "To", "Cc", "Subject", "Date"]
+
+    // MARK: - Endpoints
+
+    func profile() async throws -> GmailProfile {
+        try await get("profile")
+    }
+
+    func labels() async throws -> [GmailLabel] {
+        let list: GmailLabelList = try await get("labels")
+        return list.labels ?? []
+    }
+
+    func label(id: String) async throws -> GmailLabel {
+        try await get("labels/\(id)")
+    }
+
+    func listThreads(labelIds: [String] = [], query: String? = nil, pageToken: String? = nil, maxResults: Int = 50) async throws -> GmailThreadList {
+        var items = [URLQueryItem(name: "maxResults", value: String(maxResults))]
+        items += labelIds.map { URLQueryItem(name: "labelIds", value: $0) }
+        if let query, !query.isEmpty { items.append(URLQueryItem(name: "q", value: query)) }
+        if let pageToken { items.append(URLQueryItem(name: "pageToken", value: pageToken)) }
+        return try await get("threads", query: items)
+    }
+
+    /// format: "metadata" (headers only, for lists) or "full" (bodies, for reading).
+    func thread(id: String, format: String = "metadata") async throws -> GmailThread {
+        var items = [URLQueryItem(name: "format", value: format)]
+        if format == "metadata" {
+            items += Self.metadataHeaders.map { URLQueryItem(name: "metadataHeaders", value: $0) }
+        }
+        return try await get("threads/\(id)", query: items)
+    }
+
+    // MARK: - Transport
+
+    private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
+        var components = URLComponents(url: Self.base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
+        if !query.isEmpty { components.queryItems = query }
+        return try await send(URLRequest(url: components.url!))
+    }
+
+    func send<T: Decodable>(_ request: URLRequest) async throws -> T {
+        let data = try await sendRaw(request)
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    func sendRaw(_ request: URLRequest) async throws -> Data {
+        var refreshed = false
+        var attempt = 0
+        while true {
+            var req = request
+            let token = try await tokens.accessToken(for: email)
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            let (data, response) = try await URLSession.shared.data(for: req)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+
+            if (200..<300).contains(status) { return data }
+            if status == 401 && !refreshed {
+                refreshed = true
+                _ = try await tokens.accessToken(for: email, forceRefresh: true)
+                continue
+            }
+            if (status == 429 || status >= 500) && attempt < 3 {
+                attempt += 1
+                try await Task.sleep(nanoseconds: UInt64(pow(2.0, Double(attempt)) * 500_000_000))
+                continue
+            }
+            throw GmailError.http(status, String(data: data, encoding: .utf8) ?? "")
+        }
+    }
+}
