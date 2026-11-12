@@ -18,7 +18,7 @@ struct MailView: View {
             // Sidebar: one animated width (0 <-> sidebar + gutter) drives the collapse; the content keeps its
             // own width and is clipped, so nothing squeezes and the columns to the right move in lockstep.
             VStack(spacing: 0) {
-                ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) {
+                ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset, centerY: Theme.readerControlsCenterY) {
                     if !collapsed { refresh }
                 }
                 SidebarView()
@@ -35,7 +35,7 @@ struct MailView: View {
             #endif
 
             VStack(spacing: 0) {
-                ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) {
+                ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset, centerY: Theme.readerControlsCenterY) {
                     HStack(spacing: Theme.chromeIconSpacing) {
                         if collapsed { refresh }
                         QuietIconButton(systemName: "square.and.pencil", label: "New message", shortcut: "C") {
@@ -73,16 +73,7 @@ struct MailView: View {
             .padding(.trailing, Theme.paneGutter)
 
             VStack(spacing: 0) {
-                ChromeBar(centerY: Theme.readerControlsCenterY) {
-                    HStack(spacing: Theme.chromeIconSpacing) {
-                        if let open = model.openThread, model.composer?.isNewMessage != true,
-                           model.scheduledItem(forKey: open.key) == nil {
-                            ThreadTriageButtons().transition(.opacity)
-                        }
-                        ReaderControls()
-                    }
-                    .animation(Motion.gentle(reduceMotion), value: model.openThread == nil)
-                }
+                ReadingChrome()
                 ReadingPane()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -98,7 +89,7 @@ struct MailView: View {
             SidebarToggleButton()
                 .frame(height: Theme.chromeControlHeight)
                 .offset(x: trafficLightMaxX + Theme.sidebarToggleGap,
-                        y: trafficLightCenterY - Theme.chromeControlHeight / 2)
+                        y: Theme.readerControlsCenterY - Theme.chromeControlHeight / 2)
         }
         .overlay { panels }
         // A very faint paper grain over everything, panels included (fixed to the window, ignores the mouse).
@@ -186,9 +177,9 @@ struct SidebarToggleButton: View {
 
     var body: some View {
         Button { withAnimation(Motion.flow(reduceMotion)) { model.toggleSidebar() } } label: {
-            Image(systemName: "sidebar.left").font(.system(size: 12, weight: .regular))
+            ChromeIcon(systemName: "sidebar.left")
         }
-        .buttonStyle(ReaderControlButtonStyle())
+        .buttonStyle(ChromeIconButtonStyle())
         .help(model.isSidebarCollapsed ? "Show Sidebar (\u{2303}\u{2318}S)" : "Hide Sidebar (\u{2303}\u{2318}S)")
         .accessibilityLabel(model.isSidebarCollapsed ? "Show Sidebar" : "Hide Sidebar")
     }
@@ -202,7 +193,7 @@ struct RefreshButton: View {
         Button { Task { await model.refresh() } } label: {
             SpinningGlyph(systemName: "arrow.clockwise", isSpinning: model.isSyncing)
         }
-        .buttonStyle(ReaderControlButtonStyle())
+        .buttonStyle(ChromeIconButtonStyle())
         .help("Refresh (\u{21E7}\u{2318}R)")
         .accessibilityLabel(model.isSyncing ? "Refreshing" : "Refresh")
     }

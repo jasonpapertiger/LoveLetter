@@ -177,9 +177,9 @@ struct ComposerView: View {
             }
             Spacer(minLength: 0)
             Button { pickAttachments() } label: {
-                Image(systemName: "paperclip").font(.system(size: 12))
+                ChromeIcon(systemName: "paperclip")
             }
-            .buttonStyle(ReaderControlButtonStyle())
+            .buttonStyle(ChromeIconButtonStyle())
             .help("Attach files")
             .accessibilityLabel("Attach files")
             Button("Discard") {

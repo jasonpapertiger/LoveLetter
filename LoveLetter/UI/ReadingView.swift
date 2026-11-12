@@ -203,7 +203,7 @@ struct MessageView: View {
             // This message's own Reply / Forward, there when the pointer is over it (or it has n/p focus).
             // Newsletters keep a quiet "Unsubscribe" on the right of the sender line.
             .overlay(alignment: .topTrailing) {
-                HStack(spacing: Theme.messageActionSpacing + 8) {
+                HStack(spacing: Theme.messageActionTextGap) {
                     MessageActions(messageId: message.id)
                         .opacity((hovering || focused) && !message.id.hasPrefix(ScheduleBook.cardPrefix) ? 1 : 0)
                         .allowsHitTesting(hovering || focused)
@@ -331,6 +331,63 @@ struct ScheduledActions: View {
     }
 }
 
+/// The reading pane's top band: "Aa" at the window margin behind a faint rule, and the open thread's archive and
+/// trash lined up with the email's right edge (the trash glyph ends where the text column ends).
+struct ReadingChrome: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            ZStack(alignment: .topLeading) {
+                ChromeBar(centerY: Theme.readerControlsCenterY) {
+                    HStack(spacing: Theme.chromeRuleGap - Theme.chromeAaInkInset) {
+                        ChromeRule()
+                        ReaderControls()
+                    }
+                }
+                if showsTriage {
+                    ThreadTriageButtons()
+                        .position(x: Self.triageCenterX(paneWidth: width), y: Theme.readerControlsCenterY)
+                        .transition(.opacity)
+                }
+            }
+            .animation(Motion.gentle(reduceMotion), value: showsTriage)
+        }
+        .frame(height: Theme.chromeBarHeight)
+    }
+
+    private var showsTriage: Bool {
+        guard let open = model.openThread, model.composer?.isNewMessage != true else { return false }
+        return model.scheduledItem(forKey: open.key) == nil
+    }
+
+    /// Centre of the archive + trash pair: trash's ink right edge on the reading column's right edge, but never
+    /// closer than `chromeRuleGap` to the rule.
+    static func triageCenterX(paneWidth: CGFloat) -> CGFloat {
+        let column = min(paneWidth - 2 * Theme.readingHorizontalMargin, Theme.readingColumnWidth)
+        let columnRight = paneWidth - (paneWidth - column) / 2
+        let ruleX = paneWidth - Theme.chromeTrailingInset - Theme.chromeIconBox
+            - (Theme.chromeRuleGap - Theme.chromeAaInkInset) - Theme.hairline
+        let inkRight = min(columnRight, ruleX - Theme.chromeRuleGap)
+        // The trash glyph's ink is 11pt wide (measured at 2x), centred in its box.
+        let trashBoxRight = inkRight + (Theme.chromeIconBox - Theme.chromeTrashInkWidth) / 2
+        return trashBoxRight - Theme.chromeIconBox - Theme.chromeIconSpacing / 2
+    }
+}
+
+/// A short, faint vertical rule in the chrome (the thread dividers' warm tint).
+struct ChromeRule: View {
+    @Environment(\.palette) private var palette
+    var body: some View {
+        Rectangle()
+            .fill(palette.line.opacity(Theme.messageRuleOpacity))
+            .frame(width: Theme.hairline, height: Theme.chromeRuleHeight)
+            .accessibilityHidden(true)
+    }
+}
+
 /// Archive and delete for the open thread, beside "Aa". Same undo as e / # in the list.
 struct ThreadTriageButtons: View {
     @Environment(AppModel.self) private var model
@@ -356,9 +413,9 @@ struct ReaderControls: View {
     var body: some View {
         let isOpen = model.openPanel == .reader
         Button { withAnimation(Motion.flow(reduceMotion)) { model.togglePanel(.reader) } } label: {
-            MorphingGlyph(isOpen: isOpen) { Text("Aa") }
+            MorphingGlyph(isOpen: isOpen) { Text("Aa").font(Theme.chromeAaFont) }
         }
-        .buttonStyle(ReaderControlButtonStyle())
+        .buttonStyle(ChromeIconButtonStyle())
         .help(isOpen ? "Close reading settings" : "Reading settings")
         .accessibilityLabel(isOpen ? "Close reading settings" : "Reading settings")
     }

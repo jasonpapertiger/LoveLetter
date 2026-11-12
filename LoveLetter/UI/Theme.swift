@@ -324,10 +324,12 @@ enum Theme {
     static let conversationRuledGap: CGFloat = 56
     /// The thread rules are the palette's line color, mostly faded out: there, but barely.
     static let messageRuleOpacity = 0.55
-    /// Between icons in a row (reply actions, a message's own actions).
-    static let messageActionSpacing: CGFloat = 2
+    /// Between icons in a row (reply actions, a message's own actions): the chrome's spacing.
+    static let messageActionSpacing: CGFloat = chromeIconSpacing
+    /// From a message's icons to "Unsubscribe".
+    static let messageActionTextGap: CGFloat = 8
     /// Lifts the controls on a message's sender line so they centre on its text.
-    static let messageHeaderControlOffset: CGFloat = -2
+    static let messageHeaderControlOffset: CGFloat = -(chromeIconBox - 17) / 2
     /// Space between messages (no rules between them; the sender line starts each one).
     static let readingMessageGap: CGFloat = 48
 
@@ -336,9 +338,22 @@ enum Theme {
     static let chromeTrailingInset: CGFloat = 9
     /// Sidebar's refresh glyph: its right edge lines up with the thread cards' right inset (14pt; button frame adds 7).
     static let chromeSidebarTrailingInset: CGFloat = 7
-    static let chromeControlHeight: CGFloat = 22
+    static let chromeControlHeight: CGFloat = 28
     static let chromeIconSize: CGFloat = 12
-    static let chromeIconSpacing: CGFloat = 4
+    /// Every chrome icon's hit box, and the visual size (sqrt of ink width × height) its glyph is tuned to.
+    static let chromeIconBox: CGFloat = 28
+    static let chromeGlyphVisualSize: CGFloat = 12
+    /// "Aa": Geist medium, cap height ≈ 0.71 × 16 ≈ 11.4pt, level with the glyphs.
+    static let chromeAaFont = font(16, .medium)
+    /// Boxes touch; the glyphs end up ~15pt apart.
+    static let chromeIconSpacing: CGFloat = 0
+    /// The rule before "Aa": its height, and the room on each side.
+    static let chromeRuleHeight: CGFloat = 14
+    /// Ink to rule, on both sides (at the narrowest panes; wider ones leave trash further left).
+    static let chromeRuleGap: CGFloat = 11
+    /// "Aa" ink is 20pt wide in its 28pt box (measured).
+    static let chromeAaInkInset: CGFloat = 4
+    static let chromeTrashInkWidth: CGFloat = 11
     /// Icon rows in the reading column start this far left, so the first glyph sits on the text edge.
     static let iconRowLeadingInset: CGFloat = -7
     // In-window panels
@@ -776,6 +791,77 @@ struct QuietButtonStyle: ButtonStyle {
 }
 
 /// Small muted text button for the reading pane's control bar.
+/// One chrome glyph. SF Symbols at the same point size don't look the same size (trash is tall, archivebox
+/// squat, square.and.pencil sits low), so each gets its own point size and nudge, measured from its rendered ink:
+/// every glyph's ink box has the same area (sqrt(w×h) ≈ `chromeGlyphVisualSize`) and its centre on the box centre.
+enum ChromeGlyph {
+    /// Measured at 14pt regular: ink width, height, and how far the ink centre sits below the box centre.
+    private static let ink: [String: (w: CGFloat, h: CGFloat, dy: CGFloat)] = [
+        "sidebar.left": (16, 13, 0),
+        "arrow.clockwise": (12.75, 15, 0),
+        "square.and.pencil": (14.75, 13.75, 0.62),
+        "archivebox": (13, 13, 0),
+        "trash": (14, 16, 0),
+        "arrowshape.turn.up.left": (15, 12.75, 0.12),
+        // Two arrows: as wide as it needs, sized like its single sibling.
+        "arrowshape.turn.up.left.2": (15, 12.75, 0.12),
+        "arrowshape.turn.up.right": (15, 12.75, 0.12),
+        "clock": (14, 14, 0),
+        "paperclip": (13, 15.25, -0.12),
+    ]
+
+    /// Rendered in the app at 2x, the first pass still came out 11.5-12.5: these are corrected from that measurement.
+    private static let measuredTrim: [String: CGFloat] = [
+        "archivebox": 12 / 12.49, "trash": 12 / 11.46, "square.and.pencil": 12 / 11.5, "arrow.clockwise": 12 / 11.68,
+    ]
+
+    static func pointSize(_ name: String) -> CGFloat {
+        guard let m = ink[name] else { return Theme.chromeGlyphVisualSize }
+        let size = 14 * Theme.chromeGlyphVisualSize / (m.w * m.h).squareRoot() * (measuredTrim[name] ?? 1)
+        return (size * 4).rounded() / 4
+    }
+
+    static func offsetY(_ name: String) -> CGFloat {
+        guard let m = ink[name] else { return 0 }
+        return -m.dy * pointSize(name) / 14
+    }
+}
+
+struct ChromeIcon: View {
+    let systemName: String
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(size: ChromeGlyph.pointSize(systemName), weight: .regular))
+            .offset(y: ChromeGlyph.offsetY(systemName))
+    }
+}
+
+/// The chrome's square hit box: muted glyph, darker with a soft fill on hover.
+struct ChromeIconButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { IconBody(configuration: configuration) }
+
+    private struct IconBody: View {
+        let configuration: Configuration
+        @State private var hovering = false
+        @Environment(\.palette) private var palette
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(hovering && isEnabled ? palette.fg : palette.muted)
+                .opacity(isEnabled ? 1 : 0.4)
+                .frame(width: Theme.chromeIconBox, height: Theme.chromeIconBox)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(isEnabled && (hovering || configuration.isPressed) ? palette.hover : .clear)
+                )
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+                .animation(Motion.hover, value: hovering)
+        }
+    }
+}
+
 /// A quiet SF Symbol button in the chrome style (refresh, compose, archive, reply…), with its tooltip.
 struct QuietIconButton: View {
     let systemName: String
@@ -784,10 +870,8 @@ struct QuietIconButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: systemName).font(.system(size: Theme.chromeIconSize, weight: .regular))
-        }
-        .buttonStyle(ReaderControlButtonStyle())
+        Button(action: action) { ChromeIcon(systemName: systemName) }
+        .buttonStyle(ChromeIconButtonStyle())
         .focusable(false)
         .help(shortcut.map { "\(label) (\($0))" } ?? label)
         .accessibilityLabel(label)
@@ -1094,8 +1178,7 @@ struct SpinningGlyph: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Image(systemName: systemName)
-            .font(.system(size: 12, weight: .regular))
+        ChromeIcon(systemName: systemName)
             .rotationEffect(.degrees(angle))
             .opacity(reduceMotion && isSpinning ? 0.5 : 1)
             .animation(Motion.hover, value: isSpinning)
