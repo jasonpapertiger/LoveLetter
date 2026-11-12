@@ -343,16 +343,16 @@ enum Theme {
     /// Every chrome icon's hit box, and the visual size (sqrt of ink width × height) its glyph is tuned to.
     static let chromeIconBox: CGFloat = 28
     static let chromeGlyphVisualSize: CGFloat = 12
-    /// "Aa": Geist medium, cap height ≈ 0.71 × 16 ≈ 11.4pt, level with the glyphs.
-    static let chromeAaFont = font(16, .medium)
+    /// "Aa": Geist 12 regular, its original size, not bold.
+    static let chromeAaFont = font(12)
     /// Boxes touch; the glyphs end up ~15pt apart.
     static let chromeIconSpacing: CGFloat = 0
     /// The rule before "Aa": its height, and the room on each side.
     static let chromeRuleHeight: CGFloat = 14
     /// Ink to rule, on both sides (at the narrowest panes; wider ones leave trash further left).
     static let chromeRuleGap: CGFloat = 11
-    /// "Aa" ink is 20pt wide in its 28pt box (measured).
-    static let chromeAaInkInset: CGFloat = 4
+    /// "Aa" ink is ~14pt wide in its 28pt box (measured).
+    static let chromeAaInkInset: CGFloat = 7
     static let chromeTrashInkWidth: CGFloat = 11
     /// Icon rows in the reading column start this far left, so the first glyph sits on the text edge.
     static let iconRowLeadingInset: CGFloat = -7
