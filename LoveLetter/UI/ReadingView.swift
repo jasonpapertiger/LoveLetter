@@ -55,15 +55,12 @@ struct ReadingColumn: View {
                 }
 
                 ForEach(Array(thread.messages.enumerated()), id: \.element.id) { index, message in
-                    if index > 0 {
-                        Hairline()
-                            .padding(.vertical, Theme.readingMessageSpacing)
-                    }
                     MessageView(message: message, bodySize: bodySize)
-                        .id(message.id)
                         #if DEBUG
                         .modifier(LayoutProbe.FrameLogger(name: "message-\(index)"))
                         #endif
+                        .padding(.top, index > 0 ? Theme.readingMessageGap : 0)
+                        .id(message.id)
                         .transition(Motion.insertion(reduceMotion))
                 }
 
@@ -106,9 +103,8 @@ struct ReadingColumn: View {
                     .transition(.opacity)
             }
             if let composer = model.composer, composer.threadKey == thread.key {
-                Hairline()
-                    .padding(.vertical, Theme.readingMessageSpacing)
                 ComposerView(composer: composer, bodySize: bodySize)
+                    .padding(.top, Theme.readingMessageGap)
                     #if DEBUG
                     .modifier(LayoutProbe.FrameLogger(name: "composer"))
                     #endif
@@ -155,6 +151,10 @@ struct MessageView: View {
 
             SelectableText(text: Theme.readingBodyText(message.paragraphs, size: bodySize, palette: palette),
                            highlight: palette.highlight)
+            if let quoted = message.quotedHistory {
+                QuotedFold(text: quoted, bodySize: bodySize)
+                    .padding(.top, Theme.readingParagraphSpacing(bodySize))
+            }
         }
         .accessibilityElement(children: .contain)
     }

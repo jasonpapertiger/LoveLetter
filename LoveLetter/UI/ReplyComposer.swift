@@ -67,12 +67,8 @@ struct ComposerView: View {
                 .overlay(alignment: .topLeading) { formatBar }
 
             if let quoted = composer.quotedText {
-                Text(quoted)
-                    .font(Theme.bodySerif(size: bodySize * 0.88))
-                    .lineSpacing(Theme.readingLineSpacing(bodySize * 0.88))
-                    .foregroundStyle(palette.muted)
+                QuotedFold(text: quoted, bodySize: bodySize)
                     .padding(.top, Theme.readingParagraphSpacing(bodySize))
-                    .textSelection(.enabled)
             }
 
             if !composer.attachments.isEmpty {
@@ -197,7 +193,7 @@ struct RecipientField: View {
     @State private var draft = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(label)
                     .font(Theme.composerFieldFont)
@@ -210,10 +206,6 @@ struct RecipientField: View {
                     .focused($focused)
                     .onChange(of: draft) { _, value in onChange(value) }
             }
-            Rectangle()
-                .fill(focused ? palette.outline : .clear)
-                .frame(height: 1)
-                .animation(Motion.hover, value: focused)
         }
         .onAppear {
             draft = text
@@ -702,6 +694,40 @@ struct ReplyKeyMonitor: NSViewRepresentable {
 
         deinit {
             if let monitor { NSEvent.removeMonitor(monitor) }
+        }
+    }
+}
+
+// MARK: - Quoted content
+
+/// Quoted history or a forwarded original, folded behind a small "•••" pill. Click to unroll, click again to fold.
+struct QuotedFold: View {
+    let text: String
+    let bodySize: Double
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { withAnimation(Motion.reveal(reduceMotion)) { expanded.toggle() } } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.muted)
+                    .frame(width: Theme.foldPillWidth, height: Theme.foldPillHeight)
+                    .background(Capsule().fill(palette.card))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .help(expanded ? "Hide quoted text" : "Show quoted text")
+            .accessibilityLabel(expanded ? "Hide quoted text" : "Show quoted text")
+
+            Collapsible(isExpanded: expanded) {
+                SelectableText(text: Theme.readingQuotedText(text, size: bodySize, palette: palette),
+                               highlight: palette.highlight)
+                    .padding(.top, Theme.readingParagraphSpacing(bodySize))
+                    .revealRow(index: 0)
+            }
         }
     }
 }

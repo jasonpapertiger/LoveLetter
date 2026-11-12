@@ -55,6 +55,20 @@ enum Theme {
         ])
     }
 
+    /// Quoted history / forwarded originals: the body serif a little smaller, in muted.
+    static func readingQuotedText(_ text: String, size: Double, palette: Palette) -> NSAttributedString {
+        let quotedSize = (size * 0.9).rounded()
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = readingLineSpacing(quotedSize)
+        return NSAttributedString(string: text, attributes: [
+            .font: readingBodyNSFont(quotedSize),
+            .foregroundColor: NSColor(palette.muted),
+            .paragraphStyle: style,
+        ])
+    }
+    static let foldPillWidth: CGFloat = 30
+    static let foldPillHeight: CGFloat = 14
+
     /// The subject at the top of the reading pane: Baskervville 500 at 1.5x the body size, exact 1.2x line height.
     static func readingSubjectText(_ subject: String, bodySize: Double, palette: Palette) -> NSAttributedString {
         let size = bodySize * readingSubjectScale
@@ -181,6 +195,8 @@ enum Theme {
     static let readingTopMargin: CGFloat = 12
     static let readingBottomMargin: CGFloat = 96
     static let readingMessageSpacing: CGFloat = 36
+    /// Space between messages (no rules between them; the sender line starts each one).
+    static let readingMessageGap: CGFloat = 48
 
     // Window chrome: the top band of each column (traffic lights, refresh, "Aa"), draggable.
     static let chromeBarHeight: CGFloat = 38

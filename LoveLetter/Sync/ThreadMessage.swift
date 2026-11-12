@@ -23,9 +23,12 @@ struct ThreadMessage: Identifiable, Hashable, Sendable {
 
     var isFromMe: Bool { from == "me" }
 
-    /// Body split on blank lines, trimmed, empty paragraphs dropped.
+    /// Earlier messages quoted at the end of this one ("On … wrote:" onward, or a trailing "> " block), if any.
+    var quotedHistory: String? { QuotedHistory.split(bodyText).quoted }
+
+    /// The message's own words, split on blank lines (quoted history removed; see `quotedHistory`).
     var paragraphs: [String] {
-        bodyText
+        QuotedHistory.split(bodyText).main
             .replacingOccurrences(of: "\r\n", with: "\n")
             .components(separatedBy: "\n\n")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -82,5 +85,41 @@ struct EmailContact: Hashable, Sendable, Codable {
                 let name = EmailAddress.displayName(part)
                 return EmailContact(name: name == address ? "" : name, address: address)
             }
+    }
+}
+
+/// Finds quoted history at the end of a plain-text body so it can be folded away.
+enum QuotedHistory {
+    static func split(_ body: String) -> (main: String, quoted: String?) {
+        let lines = body.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        guard let start = startIndex(lines) else { return (body, nil) }
+        let main = lines[..<start].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        let quoted = lines[start...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        // Nothing but a quote: show it as the message rather than folding everything away.
+        guard !main.isEmpty, !quoted.isEmpty else { return (body, nil) }
+        return (main, quoted)
+    }
+
+    private static func startIndex(_ lines: [String]) -> Int? {
+        func trimmed(_ i: Int) -> String { lines[i].trimmingCharacters(in: .whitespaces) }
+        // "On Tue, Nov 10, 2026 at 7:14 PM Mara <mara@x.com> wrote:" (sometimes wrapped over two lines),
+        // "-----Original Message-----", or Outlook's "From: … / Sent: …" header block.
+        for i in lines.indices {
+            let line = trimmed(i)
+            if line.hasPrefix("On ") && line.hasSuffix("wrote:") { return i }
+            if line.hasPrefix("On "), i + 1 < lines.count, trimmed(i + 1).hasSuffix("wrote:"),
+               !trimmed(i + 1).hasPrefix(">") { return i }
+            if line.range(of: "^-{2,}\\s*Original Message\\s*-{2,}$", options: [.regularExpression, .caseInsensitive]) != nil { return i }
+            if line.hasPrefix("From: "), i + 1 < lines.count,
+               ["Sent: ", "Date: "].contains(where: { trimmed(i + 1).hasPrefix($0) }) { return i }
+        }
+        // A trailing block where every non-empty line starts with ">".
+        var start: Int?
+        for i in lines.indices.reversed() {
+            let line = trimmed(i)
+            if line.isEmpty { continue }
+            if line.hasPrefix(">") { start = i } else { break }
+        }
+        return start
     }
 }

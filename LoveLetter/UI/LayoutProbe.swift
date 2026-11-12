@@ -81,6 +81,23 @@ enum LayoutProbe {
             model.discardComposer()
         }
 
+        // Quoted history detection.
+        let samples = [
+            "Sounds good, see you then.\n\nOn Tue, Nov 10, 2026 at 7:14 PM Mara Ellison <mara@example.com> wrote:\n> Are you around on Sunday?\n> Dad keeps asking.",
+            "Thanks!\n\nOn Tue, Nov 10, 2026 at 7:14 PM Mara Ellison <mara@example.com>\nwrote:\n\n> Hi",
+            "Agreed.\n\n> earlier line one\n> earlier line two",
+            "Noted.\n\n-----Original Message-----\nFrom: Theo\nSent: Monday",
+            "No quotes here.\n\nJust two paragraphs.",
+        ]
+        for sample in samples {
+            let split = QuotedHistory.split(sample)
+            log.notice("quote split: main=\(split.main.debugDescription, privacy: .public) quoted=\((split.quoted ?? "nil").debugDescription, privacy: .public)")
+        }
+        // Message gaps: consecutive messages should sit 48pt apart with nothing between them.
+        if let m0 = frames["message-0"], let m1 = frames["message-1"] {
+            log.notice("message gap: \(m1.minY - m0.maxY)pt")
+        }
+
         // MIME: a reply with bold/italic/bullets and one attachment.
         let attachment = FileManager.default.temporaryDirectory.appendingPathComponent("notes.txt")
         try? "Soup, bread, a long walk.".write(to: attachment, atomically: true, encoding: .utf8)
