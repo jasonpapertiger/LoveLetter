@@ -631,16 +631,42 @@ final class AppModel {
     private var demoOutbox = DemoOutbox.load()
 
     /// Opens the composer for the open thread: restores its saved draft if there is one, otherwise starts fresh.
-    func startComposer(_ mode: Composer.Mode) {
+    /// `messageId` answers or forwards that message instead of the newest (from its own Reply / Forward).
+    func startComposer(_ mode: Composer.Mode, on messageId: String? = nil) {
         if mode == .new { return startNewMessage() }
         // Wait for the messages: recipients and threading headers come from them.
         guard let open = openThread, !open.isLoading, !open.messages.isEmpty, let thread = cachedThread(open.key) else { return }
-        if let composer, composer.threadKey == open.key { return }
-        if let restored = restoreDraft(for: thread, open: open) {
+        if let composer, composer.threadKey == open.key {
+            // An untouched composer gives way to a different reply / forward; anything written stays.
+            guard messageId != nil, !composer.hasContent,
+                  composer.mode != mode || composer.targetMessageId != messageId else { return }
+            discardComposer()
+        } else if messageId == nil, let restored = restoreDraft(for: thread, open: open) {
             composer = restored
             return
         }
-        composer = makeComposer(mode, thread: thread, open: open)
+        let made = makeComposer(mode, thread: thread, open: open, targetId: messageId)
+        composer = made
+        if mode == .forward { carryAttachments(of: made, from: open) }
+    }
+
+    /// A forward carries the forwarded message's attachments (downloaded first when needed).
+    private func carryAttachments(of composer: Composer, from open: OpenThread) {
+        let source = open.messages.first { $0.id == composer.targetMessageId }
+            ?? open.messages.last(where: { $0.messageIdHeader != nil }) ?? open.messages.last
+        guard let attachments = source?.attachments, !attachments.isEmpty else { return }
+        let threadKey = open.key
+        Task {
+            for attachment in attachments {
+                guard self.composer === composer,
+                      let file = try? await attachmentFile(attachment, threadKey: threadKey),
+                      let copy = try? Self.keepAttachment(file, named: attachment.filename) else { continue }
+                guard self.composer === composer else { return }
+                if !composer.attachments.contains(where: { $0.lastPathComponent == copy.lastPathComponent }) {
+                    composer.attachments.append(copy)
+                }
+            }
+        }
     }
 
     /// A new message in the reading pane: restores the saved new-message draft, or starts blank from the
@@ -805,11 +831,11 @@ final class AppModel {
         composerDidChange()
     }
 
-    static func keepAttachment(_ url: URL) throws -> URL {
+    static func keepAttachment(_ url: URL, named name: String? = nil) throws -> URL {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Outgoing/\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let copy = folder.appendingPathComponent(url.lastPathComponent)
+        let copy = folder.appendingPathComponent((name ?? url.lastPathComponent).replacingOccurrences(of: "/", with: "-"))
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         try FileManager.default.copyItem(at: url, to: copy)
@@ -965,12 +991,14 @@ final class AppModel {
                            plainText: plain, html: html, attachments: attachments)
     }
 
-    private func makeComposer(_ mode: Composer.Mode, thread: MailThread, open: OpenThread) -> Composer {
+    private func makeComposer(_ mode: Composer.Mode, thread: MailThread, open: OpenThread,
+                              targetId: String? = nil) -> Composer {
         let me = thread.accountEmail
         let messages = open.messages
-        // Thread onto the newest message that has a Message-ID (not a just-sent local copy).
-        let last = messages.last(where: { $0.messageIdHeader != nil }) ?? messages.last
-        let target = messages.last(where: { !$0.isFromMe }) ?? last
+        let chosen = targetId.flatMap { id in messages.first { $0.id == id } }
+        // Thread onto the newest message that has a Message-ID (not a just-sent local copy), or the chosen one.
+        let last = chosen ?? messages.last(where: { $0.messageIdHeader != nil }) ?? messages.last
+        let target = chosen ?? messages.last(where: { !$0.isFromMe }) ?? last
         func contact(_ name: String) -> EmailContact {
             let slug = name.lowercased().split(separator: " ").first.map(String.init) ?? "someone"
             return EmailContact(name: name, address: "\(slug)@example.com")
@@ -1012,11 +1040,13 @@ final class AppModel {
              message.bodyText].joined(separator: "\n")
         } : nil
         let references = [last?.references, last?.messageIdHeader].compactMap { $0 }.joined(separator: " ")
-        return Composer(threadKey: open.key, accountEmail: me, mode: mode,
-                        subject: MIMEMessage.subject(originalSubject, prefix: mode == .forward ? "Fwd: " : "Re: "),
-                        inReplyTo: mode == .forward ? nil : last?.messageIdHeader,
-                        references: mode == .forward || references.isEmpty ? nil : references,
-                        quotedText: quoted, to: to, cc: cc)
+        let composer = Composer(threadKey: open.key, accountEmail: me, mode: mode,
+                                subject: MIMEMessage.subject(originalSubject, prefix: mode == .forward ? "Fwd: " : "Re: "),
+                                inReplyTo: mode == .forward ? nil : last?.messageIdHeader,
+                                references: mode == .forward || references.isEmpty ? nil : references,
+                                quotedText: quoted, to: to, cc: cc)
+        composer.targetMessageId = chosen?.id
+        return composer
     }
 
     // MARK: Drafts
@@ -1037,12 +1067,14 @@ final class AppModel {
             existing.ccText = composer.ccText
             existing.bodyData = body
             existing.attachmentPaths = paths
+            existing.targetMessageId = composer.targetMessageId
             existing.updatedAt = Date()
         } else {
             let draft = ReplyDraft(threadKey: composer.threadKey, mode: composer.mode.rawValue, toText: composer.toText,
                                    ccText: composer.ccText, bodyData: body, attachmentPaths: paths)
             draft.subject = composer.subject
             draft.accountEmail = composer.accountEmail
+            draft.targetMessageId = composer.targetMessageId
             context.insert(draft)
         }
         cachedThread(composer.threadKey)?.hasDraft = true
@@ -1086,7 +1118,7 @@ final class AppModel {
 
     private func restoreDraft(for thread: MailThread, open: OpenThread) -> Composer? {
         guard let saved = draft(for: thread.key), let mode = Composer.Mode(rawValue: saved.mode) else { return nil }
-        let base = makeComposer(mode, thread: thread, open: open)
+        let base = makeComposer(mode, thread: thread, open: open, targetId: saved.targetMessageId)
         base.toText = saved.toText
         base.ccText = saved.ccText
         base.replaceBody((try? JSONDecoder().decode(RichText.self, from: saved.bodyData)) ?? RichText())

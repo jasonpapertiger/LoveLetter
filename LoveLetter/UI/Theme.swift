@@ -318,6 +318,8 @@ enum Theme {
     static let conversationRuledGap: CGFloat = 56
     /// The thread rules are the palette's line color, mostly faded out: there, but barely.
     static let messageRuleOpacity = 0.55
+    /// Between icons in a row (reply actions, a message's own actions).
+    static let messageActionSpacing: CGFloat = 2
     /// Space between messages (no rules between them; the sender line starts each one).
     static let readingMessageGap: CGFloat = 48
 
@@ -327,6 +329,9 @@ enum Theme {
     /// Sidebar's refresh glyph: its right edge lines up with the thread cards' right inset (14pt; button frame adds 7).
     static let chromeSidebarTrailingInset: CGFloat = 7
     static let chromeControlHeight: CGFloat = 22
+    static let chromeIconSize: CGFloat = 12
+    /// Icon rows in the reading column start this far left, so the first glyph sits on the text edge.
+    static let iconRowLeadingInset: CGFloat = -7
     // In-window panels
     static let panelRadius: CGFloat = 14
     static let panelGap: CGFloat = 6
@@ -760,6 +765,24 @@ struct QuietButtonStyle: ButtonStyle {
 }
 
 /// Small muted text button for the reading pane's control bar.
+/// A quiet SF Symbol button in the chrome style (refresh, compose, archive, reply…), with its tooltip.
+struct QuietIconButton: View {
+    let systemName: String
+    let label: String
+    var shortcut: String? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName).font(.system(size: Theme.chromeIconSize, weight: .regular))
+        }
+        .buttonStyle(ReaderControlButtonStyle())
+        .focusable(false)
+        .help(shortcut.map { "\(label) (\($0))" } ?? label)
+        .accessibilityLabel(label)
+    }
+}
+
 struct ReaderControlButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         ControlBody(configuration: configuration)

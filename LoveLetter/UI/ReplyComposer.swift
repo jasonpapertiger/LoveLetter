@@ -10,18 +10,19 @@ struct ReplyActions: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: Theme.composerFooterSpacing) {
-            action("Reply", key: "r", mode: .reply)
-            action("Reply all", key: "a", mode: .replyAll)
-            action("Forward", key: "f", mode: .forward)
+        HStack(spacing: Theme.messageActionSpacing) {
+            action("arrowshape.turn.up.left", "Reply", key: "R", mode: .reply)
+            action("arrowshape.turn.up.left.2", "Reply all", key: "A", mode: .replyAll)
+            action("arrowshape.turn.up.right", "Forward", key: "F", mode: .forward)
             Spacer(minLength: 0)
         }
+        .padding(.leading, Theme.iconRowLeadingInset)
     }
 
-    private func action(_ title: String, key: String, mode: Composer.Mode) -> some View {
-        Button(title) { withAnimation(Motion.flow(reduceMotion)) { model.startComposer(mode) } }
-            .buttonStyle(QuietTextButtonStyle())
-            .help("\(title) (\(key.uppercased()))")
+    private func action(_ symbol: String, _ title: String, key: String, mode: Composer.Mode) -> some View {
+        QuietIconButton(systemName: symbol, label: title, shortcut: key) {
+            withAnimation(Motion.flow(reduceMotion)) { model.startComposer(mode) }
+        }
     }
 }
 

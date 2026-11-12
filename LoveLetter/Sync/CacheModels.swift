@@ -104,6 +104,8 @@ final class ReplyDraft {
     /// New messages only: the subject and sending account.
     var subject: String = ""
     var accountEmail: String = ""
+    /// Reply / forward of one particular message in the thread (nil: the newest).
+    var targetMessageId: String? = nil
     var updatedAt: Date
 
     init(threadKey: String, mode: String, toText: String, ccText: String, bodyData: Data, attachmentPaths: [String]) {

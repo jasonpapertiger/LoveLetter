@@ -162,6 +162,7 @@ struct MessageView: View {
     /// Clicking the sender line closes the message (nil for a single-message thread).
     var onHeaderClick: (() -> Void)? = nil
     @Environment(\.palette) private var palette
+    @State private var hovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -195,6 +196,13 @@ struct MessageView: View {
             .focusable(false)
             .disabled(onHeaderClick == nil)
             .help(onHeaderClick == nil ? "" : "Close")
+            // This message's own Reply / Forward, there when the pointer is over it (or it has n/p focus).
+            .overlay(alignment: .topTrailing) {
+                MessageActions(messageId: message.id)
+                    .opacity(hovering || focused ? 1 : 0)
+                    .allowsHitTesting(hovering || focused)
+                    .animation(Motion.hover, value: hovering)
+            }
             .padding(.bottom, Theme.readingParagraphSpacing(bodySize))
 
             if let html = message.bodyHTML {
@@ -212,7 +220,30 @@ struct MessageView: View {
                     .padding(.top, Theme.readingParagraphSpacing(bodySize))
             }
         }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// Reply and Forward for one message in a thread (forwarding quotes just that message, with its attachments).
+struct MessageActions: View {
+    let messageId: String
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: Theme.messageActionSpacing) {
+            action("arrowshape.turn.up.left", "Reply to this message", mode: .reply)
+            action("arrowshape.turn.up.right", "Forward this message", mode: .forward)
+        }
+        .padding(.trailing, Theme.iconRowLeadingInset)
+    }
+
+    private func action(_ symbol: String, _ title: String, mode: Composer.Mode) -> some View {
+        QuietIconButton(systemName: symbol, label: title) {
+            withAnimation(Motion.flow(reduceMotion)) { model.startComposer(mode, on: messageId) }
+        }
     }
 }
 

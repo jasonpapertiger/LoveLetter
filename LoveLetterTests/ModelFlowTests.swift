@@ -114,6 +114,26 @@ final class ModelFlowTests: XCTestCase {
         model.discardComposer()
     }
 
+    func testForwardOneMessageQuotesItAndCarriesItsAttachments() async {
+        model.showThread(key("demo-8", DemoData.work))
+        guard let messages = model.openThread?.messages, messages.count >= 3 else { return XCTFail("demo-8 messages") }
+        let first = messages[0], withFile = messages[2]
+        model.startComposer(.forward, on: first.id)
+        XCTAssertEqual(model.composer?.targetMessageId, first.id)
+        XCTAssertTrue(model.composer?.quotedText?.contains(first.bodyText) == true)
+        XCTAssertFalse(model.composer?.quotedText?.contains(messages.last!.bodyText) == true || messages.last!.bodyText == first.bodyText)
+        // An untouched composer gives way to a forward of another message, which brings its attachment.
+        model.startComposer(.forward, on: withFile.id)
+        XCTAssertEqual(model.composer?.targetMessageId, withFile.id)
+        await wait(300)
+        XCTAssertEqual(model.composer?.attachments.map(\.lastPathComponent), withFile.attachments.map(\.filename))
+        // Reply to an earlier message threads onto it.
+        model.discardComposer()
+        model.startComposer(.reply, on: first.id)
+        XCTAssertEqual(model.composer?.inReplyTo, first.messageIdHeader)
+        model.discardComposer()
+    }
+
     func testReplyWaitsForMessages() {
         model.showThread(key("demo-1"))
         model.closeThread()

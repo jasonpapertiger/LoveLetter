@@ -18,6 +18,8 @@ final class Composer: Identifiable {
     /// The message being answered (Message-ID and References for threading).
     let inReplyTo: String?
     let references: String?
+    /// The message this answers or forwards, when it isn't simply the newest.
+    var targetMessageId: String? = nil
     /// Forward only: the quoted original, shown muted below the editor and included when sending.
     let quotedText: String?
 
