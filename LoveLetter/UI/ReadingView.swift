@@ -28,11 +28,31 @@ struct ReadingPane: View {
         }
         .animation(Motion.gentle(reduceMotion), value: model.openThread?.key)
         .animation(Motion.gentle(reduceMotion), value: model.composer?.isNewMessage == true)
-        .background(ReplyKeyMonitor { mode in
-            guard model.openThread != nil, model.composer == nil, model.openPanel == nil else { return false }
+        .background(ListKeyMonitor(exclusive: false) { handleKey($0) })
+    }
+
+    /// r/a/f reply, n/p move between messages, Return or space open/close the focused one, ⇧E all.
+    private func handleKey(_ event: NSEvent) -> Bool {
+        guard model.openThread != nil, model.openPanel == nil,
+              event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
+        switch (event.keyCode, event.characters ?? "") {
+        case (_, "r"), (_, "a"), (_, "f"):
+            guard model.composer == nil else { return false }
+            let mode: Composer.Mode = event.characters == "r" ? .reply : event.characters == "a" ? .replyAll : .forward
             withAnimation(Motion.flow(reduceMotion)) { model.startComposer(mode) }
-            return true
-        })
+        case (_, "n"):
+            withAnimation(Motion.gentle(reduceMotion)) { model.moveConversationFocus(by: 1) }
+        case (_, "p"):
+            withAnimation(Motion.gentle(reduceMotion)) { model.moveConversationFocus(by: -1) }
+        case (36, _), (76, _), (49, _):
+            guard let id = model.focusedMessageId else { return false }
+            ConversationMotion.toggle(id, model: model, reduceMotion: reduceMotion)
+        case (_, "E"):
+            withAnimation(Motion.reveal(reduceMotion)) { model.toggleExpandAll() }
+        default:
+            return false
+        }
+        return true
     }
 }
 
@@ -61,15 +81,7 @@ struct ReadingColumn: View {
                         .foregroundStyle(palette.muted)
                 }
 
-                ForEach(Array(thread.messages.enumerated()), id: \.element.id) { index, message in
-                    MessageView(message: message, bodySize: bodySize)
-                        #if DEBUG
-                        .modifier(LayoutProbe.FrameLogger(name: "message-\(index)"))
-                        #endif
-                        .padding(.top, index > 0 ? Theme.readingMessageGap : 0)
-                        .id(message.id)
-                        .transition(Motion.insertion(reduceMotion))
-                }
+                ConversationMessages(thread: thread, bodySize: bodySize)
 
                 if !thread.messages.isEmpty {
                     replyArea
@@ -87,6 +99,11 @@ struct ReadingColumn: View {
         .animation(Motion.gentle(reduceMotion), value: thread.messages.count)
         .onAppear { showLatest(proxy) }
         .onChange(of: thread.messages.count) { showLatest(proxy) }
+        // n / p keep the focused message in view.
+        .onChange(of: model.focusedMessageId) { _, id in
+            guard let id else { return }
+            withAnimation(Motion.gentle(reduceMotion)) { proxy.scrollTo(id) }
+        }
         .onChange(of: model.composer?.id) { _, id in
             guard id != nil, model.composer?.threadKey == thread.key else { return }
             // Keep the new composer in view, after its reveal has started.
@@ -141,19 +158,43 @@ struct ReadingColumn: View {
 struct MessageView: View {
     let message: ThreadMessage
     let bodySize: Double
+    var focused = false
+    /// Clicking the sender line closes the message (nil for a single-message thread).
+    var onHeaderClick: (() -> Void)? = nil
     @Environment(\.palette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(message.from)
-                    .font(Theme.readingSender)
-                    .foregroundStyle(palette.fg)
-                Text(MailDateText.reading(message.date))
-                    .font(Theme.readingDate)
-                    .foregroundStyle(palette.muted)
-                Spacer(minLength: 0)
+            Button { onHeaderClick?() } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(message.from)
+                            .font(Theme.readingSender)
+                            .foregroundStyle(palette.fg)
+                            // n/p focus: a small dot in the margin, taking no space.
+                            .overlay(alignment: .leading) {
+                                Circle().fill(palette.muted).frame(width: 5, height: 5)
+                                    .offset(x: -13)
+                                    .opacity(focused ? 1 : 0)
+                            }
+                        Text(MailDateText.reading(message.date))
+                            .font(Theme.readingDate)
+                            .foregroundStyle(palette.muted)
+                        Spacer(minLength: 0)
+                    }
+                    if message.hasSeveralRecipients {
+                        Text(message.recipientsLine)
+                            .font(Theme.readingDate)
+                            .foregroundStyle(palette.muted)
+                            .lineLimit(1)
+                    }
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .disabled(onHeaderClick == nil)
+            .help(onHeaderClick == nil ? "" : "Close")
             .padding(.bottom, Theme.readingParagraphSpacing(bodySize))
 
             if let html = message.bodyHTML {

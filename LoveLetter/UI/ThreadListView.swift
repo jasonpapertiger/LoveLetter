@@ -136,7 +136,9 @@ struct ThreadListView: View {
             guard !keys.isEmpty else { return true }
             model.showThread(keys[max((current ?? keys.count) - 1, 0)])
         case (36, _), (76, _), (_, "o"):
-            if current == nil, let first = keys.first { model.showThread(first) }
+            // With a thread open, Return belongs to the conversation (expand/collapse the focused message).
+            guard current == nil, let first = keys.first else { return false }
+            model.showThread(first)
         case (_, "e"):
             guard let current else { return true }
             commitSwipe(keys[current], .trailing)
@@ -268,6 +270,13 @@ struct ThreadRow: View {
                             .font(Theme.caption)
                             .foregroundStyle(palette.alert.opacity(0.9))
                             .transition(.opacity)
+                    }
+                    if thread.lastFromMe {
+                        Image(systemName: "arrowshape.turn.up.left")
+                            .font(.system(size: 10))
+                            .foregroundStyle(palette.muted)
+                            .help("You replied")
+                            .accessibilityLabel("You replied")
                     }
                     if thread.isStarred {
                         Image(systemName: "star.fill")

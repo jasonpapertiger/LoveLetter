@@ -1,0 +1,200 @@
+import AppKit
+import SwiftUI
+
+/// Opening and closing messages with the height reveal. A message that has never been open is built first
+/// (closed), then revealed on the next pass, so the reveal has a height to grow to.
+@MainActor
+enum ConversationMotion {
+    static func toggle(_ id: String, model: AppModel, reduceMotion: Bool) {
+        setExpanded(id, !model.isExpanded(id), model: model, reduceMotion: reduceMotion)
+    }
+
+    static func setExpanded(_ id: String, _ expanded: Bool, model: AppModel, reduceMotion: Bool) {
+        guard expanded, !model.isMaterialized(id) else {
+            withAnimation(Motion.reveal(reduceMotion)) { model.setExpanded(id, expanded) }
+            return
+        }
+        model.prepareExpansion(id)
+        DispatchQueue.main.async {
+            withAnimation(Motion.reveal(reduceMotion)) { model.setExpanded(id, true) }
+        }
+    }
+}
+
+/// The open thread's messages: expanded ones in full, the rest as quiet single lines, long runs folded.
+struct ConversationMessages: View {
+    let thread: OpenThread
+    let bodySize: Double
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let items = model.conversationItems(for: thread)
+        ForEach(Array(items.enumerated()), id: \.element.rowId) { position, item in
+            row(item)
+                .padding(.top, position == 0 ? 0 : Self.gap(after: items[position - 1], before: item))
+                .transition(Motion.insertion(reduceMotion))
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ item: ConversationLayout.Item) -> some View {
+        switch item {
+        case .expanded(let index), .collapsed(let index) where thread.messages.indices.contains(index):
+            let message = thread.messages[index]
+            MessageSlot(message: message, threadKey: thread.key, expanded: !item.isLine, bodySize: bodySize,
+                        canCollapse: thread.messages.count > 1)
+                .id(message.id)
+                #if DEBUG
+                .modifier(LayoutProbe.FrameLogger(name: "message-\(index)"))
+                #endif
+        case .expanded, .collapsed:
+            EmptyView()
+        case .earlier(let id, let indices):
+            EarlierLine(count: indices.count) {
+                withAnimation(Motion.reveal(reduceMotion)) { model.revealEarlier(id) }
+            }
+        }
+    }
+
+    /// Lines sit close together; full messages get room.
+    static func gap(after previous: ConversationLayout.Item, before item: ConversationLayout.Item) -> CGFloat {
+        previous.isLine && item.isLine ? Theme.conversationLineGap : Theme.readingMessageGap
+    }
+}
+
+extension ConversationLayout.Item {
+    /// One identity per message whether it's open or a line, so opening it animates in place.
+    var rowId: String {
+        switch self {
+        case .expanded(let index), .collapsed(let index): "m\(index)"
+        case .earlier(let id, _): "earlier-\(id)"
+        }
+    }
+
+    var isLine: Bool {
+        if case .expanded = self { return false }
+        return true
+    }
+}
+
+/// One message: its single line when closed, its full view (built the first time it opens, then kept) when open.
+struct MessageSlot: View {
+    let message: ThreadMessage
+    let threadKey: String
+    /// From the layout (so a thread crossfading out keeps its own state).
+    let expanded: Bool
+    let bodySize: Double
+    let canCollapse: Bool
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let current = model.conversation?.threadKey == threadKey
+        let materialized = current ? model.isMaterialized(message.id) : expanded
+        let focused = current && model.focusedMessageId == message.id && canCollapse
+        VStack(alignment: .leading, spacing: 0) {
+            if !expanded {
+                CollapsedLine(message: message, focused: focused) { optionClick in
+                    if optionClick {
+                        withAnimation(Motion.reveal(reduceMotion)) { model.toggleExpandAll() }
+                    } else {
+                        ConversationMotion.setExpanded(message.id, true, model: model, reduceMotion: reduceMotion)
+                    }
+                }
+                .transition(.opacity)
+            }
+            if materialized {
+                Collapsible(isExpanded: expanded) {
+                    MessageView(message: message, bodySize: bodySize, focused: focused,
+                                onHeaderClick: canCollapse ? {
+                                    ConversationMotion.setExpanded(message.id, false, model: model, reduceMotion: reduceMotion)
+                                } : nil)
+                        .revealRow(index: 0)
+                }
+            }
+        }
+    }
+}
+
+/// A closed message: sender · first line · date, on one quiet line. Hover (or n/p focus) lifts it slightly.
+struct CollapsedLine: View {
+    let message: ThreadMessage
+    let focused: Bool
+    /// Called with whether ⌥ was held.
+    let open: (Bool) -> Void
+    @Environment(\.palette) private var palette
+    @State private var hovering = false
+
+    var body: some View {
+        Button { open(NSEvent.modifierFlags.contains(.option)) } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(message.from)
+                    .font(Theme.collapsedSender)
+                    .foregroundStyle(palette.fg)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                Text(message.oneLine)
+                    .font(Theme.collapsedSnippet)
+                    .foregroundStyle(palette.muted)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                if message.isUnread {
+                    Circle().fill(palette.fg).frame(width: 5, height: 5).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
+                }
+                Text(MailDateText.short(message.date))
+                    .font(Theme.collapsedDate)
+                    .foregroundStyle(palette.muted)
+                    .fixedSize()
+            }
+            .padding(.horizontal, Theme.conversationLineInset)
+            .frame(height: Theme.conversationLineHeight)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.cardRadius - 2, style: .continuous)
+                    .fill(hovering || focused ? palette.cardHover : .clear)
+            )
+            .padding(.horizontal, -Theme.conversationLineInset)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .animation(Motion.gentle(), value: focused)
+        .help("Open (⌥-click opens all)")
+        .accessibilityLabel("\(message.from), \(message.oneLine), \(MailDateText.short(message.date))")
+        .accessibilityHint("Opens the message")
+    }
+}
+
+/// "4 earlier messages", folded between the first and last few lines of a long run.
+struct EarlierLine: View {
+    let count: Int
+    let reveal: () -> Void
+    @Environment(\.palette) private var palette
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: reveal) {
+            HStack(spacing: 8) {
+                Image(systemName: "rectangle.stack").font(.system(size: 11))
+                Text("\(count) earlier messages").font(Theme.collapsedSnippet)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(hovering ? palette.fg : palette.muted)
+            .padding(.horizontal, Theme.conversationLineInset)
+            .frame(height: Theme.conversationLineHeight)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.cardRadius - 2, style: .continuous)
+                    .fill(hovering ? palette.cardHover : palette.card.opacity(0.6))
+            )
+            .padding(.horizontal, -Theme.conversationLineInset)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .accessibilityLabel("Show \(count) earlier messages")
+    }
+}

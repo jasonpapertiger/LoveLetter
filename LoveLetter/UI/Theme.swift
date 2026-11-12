@@ -292,6 +292,13 @@ enum Theme {
     static let readingTopMargin: CGFloat = 12
     static let readingBottomMargin: CGFloat = 96
     static let readingMessageSpacing: CGFloat = 36
+    // Conversation: closed messages as single lines
+    static let collapsedSender = font(13, .medium)
+    static let collapsedSnippet = font(13)
+    static let collapsedDate = font(12)
+    static let conversationLineHeight: CGFloat = 34
+    static let conversationLineGap: CGFloat = 4
+    static let conversationLineInset: CGFloat = 12
     /// Space between messages (no rules between them; the sender line starts each one).
     static let readingMessageGap: CGFloat = 48
 

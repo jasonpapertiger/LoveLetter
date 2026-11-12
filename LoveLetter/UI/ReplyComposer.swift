@@ -734,53 +734,6 @@ final class ComposerTextView: ReadingTextView {
     }
 }
 
-// MARK: - Keys
-
-/// r / a / f in the reading pane start a reply, reply all or forward, unless something is being typed.
-struct ReplyKeyMonitor: NSViewRepresentable {
-    /// Returns whether the key was used.
-    let onKey: (Composer.Mode) -> Bool
-
-    func makeNSView(context: Context) -> MonitorView {
-        let view = MonitorView()
-        view.onKey = onKey
-        return view
-    }
-
-    func updateNSView(_ view: MonitorView, context: Context) { view.onKey = onKey }
-
-    final class MonitorView: NSView {
-        var onKey: ((Composer.Mode) -> Bool)?
-        private var monitor: Any?
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
-            guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, let window = self.window, event.window === window else { return event }
-                let flags = event.modifierFlags.intersection([.command, .control, .option])
-                guard flags.isEmpty else { return event }
-                // Typing somewhere: leave the key alone.
-                if let text = window.firstResponder as? NSTextView, text.isEditable { return event }
-                let mode: Composer.Mode?
-                switch event.charactersIgnoringModifiers {
-                case "r": mode = .reply
-                case "a": mode = .replyAll
-                case "f": mode = .forward
-                default: mode = nil
-                }
-                guard let mode, self.onKey?(mode) == true else { return event }
-                return nil
-            }
-        }
-
-        deinit {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-        }
-    }
-}
 
 // MARK: - Quoted content
 

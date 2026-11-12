@@ -274,6 +274,26 @@ enum LayoutProbe {
             }
             model.closePanel()
             model.settingsSection = savedSection
+            func shot(_ name: String) {
+                for _ in 0..<4 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.4)) }
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    let url = directory.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png")
+                    try? rep.representation(using: .png, properties: [:])?.write(to: url)
+                    log.notice("screen \(url.path, privacy: .public)")
+                }
+            }
+            model.showThread(MailThread.key(DemoData.personal, "demo-1"))
+            shot("conversation-collapsed")
+            model.showThread(MailThread.key(DemoData.personal, "demo-15"))
+            shot("conversation-long")
+            if let messages = model.openThread?.messages {
+                model.revealEarlier(messages[1].id)
+                model.setExpanded(messages[2].id, true)
+                model.setExpanded(messages[8].id, true)
+                model.moveConversationFocus(by: 0)
+            }
+            shot("conversation-partly-expanded")
             model.showThread(MailThread.key(DemoData.work, "demo-4"))
             for _ in 0..<4 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.4)) }
             if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {

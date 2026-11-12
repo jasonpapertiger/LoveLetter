@@ -149,6 +149,18 @@ enum DemoData {
         try? context.save()
     }
 
+    /// Marks demo threads whose newest scripted message is mine ("you replied"), including in existing stores.
+    @MainActor
+    static func markRepliedThreads(_ context: ModelContext) {
+        let threads = (try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.threadId.starts(with: "demo-") }))) ?? []
+        var changed = false
+        for thread in threads {
+            let fromMe = messages(threadId: thread.threadId, lastDate: thread.lastDate).last?.isFromMe ?? false
+            if fromMe != thread.lastFromMe { thread.lastFromMe = fromMe; changed = true }
+        }
+        if changed { try? context.save() }
+    }
+
     /// Demo threads added after the first seed (HTML mail), inserted into existing demo stores too.
     @MainActor
     static func addExtrasIfNeeded(_ context: ModelContext) {
@@ -157,6 +169,8 @@ enum DemoData {
              "Why the empty space around a page is doing more work than you think.", 70, ["INBOX", "UNREAD"]),
             ("demo-14", personal, "Juniper Books", "Receipt for order 4821",
              "The Elements of Typographic Style, $32.00. Total $36.40.", 100, ["INBOX", "Label_2"]),
+            ("demo-15", personal, "Mara Ellison, Rowan Hale, me", "Book club, next year",
+             "Final list is in. Eight books, first Thursdays, the back table.", 30, ["INBOX", "UNREAD", "Label_1"]),
         ]
         let now = Date()
         var inserted = false
@@ -170,7 +184,7 @@ enum DemoData {
             thread.subject = extra.subject
             thread.snippet = extra.snippet
             thread.lastDate = now.addingTimeInterval(-extra.minutesAgo * 60)
-            thread.messageCount = 1
+            thread.messageCount = max(1, messages(threadId: extra.id, lastDate: thread.lastDate).count)
             context.insert(thread)
             if extra.labels.contains("UNREAD") {
                 let labelKey = MailLabel.key(extra.account, "INBOX")

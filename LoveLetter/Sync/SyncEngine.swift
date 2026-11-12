@@ -132,6 +132,7 @@ final class SyncEngine {
         set(\.lastDate, last.date)
         set(\.messageCount, messages.count)
         set(\.historyId, remote.historyId ?? "")
+        set(\.lastFromMe, last.header("From").map { EmailAddress.address($0) == account } ?? false)
         thread.setLabels(Set(messages.flatMap { $0.labelIds ?? [] }).sorted())
     }
 

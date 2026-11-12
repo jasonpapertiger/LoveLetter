@@ -204,15 +204,22 @@ struct SwipeScrollMonitor: NSViewRepresentable {
 
 /// Plain-key shortcuts for the list. Ignored while something is being typed.
 struct ListKeyMonitor: NSViewRepresentable {
+    /// Only the newest exclusive monitor handles keys (lists overlap briefly while crossfading).
+    var exclusive = true
     /// Returns whether the key was used.
     let handler: (NSEvent) -> Bool
 
-    func makeNSView(context: Context) -> MonitorView { MonitorView() }
+    func makeNSView(context: Context) -> MonitorView {
+        let view = MonitorView()
+        view.exclusive = exclusive
+        return view
+    }
     func updateNSView(_ view: MonitorView, context: Context) { view.handler = handler }
 
     final class MonitorView: NSView {
         nonisolated(unsafe) private static weak var newest: MonitorView?
         var handler: ((NSEvent) -> Bool)?
+        var exclusive = true
         private var monitor: Any?
 
         override func viewDidMoveToWindow() {
@@ -220,10 +227,11 @@ struct ListKeyMonitor: NSViewRepresentable {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
             guard window != nil else { return }
-            Self.newest = self
+            if exclusive { Self.newest = self }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 // While two lists overlap in a crossfade, only the newest one handles keys.
-                guard let self, self === Self.newest, let window = self.window, event.window === window else { return event }
+                guard let self, !self.exclusive || self === Self.newest, let window = self.window, event.window === window
+                else { return event }
                 if let text = window.firstResponder as? NSTextView, text.isEditable { return event }
                 return MainActor.assumeIsolated { self.handler?(event) == true } ? nil : event
             }

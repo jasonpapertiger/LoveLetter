@@ -148,6 +148,12 @@ struct ShortcutsLegend: View {
             ("\u{2318}K", "Link"),
             ("Esc", "Close, keep draft"),
         ]),
+        ("Conversation", [
+            ("N  P", "Next, previous message"),
+            ("\u{21A9}  Space", "Open or close it"),
+            ("\u{21E7}E", "Open or close all"),
+            ("\u{2325}-click", "Open all"),
+        ]),
         ("Reading", [
             ("\u{2318}+  \u{2318}\u{2212}", "Text size"),
             ("\u{21E7}\u{2318}D", "Dark mode"),

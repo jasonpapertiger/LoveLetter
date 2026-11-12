@@ -13,6 +13,8 @@ struct ThreadMessage: Identifiable, Hashable, Sendable {
     /// The HTML body, when the message is better read as HTML (newsletters, receipts, HTML-only mail).
     var bodyHTML: String? = nil
     var attachments: [MessageAttachment] = []
+    /// Unread when the conversation was opened (opens expanded).
+    var isUnread = false
 
     // Reply metadata (filled for Gmail messages; demo messages derive what they need).
     var fromContact: EmailContact? = nil
@@ -25,6 +27,28 @@ struct ThreadMessage: Identifiable, Hashable, Sendable {
     var subject: String? = nil
 
     var isFromMe: Bool { from == "me" }
+
+    /// Several recipients (worth a "to …" line under the sender).
+    var hasSeveralRecipients: Bool {
+        let count = toContacts.isEmpty ? to.split(separator: ",").count : toContacts.count + ccContacts.count
+        return count > 1
+    }
+
+    /// "to Jason, Ana"
+    var recipientsLine: String {
+        let names = toContacts.isEmpty ? to.components(separatedBy: ", ") : (toContacts + ccContacts).map(\.displayName)
+        return "to " + names.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// The start of the body on one line (paragraphs run together), for a collapsed message.
+    var oneLine: String {
+        var text = ""
+        for paragraph in paragraphs {
+            text += (text.isEmpty ? "" : " ") + paragraph.replacingOccurrences(of: "\n", with: " ")
+            if text.count > 160 { break }
+        }
+        return text
+    }
 
     /// Earlier messages quoted at the end of this one ("On … wrote:" onward, or a trailing "> " block), if any.
     var quotedHistory: String? { QuotedHistory.split(bodyText).quoted }

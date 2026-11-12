@@ -56,6 +56,8 @@ final class MailThread {
     var historyId: String
     /// A reply draft is saved for this thread (shown as a "Draft" marker on its card).
     var hasDraft: Bool = false
+    /// The newest message is one I sent ("you replied").
+    var lastFromMe: Bool = false
 
     init(accountEmail: String, threadId: String) {
         self.key = MailThread.key(accountEmail, threadId)

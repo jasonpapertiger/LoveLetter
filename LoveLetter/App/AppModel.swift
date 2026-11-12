@@ -13,7 +13,9 @@ final class AppModel {
     var isSigningIn = false
     var lastError: String?
     /// The conversation in the reading pane, once a thread is selected.
-    var openThread: OpenThread?
+    var openThread: OpenThread? {
+        didSet { syncConversation() }
+    }
     let reader = ReaderSettings()
     /// The in-window panel that's open, if any: "Aa" reading settings, or the settings window from the gear.
     enum FloatingPanel { case reader, settings }
@@ -67,6 +69,7 @@ final class AppModel {
         if DemoData.isEnabled {
             DemoData.seedIfNeeded(container.mainContext)
             DemoData.addExtrasIfNeeded(container.mainContext)
+            DemoData.markRepliedThreads(container.mainContext)
         }
     }
 
@@ -231,6 +234,7 @@ final class AppModel {
         }
         guard key != selectedThreadKey else { return }
         if composer != nil { collapseComposer() }
+        conversation = nil
         selectedThreadKey = key
         threadLoadTask?.cancel()
 
@@ -265,6 +269,7 @@ final class AppModel {
     #endif
 
     func closeThread() {
+        conversation = nil
         if composer != nil { collapseComposer() }
         threadLoadTask?.cancel()
         selectedThreadKey = nil
@@ -299,6 +304,99 @@ final class AppModel {
             return []
         }
     }
+
+    // MARK: - Conversation
+
+    /// Which messages of the open thread are expanded, which folded groups are unrolled, and the n/p focus.
+    /// Lasts while the thread is open; reopening starts from the defaults.
+    struct ConversationState: Equatable {
+        var threadKey: String
+        var expanded: Set<String>
+        /// Messages whose full view has been built at least once (kept, so collapsing and reopening is instant).
+        var materialized: Set<String>
+        var revealedGroups: Set<String> = []
+        var focused: String?
+        /// Message ids seen so far (new ones, like a just-sent reply, open on arrival).
+        var known: Set<String>
+    }
+
+    private(set) var conversation: ConversationState?
+
+    /// The rows to show for the open thread.
+    var conversationItems: [ConversationLayout.Item] {
+        openThread.map(conversationItems(for:)) ?? []
+    }
+
+    /// The rows for a given thread. A thread that's on its way out (crossfading while another opens) gets its own
+    /// default layout, so its rows always index into its own messages.
+    func conversationItems(for thread: OpenThread) -> [ConversationLayout.Item] {
+        let ids = thread.messages.map(\.id)
+        guard let state = conversation, state.threadKey == thread.key else {
+            let open = ConversationLayout.defaultExpanded(thread.messages.map { ($0.id, $0.isUnread) })
+            return ConversationLayout.items(ids: ids, expanded: open, revealedGroups: [])
+        }
+        return ConversationLayout.items(ids: ids, expanded: state.expanded, revealedGroups: state.revealedGroups)
+    }
+
+    /// Brings the conversation state in line with the open thread's messages (called when they change).
+    func syncConversation() {
+        guard let thread = openThread, !thread.messages.isEmpty else { return }
+        let ids = thread.messages.map(\.id)
+        if conversation?.threadKey != thread.key {
+            let open = ConversationLayout.defaultExpanded(thread.messages.map { ($0.id, $0.isUnread) })
+            conversation = ConversationState(threadKey: thread.key, expanded: open, materialized: open,
+                                             focused: ids.last, known: Set(ids))
+            return
+        }
+        let new = ids.filter { !(conversation?.known.contains($0) ?? true) }
+        guard !new.isEmpty else { return }
+        conversation?.known.formUnion(new)
+        conversation?.expanded.formUnion(new)
+        conversation?.materialized.formUnion(new)
+    }
+
+    func isExpanded(_ id: String) -> Bool { conversation?.expanded.contains(id) ?? true }
+    func isMaterialized(_ id: String) -> Bool { conversation?.materialized.contains(id) ?? true }
+
+    /// First step of expanding: build the message's full view (still closed), so the reveal can measure it.
+    func prepareExpansion(_ id: String) { conversation?.materialized.insert(id) }
+
+    func setExpanded(_ id: String, _ expanded: Bool) {
+        guard conversation != nil else { return }
+        if expanded {
+            conversation?.materialized.insert(id)
+            conversation?.expanded.insert(id)
+        } else {
+            conversation?.expanded.remove(id)
+        }
+        conversation?.focused = id
+    }
+
+    func revealEarlier(_ groupId: String) { conversation?.revealedGroups.insert(groupId) }
+
+    /// ⇧E: expand everything, or collapse back to the defaults if everything is already open.
+    func toggleExpandAll() {
+        guard let thread = openThread, conversation != nil else { return }
+        let ids = Set(thread.messages.map(\.id))
+        if conversation?.expanded == ids {
+            conversation?.expanded = ConversationLayout.defaultExpanded(thread.messages.map { ($0.id, $0.isUnread) })
+        } else {
+            conversation?.expanded = ids
+            conversation?.materialized.formUnion(ids)
+            conversation?.revealedGroups = Set(ids)
+        }
+    }
+
+    /// n / p: move the focus marker between visible messages.
+    func moveConversationFocus(by step: Int) {
+        guard let thread = openThread, conversation != nil else { return }
+        let order = ConversationLayout.focusable(conversationItems).map { thread.messages[$0].id }
+        guard !order.isEmpty else { return }
+        let current = conversation?.focused.flatMap { order.firstIndex(of: $0) } ?? order.count - 1
+        conversation?.focused = order[min(max(current + step, 0), order.count - 1)]
+    }
+
+    var focusedMessageId: String? { conversation?.focused }
 
     // MARK: - Search
 
@@ -794,6 +892,7 @@ final class AppModel {
         if DemoData.isDemo(thread.accountEmail) {
             if demoAnchors[thread.key] == nil { demoAnchors[thread.key] = thread.lastDate }
             demoSent[thread.key, default: []].append(optimistic)
+            thread.lastFromMe = true
             thread.snippet = String(optimistic.bodyText.prefix(140))
             thread.lastDate = optimistic.date
             thread.messageCount += 1
@@ -821,6 +920,7 @@ final class AppModel {
         if DemoData.isDemo(composer.accountEmail) {
             let thread = MailThread(accountEmail: composer.accountEmail, threadId: "demo-sent-\(UUID().uuidString.prefix(8))")
             thread.setLabels(["SENT"])
+            thread.lastFromMe = true
             thread.participants = "me"
             thread.subject = composer.subject.isEmpty ? "(no subject)" : composer.subject
             thread.snippet = String(optimistic.bodyText.prefix(140))
@@ -1024,6 +1124,7 @@ extension ThreadMessage {
                   bodyText: message.plainTextBody,
                   bodyHTML: message.readableHTMLBody,
                   attachments: message.attachments,
+                  isUnread: message.labelIds?.contains("UNREAD") ?? false,
                   fromContact: EmailContact.list(message.header("From")).first,
                   replyToContact: EmailContact.list(message.header("Reply-To")).first,
                   toContacts: EmailContact.list(message.header("To")),

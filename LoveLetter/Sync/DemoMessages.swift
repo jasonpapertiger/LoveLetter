@@ -9,6 +9,7 @@ extension DemoData {
         let hoursBefore: Double
         let body: String
         var html: String? = nil
+        var unread = false
     }
 
     static func messages(threadId: String, lastDate: Date) -> [ThreadMessage] {
@@ -27,7 +28,8 @@ extension DemoData {
                               MessageAttachment(id: "\(threadId)-\(index + 1)-\(name)", filename: name,
                                                 mimeType: name.hasSuffix(".pdf") ? "application/pdf" : "image/jpeg",
                                                 size: bundledSize(name), bundledName: name)
-                          })
+                          },
+                          isUnread: line.unread)
         }
     }
 
@@ -44,7 +46,57 @@ extension DemoData {
         return size
     }
 
-    private static let scripts: [String: [Line]] = baseScripts.merging(htmlScripts) { a, _ in a }
+    private static let scripts: [String: [Line]] = baseScripts.merging(htmlScripts) { a, _ in a }.merging(longScripts) { a, _ in a }
+
+    /// A long conversation (12 messages, three people, one unread in the middle) for the conversation view.
+    private static let longScripts: [String: [Line]] = [
+        "demo-15": [
+            Line(from: "Mara Ellison", to: "Rowan Hale, me", hoursBefore: 300, body: """
+            Book club for next year: I'd like us to pick fewer books and actually finish them.
+
+            Twelve felt like a lot. What if we did eight, with a long gap in the summer?
+            """),
+            Line(from: "Rowan Hale", to: "Mara Ellison, me", hoursBefore: 280, body: """
+            Eight sounds right. I'd also love one book a year that none of us would pick on our own.
+            """),
+            Line(from: "me", to: "Mara Ellison, Rowan Hale", hoursBefore: 260, body: """
+            Agreed on eight. I'll start a list we can all add to, and we vote in January.
+            """),
+            Line(from: "Mara Ellison", to: "Rowan Hale, me", hoursBefore: 230, body: """
+            Adding two to the list: something short by Ursula Le Guin, and a book of letters.
+
+            Letters feel right for winter.
+            """),
+            Line(from: "Rowan Hale", to: "Mara Ellison, me", hoursBefore: 200, body: """
+            A book of letters is a lovely idea. 84, Charing Cross Road, maybe? It's short and it's kind.
+            """),
+            Line(from: "Mara Ellison", to: "Rowan Hale, me", hoursBefore: 170, body: """
+            Yes to that one. Also, can we keep meeting at the café? The back table is ours now.
+            """, unread: true),
+            Line(from: "me", to: "Mara Ellison, Rowan Hale", hoursBefore: 140, body: """
+            The café works. I'll ask them about the first Thursday of each month.
+            """),
+            Line(from: "Rowan Hale", to: "Mara Ellison, me", hoursBefore: 110, body: """
+            First Thursdays are good for me, except in March. I'm away the whole first week.
+            """),
+            Line(from: "Mara Ellison", to: "Rowan Hale, me", hoursBefore: 80, body: """
+            Then March can be the second Thursday. One exception won't hurt anyone.
+            """),
+            Line(from: "me", to: "Mara Ellison, Rowan Hale", hoursBefore: 50, body: """
+            The café said yes to first Thursdays, and they'll hold the back table from seven.
+
+            I put the dates in a shared calendar.
+            """),
+            Line(from: "Rowan Hale", to: "Mara Ellison, me", hoursBefore: 24, body: """
+            Perfect. I've already started the Le Guin. It's very good and very quiet.
+            """),
+            Line(from: "Mara Ellison", to: "Rowan Hale, me", hoursBefore: 0, body: """
+            Final list is in. Eight books, first Thursdays, the back table.
+
+            See you both in January. Bring a pencil; I want us to write in the margins this year.
+            """),
+        ],
+    ]
 
     private static let htmlScripts: [String: [Line]] = [
         "demo-13": [
