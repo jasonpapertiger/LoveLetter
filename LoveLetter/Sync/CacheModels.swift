@@ -10,6 +10,10 @@ final class MailAccount {
     var displayName: String = ""
     /// The user typed the name here; Gmail's sendAs name no longer overwrites it.
     var nameIsLocal: Bool = false
+    /// Add the Gmail signature to new messages and replies.
+    var includesSignature: Bool = false
+    /// The signature as plain text (from Gmail's primary send-as identity), cached.
+    var signature: String = ""
 
     init(email: String) {
         self.email = email

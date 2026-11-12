@@ -254,10 +254,51 @@ struct AccountSettingsRow: View {
                 model.setDisplayName($0, for: account.email)
             }
             .accessibilityLabel("Name shown to recipients for \(account.email)")
+            QuietCheck(title: DemoData.isDemo(account.email) ? "Include my signature" : "Include my Gmail signature",
+                       isOn: account.includesSignature) {
+                withAnimation(Motion.gentle()) { model.setIncludesSignature(!account.includesSignature, for: account.email) }
+            }
+            .padding(.top, 6)
+            if account.includesSignature, !account.signature.isEmpty {
+                Text(account.signature)
+                    .font(Theme.caption)
+                    .foregroundStyle(palette.muted)
+                    .lineLimit(3)
+                    .padding(.leading, Theme.quietCheckTextInset)
+                    .transition(.opacity)
+            }
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
+    }
+}
+
+/// A quiet on/off line: a small circle that fills when on, and its label.
+struct QuietCheck: View {
+    let title: String
+    let isOn: Bool
+    let toggle: () -> Void
+    @Environment(\.palette) private var palette
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 7) {
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(isOn ? palette.fg : palette.muted)
+                Text(title)
+                    .font(Theme.font(13))
+                    .foregroundStyle(hovering ? palette.fg : palette.muted)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

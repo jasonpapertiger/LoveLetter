@@ -8,6 +8,8 @@ struct RichText: Codable, Equatable, Sendable {
         var bold = false
         var italic = false
         var link: String? = nil
+        /// Shown muted (the signature); doesn't count as something written.
+        var quiet = false
     }
 
     var runs: [Run] = []
@@ -15,7 +17,17 @@ struct RichText: Codable, Equatable, Sendable {
     static let bulletPrefix = "\u{2022} "
 
     var string: String { runs.map(\.text).joined() }
-    var isBlank: Bool { string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Nothing written yet (a signature alone doesn't count).
+    var isBlank: Bool {
+        runs.filter { !$0.quiet }.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// A fresh body: an empty first line for writing, then the signature (quiet, still editable).
+    static func withSignature(_ signature: String) -> RichText {
+        let text = signature.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return RichText() }
+        return RichText(runs: [Run(text: "\n\n"), Run(text: text, quiet: true)])
+    }
 
     /// Text for the text/plain part: bullets become "- ", links keep their URL in parentheses.
     var plainText: String {
@@ -41,7 +53,10 @@ struct RichText: Codable, Equatable, Sendable {
             let pieces = run.text.components(separatedBy: "\n")
             for (index, piece) in pieces.enumerated() {
                 if index > 0 { lines.append([]) }
-                if !piece.isEmpty { lines[lines.count - 1].append(Run(text: piece, bold: run.bold, italic: run.italic, link: run.link)) }
+                if !piece.isEmpty {
+                    lines[lines.count - 1].append(Run(text: piece, bold: run.bold, italic: run.italic, link: run.link,
+                                                      quiet: run.quiet))
+                }
             }
         }
         func inline(_ runs: [Run]) -> String {
@@ -50,6 +65,7 @@ struct RichText: Codable, Equatable, Sendable {
                 if run.bold { html = "<b>\(html)</b>" }
                 if run.italic { html = "<i>\(html)</i>" }
                 if let link = run.link { html = "<a href=\"\(Self.escape(link))\">\(html)</a>" }
+                if run.quiet { html = "<span style=\"color:#888888\">\(html)</span>" }
                 return html
             }.joined()
         }

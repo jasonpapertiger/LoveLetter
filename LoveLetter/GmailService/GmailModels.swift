@@ -43,6 +43,8 @@ struct GmailSendAs: Decodable, Sendable {
     let sendAsEmail: String
     let displayName: String?
     let isPrimary: Bool?
+    /// HTML.
+    let signature: String?
 }
 
 struct GmailMessageRef: Decodable, Sendable {

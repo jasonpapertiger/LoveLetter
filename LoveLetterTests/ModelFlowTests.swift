@@ -157,6 +157,24 @@ final class ModelFlowTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: "UnsubscribedSenders")
     }
 
+    func testSignatureGoesBelowAndDoesNotCountAsWriting() async {
+        model.setIncludesSignature(true, for: DemoData.personal)
+        await model.refreshSignature(for: DemoData.personal)
+        model.showThread(key("demo-1"))
+        model.startComposer(.reply)
+        guard let composer = model.composer else { return XCTFail("composer") }
+        XCTAssertTrue(composer.body.string.hasPrefix("\n\n"))
+        XCTAssertEqual(composer.body.runs.last?.quiet, true)
+        XCTAssertTrue(composer.body.isBlank, "a signature alone isn't something written")
+        XCTAssertFalse(composer.hasContent)
+        XCTAssertTrue(composer.body.html.contains("color:#888888"))
+        model.discardComposer()
+        model.setIncludesSignature(false, for: DemoData.personal)
+        model.startComposer(.reply)
+        XCTAssertEqual(model.composer?.body.string, "")
+        model.discardComposer()
+    }
+
     func testReplyWaitsForMessages() {
         model.showThread(key("demo-1"))
         model.closeThread()

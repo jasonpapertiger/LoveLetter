@@ -221,7 +221,8 @@ enum Theme {
     /// Attributes for a run in the composer: the body serif, bold/italic tracked by our own keys so they
     /// survive resizing, links underlined in fg, bullet lines indented.
     static func composerAttributes(size: Double, palette: Palette, bold: Bool = false, italic: Bool = false,
-                                   link: String? = nil, bullet: Bool = false) -> [NSAttributedString.Key: Any] {
+                                   link: String? = nil, bullet: Bool = false,
+                                   quiet: Bool = false) -> [NSAttributedString.Key: Any] {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = readingLineSpacing(size)
         style.paragraphSpacing = readingLineSpacing(size)
@@ -231,11 +232,12 @@ enum Theme {
         }
         var attributes: [NSAttributedString.Key: Any] = [
             .font: composerFont(size, bold: bold, italic: italic),
-            .foregroundColor: NSColor(palette.fg),
+            .foregroundColor: NSColor(quiet ? palette.muted : palette.fg),
             .paragraphStyle: style,
             .llBold: bold,
             .llItalic: italic,
         ]
+        if quiet { attributes[.llQuiet] = true }
         if let link {
             attributes[.link] = link
             attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
@@ -248,7 +250,8 @@ enum Theme {
         for run in rich.runs {
             result.append(NSAttributedString(string: run.text,
                                              attributes: composerAttributes(size: size, palette: palette, bold: run.bold,
-                                                                            italic: run.italic, link: run.link)))
+                                                                            italic: run.italic, link: run.link,
+                                                                            quiet: run.quiet)))
         }
         restyleParagraphs(result, size: size, palette: palette)
         return result
@@ -266,7 +269,8 @@ enum Theme {
                                                       bold: attributes[.llBold] as? Bool ?? false,
                                                       italic: attributes[.llItalic] as? Bool ?? false,
                                                       link: attributes[.link].map { "\($0)" },
-                                                      bullet: isBullet), range: range)
+                                                      bullet: isBullet,
+                                                      quiet: attributes[.llQuiet] as? Bool ?? false), range: range)
             }
             location = NSMaxRange(paragraph)
         }
@@ -278,8 +282,10 @@ enum Theme {
             let run = RichText.Run(text: (text.string as NSString).substring(with: range),
                                    bold: attributes[.llBold] as? Bool ?? false,
                                    italic: attributes[.llItalic] as? Bool ?? false,
-                                   link: attributes[.link].map { "\($0)" })
-            if var last = runs.last, last.bold == run.bold, last.italic == run.italic, last.link == run.link {
+                                   link: attributes[.link].map { "\($0)" },
+                                   quiet: attributes[.llQuiet] as? Bool ?? false)
+            if var last = runs.last, last.bold == run.bold, last.italic == run.italic, last.link == run.link,
+               last.quiet == run.quiet {
                 last.text += run.text
                 runs[runs.count - 1] = last
             } else {
@@ -342,6 +348,8 @@ enum Theme {
     // Settings window
     static let settingsSize = CGSize(width: 600, height: 460)
     static let settingsNameWidth: CGFloat = 150
+    /// Text under a QuietCheck lines up with its label (circle plus gap).
+    static let quietCheckTextInset: CGFloat = 19
     static let settingsBlur: CGFloat = 10
     static let settingsTitle = bodySerif(size: 22, weight: 500)
     static let settingsMinMargin: CGFloat = 40
@@ -1173,6 +1181,8 @@ extension NSAttributedString.Key {
     /// Composer styling flags, kept alongside the font so bold/italic survive text size changes.
     static let llBold = NSAttributedString.Key("LLBold")
     static let llItalic = NSAttributedString.Key("LLItalic")
+    /// The signature: muted, and not counted as written text.
+    static let llQuiet = NSAttributedString.Key("LLQuiet")
 }
 
 extension Color {

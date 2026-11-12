@@ -448,6 +448,8 @@ struct ComposerEditor: NSViewRepresentable {
             context.coordinator.composerId = composer.id
             context.coordinator.bodyVersion = composer.bodyVersion
             view.textStorage?.setAttributedString(Theme.composerText(composer.body, size: bodySize, palette: palette))
+            // A fresh body with a signature: write above it.
+            if composer.body.isBlank { view.setSelectedRange(NSRange(location: 0, length: 0)) }
             view.editGeneration += 1
         } else if context.coordinator.size != bodySize || context.coordinator.fg != fg, let storage = view.textStorage {
             // Text size or palette changed: re-style in place, keeping the selection.
@@ -562,7 +564,7 @@ final class ComposerTextView: ReadingTextView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        guard string.isEmpty else { return }
+        guard !hasOwnText, firstLineIsEmpty else { return }
         var attributes = Theme.composerAttributes(size: bodySize, palette: palette)
         attributes[.foregroundColor] = placeholderColor
         NSAttributedString(string: Theme.composerPlaceholder, attributes: attributes)
@@ -571,10 +573,25 @@ final class ComposerTextView: ReadingTextView {
 
     // MARK: Changes
 
+    /// Something written, not counting the (quiet) signature.
+    var hasOwnText: Bool {
+        guard let storage = textStorage else { return false }
+        var found = false
+        storage.enumerateAttribute(.llQuiet, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+            if value as? Bool != true, storage.attributedSubstring(from: range).string.contains(where: { !$0.isWhitespace }) {
+                found = true
+                stop.pointee = true
+            }
+        }
+        return found
+    }
+
+    private var firstLineIsEmpty: Bool { string.isEmpty || string.hasPrefix("\n") }
+
     override func didChangeText() {
         super.didChangeText()
         editGeneration += 1
-        onEdited?(string.contains { !$0.isWhitespace })
+        onEdited?(hasOwnText)
         reportTextHeightIfChanged()
         needsDisplay = true
         DispatchQueue.main.async { [weak self] in self?.keepCaretAndActionsInView() }

@@ -73,6 +73,9 @@ final class AppModel {
         // Scheduled messages: cards for the waiting ones; anything that came due while closed goes now.
         reconcileScheduledCards()
         startScheduleClock()
+        // Signatures can change in Gmail: fetch them again at launch.
+        let signed = ((try? context.fetch(FetchDescriptor<MailAccount>())) ?? []).filter(\.includesSignature).map(\.email)
+        if !signed.isEmpty { Task { for email in signed { await refreshSignature(for: email) } } }
     }
 
     // MARK: - Accounts
@@ -719,7 +722,8 @@ final class AppModel {
             ?? accounts.first
         guard let account else { return }
         let composer = Composer(threadKey: Composer.newMessageKey, accountEmail: account.email, mode: .new, subject: "",
-                                inReplyTo: nil, references: nil, quotedText: nil, to: [], cc: [])
+                                inReplyTo: nil, references: nil, quotedText: nil, to: [], cc: [],
+                                body: signatureBody(for: account.email))
         if let saved {
             composer.toText = saved.toText
             composer.ccText = saved.ccText
@@ -1014,6 +1018,39 @@ final class AppModel {
         scheduleBook.items.forEach(upsertScheduledCard)
     }
 
+    // MARK: - Signature
+
+    /// A fresh composer's body: the account's signature below an empty line, when it's switched on.
+    private func signatureBody(for email: String) -> RichText {
+        guard let account = try? context.fetch(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == email })).first,
+              account.includesSignature else { return RichText() }
+        return RichText.withSignature(account.signature)
+    }
+
+    /// Settings › Accounts: include the Gmail signature (fetched now, and again at each launch).
+    func setIncludesSignature(_ on: Bool, for email: String) {
+        guard let account = try? context.fetch(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == email })).first
+        else { return }
+        account.includesSignature = on
+        try? context.save()
+        if on { Task { await refreshSignature(for: email) } }
+    }
+
+    /// Gmail's signature for the account's primary address (HTML, kept as plain text). Demo accounts get a made-up one.
+    func refreshSignature(for email: String) async {
+        guard let account = try? context.fetch(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == email })).first
+        else { return }
+        if DemoData.isDemo(email) {
+            let name = account.displayName.isEmpty ? "Jamie Reed" : account.displayName
+            account.signature = "\(name)\nWritten slowly, read twice."
+        } else {
+            guard let identities = try? await GmailClient(email: email).sendAs(),
+                  let primary = identities.first(where: { $0.isPrimary == true }) ?? identities.first else { return }
+            account.signature = (primary.signature ?? "").strippingHTML
+        }
+        try? context.save()
+    }
+
     // MARK: - Sender names
 
     func setDisplayName(_ name: String, for email: String) {
@@ -1269,7 +1306,7 @@ final class AppModel {
                                 subject: MIMEMessage.subject(originalSubject, prefix: mode == .forward ? "Fwd: " : "Re: "),
                                 inReplyTo: mode == .forward ? nil : last?.messageIdHeader,
                                 references: mode == .forward || references.isEmpty ? nil : references,
-                                quotedText: quoted, to: to, cc: cc)
+                                quotedText: quoted, to: to, cc: cc, body: signatureBody(for: me))
         composer.targetMessageId = chosen?.id
         return composer
     }
