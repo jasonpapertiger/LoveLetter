@@ -113,7 +113,7 @@ struct SidebarRow: View {
             HStack {
                 Text(title)
                     .font(Theme.body)
-                    .foregroundStyle(isSelected ? palette.fg : palette.fg.opacity(0.7))
+                    .foregroundStyle(isSelected ? palette.fg : palette.fgSoft)
                     .lineLimit(1)
                 Spacer()
                 if count > 0 {

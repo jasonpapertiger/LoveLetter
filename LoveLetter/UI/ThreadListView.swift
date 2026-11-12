@@ -60,7 +60,7 @@ struct ThreadRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(thread.participants.isEmpty ? " " : thread.participants)
                         .font(thread.isUnread ? Theme.listSenderUnread : Theme.listSender)
-                        .foregroundStyle(thread.isUnread || isSelected ? palette.fg : palette.fg.opacity(0.7))
+                        .foregroundStyle(thread.isUnread || isSelected ? palette.fg : palette.fgSoft)
                         .lineLimit(1)
                     if thread.messageCount > 1 {
                         Text("\(thread.messageCount)")
@@ -79,7 +79,7 @@ struct ThreadRow: View {
                 }
                 Text(thread.subject)
                     .font(thread.isUnread ? Theme.listSubjectUnread : Theme.listSubject)
-                    .foregroundStyle(thread.isUnread || isSelected ? palette.fg : palette.fg.opacity(0.7))
+                    .foregroundStyle(thread.isUnread || isSelected ? palette.fg : palette.fgSoft)
                     .lineLimit(1)
                     .padding(.bottom, Theme.listSubjectBottomSpacing)
                 Text(thread.snippet)

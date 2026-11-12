@@ -145,6 +145,10 @@ enum BodySerif {
         }
         if let font = nsFont(size: 17) {
             let variation = (CTFontCopyVariation(font as CTFont) as? [NSNumber: NSNumber])?[wghtAxis]
+            for dark in [false, true] {
+                let hexes = [0.0, 12, 24].map { "\(Int($0)):\(Palette.outlineHex(darkMode: dark, warmth: $0))" }.joined(separator: " ")
+                log.notice("Outline \(dark ? "dark" : "light", privacy: .public) \(hexes, privacy: .public)")
+            }
             log.notice("Body serif loaded: \(font.fontName, privacy: .public) family=\(font.familyName ?? "?", privacy: .public) wght=\(variation?.doubleValue ?? -1)")
         } else {
             log.error("Body serif \(family, privacy: .public) unavailable (\(urls.count) fonts bundled); falling back to New York")
@@ -182,6 +186,11 @@ struct Palette {
     let fg: Color
     let muted: Color
     let line: Color
+    /// Secondary text (read threads, unselected sidebar items): fg softened toward bg, opaque so it stays warm.
+    let fgSoft: Color
+    /// Faint strokes and tracks (slider track, toggle ring): fg mostly blended into bg.
+    let fgFaint: Color
+    /// Hover fill for quiet buttons: bg deepened toward the warm shade.
     let hover: Color
     let alert: Color
     let colorScheme: ColorScheme
@@ -191,7 +200,7 @@ struct Palette {
     let cardHover: Color
     /// Selected card / sidebar pill: the same lighter fill (paired with `outline`).
     let cardSelected: Color
-    /// Hairline outline around the selected card or pill.
+    /// Hairline outline around the selected card or pill: bg pushed toward the warm shade, so it warms with Warmth.
     let outline: Color
 
     static let warmthRange: ClosedRange<Double> = 0...24
@@ -201,21 +210,55 @@ struct Palette {
             / (warmthRange.upperBound - warmthRange.lowerBound)
         let (cool, warm) = darkMode ? (Stops.darkNeutral, Stops.darkWarm) : (Stops.lightCream, Stops.lightSepia)
         let fg = cool.fg.mix(warm.fg, t)
-        let bgRGB = cool.bg.mix(warm.bg, t)
-        let bg = bgRGB.color
-        // The reading pane uses the same tone as the sidebar and list; only hairlines separate the panes.
-        return Palette(bg: bg,
-                       paper: bg,
+        let bg = cool.bg.mix(warm.bg, t)
+        let tones = Tones(darkMode: darkMode, t: t)
+        // Every tint is an opaque blend of bg/fg with a warm tone that itself follows warmth.
+        // (Low-alpha fg or pure white over sepia reads gray.) The reading pane shares bg with the other panes.
+        let lifted = bg.mix(tones.lift, darkMode ? 0.075 : 0.5)
+        return Palette(bg: bg.color,
+                       paper: bg.color,
                        fg: fg.color,
                        muted: cool.muted.mix(warm.muted, t).color,
                        line: cool.line.mix(warm.line, t).color,
-                       hover: fg.color.opacity(darkMode ? 0.07 : 0.055 + 0.005 * t),
+                       fgSoft: fg.mix(bg, 0.3).color,
+                       fgFaint: fg.mix(bg, 0.6).color,
+                       hover: bg.mix(tones.shade, darkMode ? 0.08 : 0.10).color,
                        alert: Color(hex: darkMode ? 0xD9705F : 0xC0392B),
                        colorScheme: darkMode ? .dark : .light,
-                       card: bgRGB.mix(RGB(0xFFFFFF), darkMode ? 0.04 : 0.25).color,
-                       cardHover: bgRGB.mix(RGB(0xFFFFFF), darkMode ? 0.075 : 0.5).color,
-                       cardSelected: bgRGB.mix(RGB(0xFFFFFF), darkMode ? 0.075 : 0.5).color,
-                       outline: fg.color.opacity(0.1))
+                       card: bg.mix(tones.lift, darkMode ? 0.04 : 0.25).color,
+                       cardHover: lifted.color,
+                       cardSelected: lifted.color,
+                       outline: outlineRGB(darkMode: darkMode, warmth: warmth).color)
+    }
+
+    /// The selected-card outline, exposed as RGB so it can be logged.
+    fileprivate static func outlineRGB(darkMode: Bool, warmth: Double) -> RGB {
+        let t = (min(max(warmth, warmthRange.lowerBound), warmthRange.upperBound) - warmthRange.lowerBound)
+            / (warmthRange.upperBound - warmthRange.lowerBound)
+        let (cool, warm) = darkMode ? (Stops.darkNeutral, Stops.darkWarm) : (Stops.lightCream, Stops.lightSepia)
+        let bg = cool.bg.mix(warm.bg, t)
+        let tones = Tones(darkMode: darkMode, t: t)
+        return darkMode ? bg.mix(tones.shade, 0.14) : bg.mix(tones.shade, 0.22)
+    }
+
+    /// "#RRGGBB" of the outline, for checking that it warms with Warmth.
+    static func outlineHex(darkMode: Bool, warmth: Double) -> String { outlineRGB(darkMode: darkMode, warmth: warmth).hex }
+
+    /// Warm reference tones that move with warmth.
+    /// shade: the color tints deepen toward (light: warm gray-brown -> amber brown; dark: warm tan -> amber tan).
+    /// lift: what surfaces lighten toward (light: warm white -> cream; dark: the same tan, so lifted cards stay warm).
+    private struct Tones {
+        let shade: RGB
+        let lift: RGB
+        init(darkMode: Bool, t: Double) {
+            if darkMode {
+                shade = RGB(0x8C8275).mix(RGB(0xB08C5E), t)
+                lift = shade
+            } else {
+                shade = RGB(0xA89A86).mix(RGB(0x9C7A4E), t)
+                lift = RGB(0xFFFBF3).mix(RGB(0xFFF4DF), t)
+            }
+        }
     }
 
     private struct Stop { let bg, fg, muted, line: RGB }
@@ -245,6 +288,9 @@ private struct RGB {
         RGB(r: r + (other.r - r) * t, g: g + (other.g - g) * t, b: b + (other.b - b) * t)
     }
     var color: Color { Color(.sRGB, red: r, green: g, blue: b) }
+    var hex: String {
+        String(format: "#%02X%02X%02X", Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()))
+    }
 }
 
 extension EnvironmentValues {
@@ -308,7 +354,7 @@ struct QuietButtonStyle: ButtonStyle {
                 .frame(height: 28)
                 .background(
                     RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-                        .fill(prominent ? palette.fg.opacity(configuration.isPressed ? 0.85 : 1)
+                        .fill(prominent ? (configuration.isPressed ? palette.fgSoft : palette.fg)
                                         : (hovering || configuration.isPressed ? palette.hover : .clear))
                 )
                 .contentShape(Rectangle())
@@ -378,7 +424,7 @@ struct RoundToggleButtonStyle: ButtonStyle {
                     .foregroundStyle(palette.fg)
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(isOn || pressed ? palette.hover : .clear))
-                    .overlay(Circle().strokeBorder(palette.fg.opacity(isOn ? 0.8 : 0.45), lineWidth: 1))
+                    .overlay(Circle().strokeBorder(isOn ? palette.fgSoft : palette.fgFaint, lineWidth: 1))
                 configuration.title
                     .font(Theme.caption)
                     .foregroundStyle(palette.fg)
@@ -408,7 +454,7 @@ struct ReaderSlider: View {
                 let fraction = (value - range.lowerBound) / (range.upperBound - range.lowerBound)
                 let x = width * fraction
                 ZStack(alignment: .leading) {
-                    Capsule().fill(palette.fg.opacity(0.35)).frame(height: 1)
+                    Capsule().fill(palette.fgFaint).frame(height: 1)
                         .padding(.horizontal, thumb / 2)
                     Capsule().fill(palette.fg).frame(width: x + thumb / 2, height: 3)
                     Circle()
@@ -481,7 +527,7 @@ struct DisclosureChevron: View {
     var body: some View {
         Image(systemName: "chevron.right")
             .font(.system(size: 8, weight: .semibold))
-            .foregroundStyle(palette.muted.opacity(0.8))
+            .foregroundStyle(palette.muted)
             .rotationEffect(.degrees(isExpanded ? 90 : 0))
             .animation(Motion.reveal(reduceMotion), value: isExpanded)
     }
