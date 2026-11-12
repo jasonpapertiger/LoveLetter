@@ -500,7 +500,7 @@ final class AppModel {
             if let next { showThread(next) } else { closeThread() }
         }
         triageTask = Task {
-            try? await Task.sleep(for: Self.undoWindow)
+            try? await Task.sleep(for: Self.triageUndoWindow)
             guard !Task.isCancelled else { return }
             commitPendingTriage()
         }
@@ -620,6 +620,8 @@ final class AppModel {
     private(set) var pendingSend: PendingSend?
     /// How long Undo stays available after sending, archiving or deleting (tests shorten it).
     nonisolated(unsafe) static var undoWindow: Duration = .seconds(5)
+    /// Archive/delete stay undoable a little longer (swipes are easy to make by accident).
+    nonisolated(unsafe) static var triageUndoWindow: Duration = .seconds(8)
 
     private var pendingSendTask: Task<Void, Never>?
     private var undoSnapshot: Composer?

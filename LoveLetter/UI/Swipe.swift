@@ -33,12 +33,20 @@ final class SwipeController {
 
     // MARK: Tracking
 
+    /// How far the finger (or pointer) has gone; the card follows it with resistance.
+    @ObservationIgnored private var travel: CGFloat = 0
+
     func move(_ key: String, by dx: CGFloat) {
-        if activeKey != key { activeKey = key; activeOffset = 0; crossedThreshold = false }
-        // Past the card's width it resists, like a rubber band.
-        let next = activeOffset + dx
-        let limit = width * 0.9
-        activeOffset = abs(next) > limit ? (next > 0 ? 1 : -1) * (limit + (abs(next) - limit) * 0.3) : next
+        if activeKey != key { activeKey = key; activeOffset = 0; travel = 0; crossedThreshold = false }
+        follow(travel + dx)
+    }
+
+    /// The card resists more the further it goes: each extra point of travel moves it a little less, so a light
+    /// swipe is a nudge and reaching the commit point takes a clear, deliberate swipe.
+    private func follow(_ newTravel: CGFloat) {
+        travel = newTravel
+        let scale = max(width, 1) * Theme.swipeResistance
+        activeOffset = (travel > 0 ? 1 : -1) * scale * (1 - exp(-abs(travel) / scale))
         suppressTapUntil = Date().addingTimeInterval(0.3)
         let crossed = abs(activeOffset) >= threshold
         if crossed != crossedThreshold {
@@ -50,10 +58,12 @@ final class SwipeController {
     /// Release: commit past the threshold or on a quick flick in the same direction; otherwise spring back.
     func end(_ key: String, flick: CGFloat) {
         guard activeKey == key else { return }
-        let flicked = abs(flick) > Theme.swipeFlickSpeed && (flick > 0) == (activeOffset > 0) && abs(activeOffset) > 24
+        let flicked = abs(flick) > Theme.swipeFlickSpeed && (flick > 0) == (activeOffset > 0)
+            && abs(activeOffset) > width * Theme.swipeFlickMinFraction
         if abs(activeOffset) >= threshold || flicked {
             onCommit?(key, activeOffset > 0 ? .trailing : .leading)
         } else {
+            travel = 0
             withAnimation(Motion.flow(reduceMotion)) { activeOffset = 0 }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self, self.activeOffset == 0 else { return }
@@ -68,7 +78,8 @@ final class SwipeController {
             dragIsHorizontal = abs(translation.width) > abs(translation.height) * 1.2
         }
         guard dragIsHorizontal == true else { return }
-        move(key, by: translation.width - (activeKey == key ? activeOffset : 0))
+        if activeKey != key { activeKey = key; activeOffset = 0; travel = 0; crossedThreshold = false }
+        follow(translation.width)
     }
 
     func dragEnded(_ key: String, predicted: CGFloat) {
@@ -173,14 +184,15 @@ struct SwipeScrollMonitor: NSViewRepresentable {
             }
             guard let key, let controller else { return false }
             // Follow the fingers whichever way the user's scroll direction is set.
-            let dx = event.scrollingDeltaX * (event.isDirectionInvertedFromDevice ? 1 : -1)
+            let dx = event.scrollingDeltaX * (event.isDirectionInvertedFromDevice ? 1 : -1) * Theme.swipeTrackpadGain
             let dy = event.scrollingDeltaY
 
             if horizontal == nil {
                 accumulated.width += dx
                 accumulated.height += dy
-                guard abs(accumulated.width) + abs(accumulated.height) > 6 else { return false }
-                horizontal = abs(accumulated.width) > abs(accumulated.height) * 1.2
+                guard abs(accumulated.width) + abs(accumulated.height) > 8 else { return false }
+                // Clearly sideways before it counts as a swipe; anything diagonal stays a scroll.
+                horizontal = abs(accumulated.width) > abs(accumulated.height) * 1.8
                 guard horizontal == true else { return false }
                 controller.move(key, by: accumulated.width)
                 return true

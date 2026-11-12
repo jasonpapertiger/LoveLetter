@@ -342,9 +342,15 @@ enum Theme {
         return Float(min(strength, 10) * (dark ? 0.0133 : 0.01))
     }
 
-    static let swipeCommitFraction: CGFloat = 0.35
+    static let swipeCommitFraction: CGFloat = 0.45
+    /// Trackpad swipes move the card at half the finger's speed, so a light swipe stays a nudge.
+    static let swipeTrackpadGain: CGFloat = 0.7
+    /// Resistance curve scale (x card width): the card approaches this distance but never quite reaches it.
+    static let swipeResistance: CGFloat = 1.0
+    /// A flick only counts once the card is at least this far across.
+    static let swipeFlickMinFraction: CGFloat = 0.25
     /// Points per scroll event that count as a flick.
-    static let swipeFlickSpeed: CGFloat = 18
+    static let swipeFlickSpeed: CGFloat = 40
     static let toastHeight: CGFloat = 30
     /// Threads loaded per page in the list.
     static let listPageSize = 300

@@ -1,4 +1,5 @@
 import SwiftData
+import SwiftUI
 import XCTest
 @testable import LoveLetter
 
@@ -128,5 +129,29 @@ final class ConversationSwitchTests: XCTestCase {
         }
         XCTAssertTrue(indices.allSatisfy { leaving.messages.indices.contains($0) })
         XCTAssertEqual(indices.count, leaving.messages.count)
+    }
+}
+
+/// Swipes need real intent: a light swipe springs back; past 45% (or a deliberate flick) it commits.
+@MainActor
+final class SwipeTests: XCTestCase {
+    func testLightSwipesDontCommit() {
+        let swipe = SwipeController()
+        swipe.width = 330
+        var commits: [(String, HorizontalEdge)] = []
+        swipe.onCommit = { commits.append(($0, $1)) }
+
+        swipe.move("a", by: 60); swipe.end("a", flick: 10)
+        XCTAssertTrue(commits.isEmpty, "a short, slow swipe springs back")
+
+        swipe.move("b", by: 60); swipe.end("b", flick: 60)
+        XCTAssertTrue(commits.isEmpty, "a fast flick that barely moved doesn't count")
+
+        swipe.move("c", by: 100); swipe.end("c", flick: 60)
+        XCTAssertEqual(commits.map(\.0), ["c"], "a deliberate flick a quarter across counts")
+
+        swipe.move("d", by: -260); swipe.end("d", flick: -5)
+        XCTAssertEqual(commits.last?.0, "d")
+        XCTAssertEqual(commits.last?.1, .leading, "left is delete")
     }
 }

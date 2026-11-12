@@ -10,6 +10,7 @@ final class ModelFlowTests: XCTestCase {
 
     override func setUp() async throws {
         AppModel.undoWindow = .milliseconds(250)
+        AppModel.triageUndoWindow = .milliseconds(250)
         container = try ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self, ReplyDraft.self,
                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         model = AppModel(container: container)
@@ -17,6 +18,7 @@ final class ModelFlowTests: XCTestCase {
 
     override func tearDown() async throws {
         AppModel.undoWindow = .seconds(5)
+        AppModel.triageUndoWindow = .seconds(8)
         model = nil
         container = nil
     }
