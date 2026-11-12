@@ -103,6 +103,10 @@ enum Theme {
     static let cardGap: CGFloat = 12
     /// Space below the last card / the sidebar's "Add account" row, so the two columns end on the same line.
     static let columnBottomInset: CGFloat = 16
+    /// The gear row at the bottom of the sidebar (same height the "Add account" row had).
+    static let sidebarFooterHeight: CGFloat = 28
+    /// Puts the gear's glyph in line with the sidebar rows' text.
+    static let sidebarFooterLeadingInset: CGFloat = 14
     static let pillRadius: CGFloat = 8
     /// Space between the three panes, which have no dividing lines.
     static let paneGutter: CGFloat = 10

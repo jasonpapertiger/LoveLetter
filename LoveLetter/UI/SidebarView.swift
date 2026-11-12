@@ -47,11 +47,9 @@ struct SidebarView: View {
         .scrollIndicators(.never)
 
         // Pinned to the bottom; its bottom edge lines up with the end of the thread list.
-        Button("Add account") { model.addAccount() }
-            .buttonStyle(QuietButtonStyle())
-            .foregroundStyle(palette.muted)
-            .disabled(model.isSigningIn)
-            .padding(.horizontal, 10)
+        AccountsButton()
+            .frame(height: Theme.sidebarFooterHeight)
+            .padding(.leading, Theme.sidebarFooterLeadingInset)
             .padding(.top, 8)
             .padding(.bottom, Theme.columnBottomInset)
         }
@@ -133,5 +131,93 @@ struct SidebarRow: View {
         .buttonStyle(.plain)
         .focusable(false)
         .onHover { hovering = $0 }
+    }
+}
+
+/// Quiet gear at the bottom of the sidebar; opens the accounts panel.
+struct AccountsButton: View {
+    @State private var showsPanel = false
+
+    var body: some View {
+        Button { showsPanel.toggle() } label: {
+            Image(systemName: "gearshape").font(.system(size: 13, weight: .regular))
+        }
+        .buttonStyle(ReaderControlButtonStyle())
+        .help("Accounts and settings")
+        .accessibilityLabel("Accounts and settings")
+        .popover(isPresented: $showsPanel, arrowEdge: .top) {
+            AccountsPanel()
+        }
+    }
+}
+
+/// "Add account…" and the signed-in accounts, each removable (with confirmation). Same quiet style as the Aa panel.
+struct AccountsPanel: View {
+    @Environment(AppModel.self) private var model
+    @Query(sort: \MailAccount.addedAt) private var accounts: [MailAccount]
+    @State private var pendingRemoval: String?
+
+    var body: some View {
+        let palette = model.reader.palette
+        VStack(alignment: .leading, spacing: 0) {
+            Button("Add account\u{2026}") { model.addAccount() }
+                .buttonStyle(QuietButtonStyle())
+                .disabled(model.isSigningIn)
+                .padding(.bottom, 10)
+
+            if !accounts.isEmpty {
+                Hairline()
+                    .padding(.bottom, 10)
+                SectionLabel(text: "Accounts")
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
+                ForEach(accounts) { account in
+                    AccountRow(email: account.email) { pendingRemoval = account.email }
+                }
+            }
+        }
+        .padding(12)
+        .frame(width: 280, alignment: .leading)
+        .background(palette.paper)
+        .environment(\.palette, palette)
+        .preferredColorScheme(palette.colorScheme)
+        .confirmationDialog("Remove \(pendingRemoval ?? "")?",
+                            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } })) {
+            Button("Remove", role: .destructive) {
+                if let email = pendingRemoval { model.removeAccount(email) }
+                pendingRemoval = nil
+            }
+            Button("Cancel", role: .cancel) { pendingRemoval = nil }
+        } message: {
+            Text("Its mail is removed from this Mac. Nothing is deleted from Gmail.")
+        }
+    }
+}
+
+struct AccountRow: View {
+    let email: String
+    let onRemove: () -> Void
+    @Environment(\.palette) private var palette
+    @State private var hovering = false
+
+    var body: some View {
+        HStack {
+            Text(email)
+                .font(Theme.body)
+                .foregroundStyle(palette.fg)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Button("Remove", action: onRemove)
+                .buttonStyle(.plain)
+                .font(Theme.caption)
+                .foregroundStyle(palette.muted)
+                .opacity(hovering ? 1 : 0)
+                .accessibilityLabel("Remove \(email)")
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 28)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
     }
 }
