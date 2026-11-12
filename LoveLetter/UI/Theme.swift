@@ -213,8 +213,8 @@ enum Theme {
     static let panelGap: CGFloat = 6
     static let panelEdgeInset: CGFloat = 14
     // Settings window
-    static let settingsWidth: CGFloat = 600
-    static let settingsHeightRange: ClosedRange<CGFloat> = 360...520
+    static let settingsSize = CGSize(width: 600, height: 460)
+    static let settingsNameWidth: CGFloat = 150
     static let settingsBlur: CGFloat = 10
     static let settingsTitle = bodySerif(size: 22, weight: 500)
     static let settingsMinMargin: CGFloat = 40

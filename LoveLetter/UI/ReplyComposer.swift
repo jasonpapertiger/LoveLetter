@@ -728,6 +728,9 @@ struct PlainTextField: NSViewRepresentable {
     let text: String
     let color: NSColor
     let autoFocus: Bool
+    var placeholder: String? = nil
+    var placeholderColor: NSColor = .placeholderTextColor
+    var font: NSFont = Theme.composerFieldNSFont
     let onChange: (String) -> Void
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
@@ -767,7 +770,7 @@ struct PlainTextField: NSViewRepresentable {
         field.isBezeled = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = Theme.composerFieldNSFont
+        field.font = font
         field.lineBreakMode = .byTruncatingTail
         field.cell?.usesSingleLineMode = true
         field.stringValue = text
@@ -780,6 +783,12 @@ struct PlainTextField: NSViewRepresentable {
         context.coordinator.onChange = onChange
         field.textColor = color
         field.caret = color
+        field.font = font
+        if let placeholder {
+            field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
+                .foregroundColor: placeholderColor, .font: font,
+            ])
+        }
         (field.currentEditor() as? NSTextView)?.insertionPointColor = color
         if field.currentEditor() == nil, field.stringValue != text { field.stringValue = text }
     }

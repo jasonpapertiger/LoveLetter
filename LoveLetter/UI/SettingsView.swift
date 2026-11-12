@@ -9,13 +9,10 @@ struct SettingsPanel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var contentHeight: CGFloat = 0
-
-    /// Hugs the section's content between the min and max height (and never outgrows the window).
-    private var height: CGFloat {
-        let range = Theme.settingsHeightRange
-        let wanted = min(max(contentHeight, range.lowerBound), range.upperBound)
-        return min(wanted, available.height)
+    /// Fixed size for every section; shrinks only when the window is too small.
+    private var size: CGSize {
+        let scale = min(1, available.width / Theme.settingsSize.width, available.height / Theme.settingsSize.height)
+        return CGSize(width: Theme.settingsSize.width * scale, height: Theme.settingsSize.height * scale)
     }
 
     var body: some View {
@@ -48,14 +45,13 @@ struct SettingsPanel: View {
                 .transition(.opacity)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Theme.settingsContentInset)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                 #if DEBUG
                 .modifier(LayoutProbe.FrameLogger(name: "settingsContent"))
                 #endif
             }
             .scrollIndicators(.never)
         }
-        .frame(width: min(Theme.settingsWidth, available.width), height: height)
+        .frame(width: size.width, height: size.height)
         .overlay(alignment: .topTrailing) {
             Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .medium)) }
                 .buttonStyle(ReaderControlButtonStyle())
@@ -64,7 +60,6 @@ struct SettingsPanel: View {
                 .padding(16 - 7)
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.settingsRadius, style: .continuous))
-        .animation(Motion.flow(reduceMotion), value: height)
         .animation(Motion.gentle(reduceMotion), value: model.settingsSection)
     }
 }
@@ -100,10 +95,13 @@ struct AccountsSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsHeading(text: "Accounts")
+            Text("Your name is what people see when you write to them.")
+                .font(Theme.font(13))
+                .foregroundStyle(palette.muted)
+                .padding(.top, -8)
+                .padding(.bottom, 16)
             ForEach(accounts) { account in
-                AccountRow(email: account.email, isDemo: DemoData.isDemo(account.email), inset: 0) {
-                    pendingRemoval = account.email
-                }
+                AccountSettingsRow(account: account) { pendingRemoval = account.email }
             }
             Button("Add account\u{2026}") { model.addAccount() }
                 .buttonStyle(QuietTextButtonStyle())
@@ -222,5 +220,49 @@ struct AboutSettings: View {
                 .foregroundStyle(palette.muted)
                 .padding(.top, 8)
         }
+    }
+}
+
+/// One account: an inline, boxless name field ("Your name"), the address muted, a Demo tag, Remove on hover.
+struct AccountSettingsRow: View {
+    let account: MailAccount
+    let onRemove: () -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @State private var hovering = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Text(account.email)
+                    .font(Theme.font(13))
+                    .foregroundStyle(palette.fg)
+                    .lineLimit(1)
+                if DemoData.isDemo(account.email) {
+                    Text("Demo")
+                        .font(Theme.font(10, .medium))
+                        .foregroundStyle(palette.muted)
+                        .padding(.horizontal, 6)
+                        .frame(height: 16)
+                        .background(Capsule().fill(palette.navTint))
+                }
+                Spacer(minLength: 8)
+                Button("Remove", action: onRemove)
+                    .buttonStyle(.plain)
+                    .font(Theme.caption)
+                    .foregroundStyle(palette.muted)
+                    .opacity(hovering ? 1 : 0)
+                    .accessibilityLabel("Remove \(account.email)")
+            }
+            PlainTextField(text: account.displayName, color: NSColor(palette.fg), autoFocus: false,
+                           placeholder: "Your name", placeholderColor: NSColor(palette.muted)) {
+                model.setDisplayName($0, for: account.email)
+            }
+            .accessibilityLabel("Name shown to recipients for \(account.email)")
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
     }
 }

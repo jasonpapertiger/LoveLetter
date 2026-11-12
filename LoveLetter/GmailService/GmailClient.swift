@@ -15,6 +15,12 @@ struct GmailClient: Sendable {
         try await get("profile")
     }
 
+    /// Send-as identities (the primary one carries the user's display name).
+    func sendAs() async throws -> [GmailSendAs] {
+        let list: GmailSendAsList = try await get("settings/sendAs")
+        return list.sendAs ?? []
+    }
+
     func labels() async throws -> [GmailLabel] {
         let list: GmailLabelList = try await get("labels")
         return list.labels ?? []

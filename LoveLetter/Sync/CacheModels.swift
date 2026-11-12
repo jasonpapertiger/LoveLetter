@@ -6,6 +6,10 @@ final class MailAccount {
     @Attribute(.unique) var email: String
     var addedAt: Date
     var needsReauth: Bool
+    /// The name recipients see ("Name <email>"). Empty means just the address.
+    var displayName: String = ""
+    /// The user typed the name here; Gmail's sendAs name no longer overwrites it.
+    var nameIsLocal: Bool = false
 
     init(email: String) {
         self.email = email

@@ -133,6 +133,7 @@ final class AppModel {
             if DemoData.isDemo(account.email) { continue }
             do {
                 try await sync.syncLabels(for: account.email)
+                await syncSenderName(for: account.email)
                 try await sync.syncThreads(for: account.email, labelId: target.labelId)
                 account.needsReauth = false
             } catch AuthError.signedOut {
@@ -438,6 +439,34 @@ final class AppModel {
 
     func showRecipientFields() { composer?.showsFields = true }
 
+    // MARK: - Sender names
+
+    func setDisplayName(_ name: String, for email: String) {
+        guard let account = try? context.fetch(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == email })).first
+        else { return }
+        account.displayName = name.trimmingCharacters(in: .whitespaces)
+        account.nameIsLocal = true
+        try? context.save()
+    }
+
+    /// The From contact for an account: its name (if set) and address.
+    func senderContact(for email: String) -> EmailContact {
+        let name = (try? context.fetch(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == email })).first?.displayName) ?? ""
+        return EmailContact(name: name, address: email)
+    }
+
+    /// Prefills a real account's name from Gmail's primary send-as identity, unless it was edited here.
+    private func syncSenderName(for email: String) async {
+        guard let account = try? context.fetch(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == email })).first,
+              !account.nameIsLocal,
+              let identities = try? await GmailClient(email: email).sendAs(),
+              let primary = identities.first(where: { $0.isPrimary == true }) ?? identities.first,
+              let name = primary.displayName, !name.isEmpty, name != account.displayName
+        else { return }
+        account.displayName = name
+        try? context.save()
+    }
+
     func addAttachments(_ urls: [URL]) {
         guard let composer else { return }
         composer.attachments += urls.filter { url in !composer.attachments.contains(url) }
@@ -532,7 +561,8 @@ final class AppModel {
             html += "<br><blockquote style=\"margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex\">"
                 + RichText.escape(quoted).replacingOccurrences(of: "\n", with: "<br>") + "</blockquote>"
         }
-        return MIMEMessage(from: composer.accountEmail, to: composer.toContacts, cc: composer.ccContacts,
+        return MIMEMessage(from: MIMEMessage.addressList([senderContact(for: composer.accountEmail)]),
+                           to: composer.toContacts, cc: composer.ccContacts,
                            subject: composer.subject, inReplyTo: composer.inReplyTo, references: composer.references,
                            plainText: plain, html: html, attachments: attachments)
     }

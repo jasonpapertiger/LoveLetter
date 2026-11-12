@@ -8,6 +8,8 @@ struct MailView: View {
     @Environment(AppModel.self) private var model
     @State private var trafficLightCenterY: CGFloat = 20
     @State private var trafficLightMaxX: CGFloat = 62
+    /// The reading pane's frame in this view, for centering Settings over it.
+    @State private var readingFrame: CGRect = .zero
     @Namespace private var chrome
 
     var body: some View {
@@ -59,6 +61,7 @@ struct MailView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(palette.paper)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { readingFrame = $0 }
             #if DEBUG
             .modifier(LayoutProbe.FrameLogger(name: "reading"))
             #endif
@@ -80,6 +83,7 @@ struct MailView: View {
         .environment(\.trafficLightCenterY, trafficLightCenterY)
         .environment(\.trafficLightMaxX, trafficLightMaxX)
         .ignoresSafeArea(edges: .top)
+        .coordinateSpace(name: Self.space)
         #if DEBUG
         .modifier(LayoutProbe.FrameLogger(name: "window"))
         #endif
@@ -119,20 +123,27 @@ struct MailView: View {
             }
             if model.openPanel == .settings {
                 GeometryReader { geometry in
-                    SettingsPanel(close: close,
-                                  available: CGSize(width: geometry.size.width - 2 * Theme.settingsMinMargin,
-                                                    height: geometry.size.height - 2 * Theme.settingsMinMargin))
+                    let available = CGSize(width: geometry.size.width - 2 * Theme.settingsMinMargin,
+                                           height: geometry.size.height - 2 * Theme.settingsMinMargin)
+                    let scale = min(1, available.width / Theme.settingsSize.width, available.height / Theme.settingsSize.height)
+                    let half = Theme.settingsSize.width * scale / 2
+                    // Centered over the reading pane, pulled in only as far as needed to stay inside the window.
+                    let x = min(max(readingFrame.midX, Theme.settingsMinMargin + half),
+                                geometry.size.width - Theme.settingsMinMargin - half)
+                    SettingsPanel(close: close, available: available)
                         .panelSurface(palette, radius: Theme.settingsRadius, fill: palette.bg)
                         #if DEBUG
                         .modifier(LayoutProbe.FrameLogger(name: "settingsPanel"))
                         #endif
                         .background(PanelEscapeCatcher(close: close))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .position(x: readingFrame.width > 0 ? x : geometry.size.width / 2, y: geometry.size.height / 2)
                 }
                 .transition(Motion.panel(reduceMotion, anchor: .center))
             }
         }
     }
+
+    private static let space = "mail"
 
     /// The refresh arrow lives in the sidebar's strip, or the list's when the sidebar is hidden, and glides between them.
     private var refresh: some View {

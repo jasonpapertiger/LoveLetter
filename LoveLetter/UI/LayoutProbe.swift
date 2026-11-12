@@ -64,6 +64,7 @@ enum LayoutProbe {
                 RunLoop.main.run(until: Date().addingTimeInterval(0.35))
                 let panel = frames["settingsPanel"] ?? .null
                 let content = frames["settingsContent"] ?? .null
+                log.notice("settings center \(Int(size.width))x\(Int(size.height)): panel midX \(panel.midX) reading midX \(frames["reading"]?.midX ?? -1)")
                 log.notice("settings \(Int(size.width))x\(Int(size.height)) \(section.rawValue, privacy: .public): panel \(NSStringFromRect(panel), privacy: .public) inside \(NSRect(origin: .zero, size: size).contains(panel)) content \(NSStringFromRect(content), privacy: .public) fits \(panel.contains(content))")
             }
             model.closePanel()
@@ -159,6 +160,9 @@ enum LayoutProbe {
                                                       .init(text: ". I'll bring "), .init(text: "rye", italic: true),
                                                       .init(text: ".\n\u{2022} bread\n\u{2022} a coat")]),
                                 attachments: [attachment])
+        model.setDisplayName("Zo\u{00EB} Ellison-Park", for: "me@example.com")
+        if let message = try? model.buildMessage(composer) { log.notice("mime from with name: \(message.from, privacy: .public)") }
+        model.setDisplayName("", for: "me@example.com")
         if let message = try? model.buildMessage(composer) {
             let fixed = MIMEMessage(from: message.from, to: message.to, cc: message.cc, subject: message.subject,
                                     inReplyTo: message.inReplyTo, references: message.references,
