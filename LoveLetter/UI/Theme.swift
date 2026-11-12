@@ -85,8 +85,6 @@ enum Motion {
     }
     /// Hover fills.
     static let hover: Animation = .easeOut(duration: 0.2)
-    /// Pause before scrolling a newly opened thread, so the crossfade settles first.
-    static let scrollSettle: Duration = .milliseconds(100)
 
     /// Sidebar rows appearing and disappearing: slide down from under the header and fade.
     static func sectionRows(_ reduceMotion: Bool) -> AnyTransition {

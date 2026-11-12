@@ -146,8 +146,15 @@ final class AppModel {
             openThread = nil
             return
         }
+        if DemoData.isDemo(thread.accountEmail) {
+            // Demo messages are local: open with them already in place, so the pane lands on the newest one.
+            openThread = OpenThread(key: key, subject: thread.subject,
+                                    messages: DemoData.messages(threadId: thread.threadId, lastDate: thread.lastDate),
+                                    isLoading: false)
+            markReadLocally(thread)
+            return
+        }
         openThread = OpenThread(key: key, subject: thread.subject, messages: [], isLoading: true)
-        if DemoData.isDemo(thread.accountEmail) { markReadLocally(thread) }
 
         threadLoadTask = Task {
             let messages = await loadThread(key)

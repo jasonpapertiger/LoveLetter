@@ -70,18 +70,18 @@ struct ReadingColumn: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.automatic)
-        .animation(Motion.gentle(reduceMotion), value: thread.messages.count)
         .animation(Motion.flow(reduceMotion), value: bodySize)
-        .task(id: thread.messages.count) { await scrollToLatest(proxy) }
+        .onAppear { showLatest(proxy) }
+        .onChange(of: thread.messages.count) { showLatest(proxy) }
         }
     }
 
-    /// Opening a conversation glides to its newest message once the crossfade has settled.
-    private func scrollToLatest(_ proxy: ScrollViewProxy) async {
+    /// A conversation opens already positioned at its newest message: no scrolling motion.
+    private func showLatest(_ proxy: ScrollViewProxy) {
         guard thread.messages.count > 1, let latest = thread.messages.last else { return }
-        try? await Task.sleep(for: Motion.scrollSettle)
-        guard !Task.isCancelled else { return }
-        withAnimation(Motion.flow(reduceMotion)) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
             proxy.scrollTo(latest.id, anchor: .top)
         }
     }
