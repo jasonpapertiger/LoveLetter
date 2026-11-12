@@ -1,0 +1,116 @@
+import Foundation
+import SwiftData
+
+/// Dummy accounts, labels and threads so the app can be explored without Google credentials.
+enum DemoData {
+    static let personal = "me@example.com"
+    static let work = "me@work.example"
+    static let accountEmails: Set<String> = [personal, work]
+
+    static var isEnabled: Bool { !OAuthConfig.isConfigured || UserDefaults.standard.bool(forKey: "DemoMode") }
+
+    static func isDemo(_ email: String) -> Bool { accountEmails.contains(email) }
+
+    @MainActor
+    static func seedIfNeeded(_ context: ModelContext) {
+        let existing = (try? context.fetchCount(FetchDescriptor<MailAccount>())) ?? 0
+        guard existing == 0 else { return }
+
+        let now = Date()
+
+        let personalAccount = MailAccount(email: personal)
+        personalAccount.addedAt = now
+        let workAccount = MailAccount(email: work)
+        workAccount.addedAt = now.addingTimeInterval(1)
+        context.insert(personalAccount)
+        context.insert(workAccount)
+
+        for (email, inboxUnread) in [(personal, 3), (work, 2)] {
+            let system: [(String, String, Int)] = [
+                ("INBOX", "Inbox", inboxUnread),
+                ("STARRED", "Starred", 0),
+                ("SENT", "Sent", 0),
+                ("DRAFT", "Drafts", 0),
+                ("TRASH", "Trash", 0),
+            ]
+            for (id, name, unread) in system {
+                context.insert(MailLabel(accountEmail: email, labelId: id, name: name, isSystem: true, unreadCount: unread))
+            }
+        }
+
+        let userLabels: [(String, String, String)] = [
+            (personal, "Label_1", "Family"),
+            (personal, "Label_2", "Receipts"),
+            (personal, "Label_3", "Travel"),
+            (work, "Label_10", "Clients"),
+            (work, "Label_11", "Invoices"),
+        ]
+        for (email, id, name) in userLabels {
+            context.insert(MailLabel(accountEmail: email, labelId: id, name: name, isSystem: false, unreadCount: 0))
+        }
+
+        struct Seed {
+            let account: String
+            let participants: String
+            let subject: String
+            let snippet: String
+            let minutesAgo: Double
+            let labels: [String]
+            let messages: Int
+        }
+
+        let hour = 60.0
+        let day = 24 * hour
+        let seeds: [Seed] = [
+            Seed(account: personal, participants: "Mara Ellison", subject: "Sunday dinner?",
+                 snippet: "We're thinking of doing something simple this week. Soup, bread, and a long walk after if the weather holds.",
+                 minutesAgo: 12, labels: ["INBOX", "UNREAD", "Label_1"], messages: 3),
+            Seed(account: work, participants: "Theo Park", subject: "Homepage copy, second pass",
+                 snippet: "I tightened the opening and cut the third section entirely. Let me know if it reads too quiet now.",
+                 minutesAgo: 48, labels: ["INBOX", "UNREAD", "Label_10"], messages: 2),
+            Seed(account: personal, participants: "Juniper Books", subject: "Your order has shipped",
+                 snippet: "The Elements of Typographic Style is on its way and should arrive by Thursday.",
+                 minutesAgo: 95, labels: ["INBOX", "UNREAD", "Label_2"], messages: 1),
+            Seed(account: work, participants: "Ana Ruiz, me", subject: "Q1 planning notes",
+                 snippet: "Attached the notes from this morning. The short version: fewer projects, more time on each.",
+                 minutesAgo: 3 * hour, labels: ["INBOX", "UNREAD", "STARRED"], messages: 4),
+            Seed(account: personal, participants: "Sam Okafor", subject: "Lisbon in March",
+                 snippet: "Found a small flat near Alfama with a terrace. Are the second and third weeks still open for you?",
+                 minutesAgo: 26 * hour, labels: ["INBOX", "UNREAD", "STARRED", "Label_3"], messages: 5),
+            Seed(account: work, participants: "Studio Billing", subject: "Invoice 2026-114",
+                 snippet: "Your invoice for February is ready. Payment is due within thirty days.",
+                 minutesAgo: 30 * hour, labels: ["INBOX", "Label_11"], messages: 1),
+            Seed(account: personal, participants: "Rowan Hale", subject: "Re: that article",
+                 snippet: "I finally read it. You were right about the part on margins; I keep noticing them everywhere now.",
+                 minutesAgo: 2 * day, labels: ["INBOX"], messages: 2),
+            Seed(account: work, participants: "Lena Fischer", subject: "Type specimens",
+                 snippet: "Sending over the specimens for the serif we discussed. The italic is lovely at text sizes.",
+                 minutesAgo: 4 * day, labels: ["INBOX", "STARRED", "Label_10"], messages: 3),
+            Seed(account: personal, participants: "Neighborhood Garden", subject: "Spring planting day",
+                 snippet: "Join us on the first Saturday of April. Bring gloves; we'll have seedlings and coffee.",
+                 minutesAgo: 9 * day, labels: ["INBOX"], messages: 1),
+            Seed(account: personal, participants: "me", subject: "Notes to self",
+                 snippet: "Books to find, a recipe to try, and the name of that song from the café.",
+                 minutesAgo: 12 * day, labels: ["SENT"], messages: 1),
+            Seed(account: work, participants: "me", subject: "Re: Homepage copy",
+                 snippet: "Thanks, Theo. This is close. One more pass on the closing line and I think we're there.",
+                 minutesAgo: 2 * day, labels: ["SENT"], messages: 2),
+            Seed(account: personal, participants: "Harbor Airlines", subject: "Trip confirmation",
+                 snippet: "Your booking is confirmed. Check-in opens twenty-four hours before departure.",
+                 minutesAgo: 40 * day, labels: ["Label_3"], messages: 1),
+        ]
+
+        for (index, seed) in seeds.enumerated() {
+            let thread = MailThread(accountEmail: seed.account, threadId: "demo-\(index + 1)")
+            thread.setLabels(seed.labels)
+            thread.participants = seed.participants
+            thread.subject = seed.subject
+            thread.snippet = seed.snippet
+            thread.lastDate = now.addingTimeInterval(-seed.minutesAgo * 60)
+            thread.messageCount = seed.messages
+            context.insert(thread)
+        }
+
+        try? context.save()
+    }
+}

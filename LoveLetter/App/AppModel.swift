@@ -22,6 +22,7 @@ final class AppModel {
     init(container: ModelContainer) {
         context = container.mainContext
         sync = SyncEngine(context: container.mainContext)
+        if DemoData.isEnabled { DemoData.seedIfNeeded(container.mainContext) }
     }
 
     // MARK: - Accounts
@@ -92,6 +93,7 @@ final class AppModel {
         let accounts = (try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? []
 
         for account in accounts where target.accountEmail == nil || target.accountEmail == account.email {
+            if DemoData.isDemo(account.email) { continue }
             do {
                 try await sync.syncLabels(for: account.email)
                 try await sync.syncThreads(for: account.email, labelId: target.labelId)
