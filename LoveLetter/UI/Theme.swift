@@ -356,6 +356,11 @@ enum Theme {
     static let chromeIconSpacing: CGFloat = 0
     /// Trash's ink is 11pt wide in its 28pt box (measured at 2x): it ends this far inside the box.
     static let chromeTrashInkWidth: CGFloat = 11
+    /// chevron.left's ink starts this far inside its box (so the ink sits on the column's left edge).
+    static let backChevronInkInset: CGFloat = 10
+    /// List layout: the stacked cards' width, and how far the list recedes while an email is open over it.
+    static let stackedListWidth: CGFloat = 760
+    static let stackedListRecede: CGFloat = 0.985
     /// Archive + trash on the subject line, and a little air before them.
     static let subjectTriageReserve: CGFloat = 2 * chromeIconBox + 12
     /// Icon rows in the reading column start this far left, so the first glyph sits on the text edge.
@@ -373,6 +378,8 @@ enum Theme {
     static let shortcutGroupGap: CGFloat = 26
     static let shortcutColumnGap: CGFloat = 28
     static let settingsFadeHeight: CGFloat = 24
+    static let layoutTileSize = CGSize(width: 200, height: 124)
+    static let layoutTileGap: CGFloat = 24
     static let settingsNameWidth: CGFloat = 150
     /// Text under a QuietCheck lines up with its label (circle plus gap).
     static let quietCheckTextInset: CGFloat = 19
@@ -475,6 +482,10 @@ enum Motion {
     static func page(_ reduceMotion: Bool) -> AnyTransition {
         reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 8)),
                                               removal: .opacity.combined(with: .offset(y: -8)))
+    }
+    /// List layout: an email opening over the list grows in slightly from where the list was; back reverses it.
+    static func stackedReader(_ reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97))
     }
     /// Content appearing in a column (a new message, the composer): fade in with a slight drop.
     static func insertion(_ reduceMotion: Bool) -> AnyTransition {

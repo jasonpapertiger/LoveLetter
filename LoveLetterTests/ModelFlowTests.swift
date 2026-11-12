@@ -175,6 +175,30 @@ final class ModelFlowTests: XCTestCase {
         model.discardComposer()
     }
 
+    func testListLayoutOpensOverTheListAndGoesBack() {
+        let saved = model.layout
+        defer { model.layout = saved }
+        model.layout = .list
+        model.showThread(key("demo-1"))          // j/k: selects, stays on the list
+        XCTAssertFalse(model.showsListReader)
+        model.openFromList(key("demo-2", DemoData.work))  // click: opens over the list
+        XCTAssertTrue(model.showsListReader)
+        model.showThread(key("demo-1"))          // j/k while reading: next thread, still open
+        XCTAssertTrue(model.showsListReader)
+        model.backToList()
+        XCTAssertFalse(model.showsListReader)
+        XCTAssertEqual(model.selectedThreadKey, key("demo-1"), "the card you came from stays selected")
+        // A new message opens over the list and goes back when put away.
+        model.startNewMessage()
+        XCTAssertTrue(model.showsListReader)
+        model.discardComposer()
+        XCTAssertFalse(model.showsListReader)
+        // Side by side never covers the list.
+        model.layout = .sideBySide
+        model.openFromList(key("demo-1"))
+        XCTAssertFalse(model.showsListReader)
+    }
+
     func testReplyWaitsForMessages() {
         model.showThread(key("demo-1"))
         model.closeThread()

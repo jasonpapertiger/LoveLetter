@@ -22,11 +22,12 @@ final class AppModel {
     private(set) var openPanel: FloatingPanel?
 
     enum SettingsSection: String, CaseIterable, Identifiable {
-        case accounts, shortcuts, about
+        case accounts, layout, shortcuts, about
         var id: String { rawValue }
         var title: String {
             switch self {
             case .accounts: "Accounts"
+            case .layout: "Layout"
             case .shortcuts: "Keyboard shortcuts"
             case .about: "About"
             }
@@ -286,6 +287,7 @@ final class AppModel {
 
     func closeThread() {
         conversation = nil
+        listReaderOpen = false
         if composer != nil { collapseComposer() }
         threadLoadTask?.cancel()
         selectedThreadKey = nil
@@ -662,7 +664,54 @@ final class AppModel {
     // MARK: - Composing
 
     /// The inline reply/forward in the reading pane, if one is open.
-    private(set) var composer: Composer?
+    private(set) var composer: Composer? {
+        didSet {
+            // A new message opened over the stacked list goes back to the list when it's sent or put away.
+            if oldValue?.isNewMessage == true, composer?.isNewMessage != true, composeOpenedListReader {
+                composeOpenedListReader = false
+                listReaderOpen = false
+            }
+        }
+    }
+
+    // MARK: - Layout
+
+    enum Layout: String, CaseIterable, Identifiable {
+        /// The list beside the reading pane.
+        case sideBySide
+        /// Cards stacked full width; an email opens over the whole area, with a back arrow.
+        case list
+        var id: String { rawValue }
+    }
+
+    var layout: Layout = Layout(rawValue: UserDefaults.standard.string(forKey: "Layout") ?? "") ?? .sideBySide {
+        didSet {
+            UserDefaults.standard.set(layout.rawValue, forKey: "Layout")
+            listReaderOpen = false
+            composeOpenedListReader = false
+        }
+    }
+
+    /// List layout: an email (or a new message) is open over the list.
+    private(set) var listReaderOpen = false
+    @ObservationIgnored private var composeOpenedListReader = false
+
+    var showsListReader: Bool {
+        layout == .list && listReaderOpen && (openThread != nil || composer?.isNewMessage == true)
+    }
+
+    /// A click or Return on a card: in the list layout this also opens the email over the list.
+    func openFromList(_ key: String) {
+        showThread(key)
+        if layout == .list { listReaderOpen = true }
+    }
+
+    /// The back arrow (or Esc, ⌘[): the list again, where it was, the card still selected.
+    func backToList() {
+        if composer?.isNewMessage == true { collapseComposer() }
+        detailsMessageId = nil
+        listReaderOpen = false
+    }
     /// A just-sent message still inside its undo window.
     private(set) var pendingSend: PendingSend?
     /// How long Undo stays available after sending, archiving or deleting (tests shorten it).
@@ -720,6 +769,10 @@ final class AppModel {
     /// current mailbox's account (or the first account).
     func startNewMessage() {
         if composer?.isNewMessage == true { return }
+        if layout == .list, !listReaderOpen {
+            listReaderOpen = true
+            composeOpenedListReader = true
+        }
         if composer != nil { collapseComposer() }
         let accounts = (try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? []
         let saved = draft(for: Composer.newMessageKey)

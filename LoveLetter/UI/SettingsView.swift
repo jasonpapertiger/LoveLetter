@@ -36,6 +36,7 @@ struct SettingsPanel: View {
                 Group {
                     switch model.settingsSection {
                     case .accounts: AccountsSettings()
+                    case .layout: LayoutSettings()
                     case .shortcuts: ShortcutsLegend()
                     case .about: AboutSettings()
                     }
@@ -320,5 +321,102 @@ struct QuietCheck: View {
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Layout: side by side (list beside the email) or a stacked list that opens emails over it.
+struct LayoutSettings: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsHeading(text: "Layout")
+            Text("How the list and your email share the window.")
+                .font(Theme.font(13))
+                .foregroundStyle(palette.muted)
+                .padding(.top, -8)
+                .padding(.bottom, 24)
+            HStack(alignment: .top, spacing: Theme.layoutTileGap) {
+                tile(.sideBySide, title: "Side by side", caption: "The list beside the email.")
+                tile(.list, title: "List", caption: "A stacked list; emails open full width.")
+            }
+        }
+    }
+
+    private func tile(_ layout: AppModel.Layout, title: String, caption: String) -> some View {
+        let selected = model.layout == layout
+        return Button {
+            withAnimation(Motion.flow(reduceMotion)) { model.layout = layout }
+        } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                LayoutIllustration(layout: layout, selected: selected)
+                    .frame(width: Theme.layoutTileSize.width, height: Theme.layoutTileSize.height)
+                HStack(spacing: 6) {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 12))
+                        .foregroundStyle(selected ? palette.fg : palette.muted)
+                    Text(title).font(Theme.font(13, .medium)).foregroundStyle(palette.fg)
+                }
+                Text(caption).font(Theme.caption).foregroundStyle(palette.muted)
+            }
+            .frame(width: Theme.layoutTileSize.width, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// A small drawing of a layout: the sidebar, the cards and (side by side) the reading page.
+struct LayoutIllustration: View {
+    let layout: AppModel.Layout
+    let selected: Bool
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        GeometryReader { geometry in
+            let w = geometry.size.width, h = geometry.size.height
+            let inset: CGFloat = 8, sidebar = w * 0.16
+            let bar = palette.fg.opacity(0.14)
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected ? palette.cardSelected : palette.card)
+                // Sidebar lines
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(0..<4, id: \.self) { _ in Capsule().fill(bar).frame(width: sidebar - 8, height: 3) }
+                }
+                .padding(.leading, inset).padding(.top, inset + 6)
+                switch layout {
+                case .sideBySide:
+                    let list = w * 0.3
+                    VStack(spacing: 4) {
+                        ForEach(0..<4, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: 3).fill(palette.bg).frame(width: list, height: (h - 2 * inset - 12) / 4)
+                        }
+                    }
+                    .padding(.leading, inset + sidebar).padding(.top, inset)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Capsule().fill(palette.fg.opacity(0.28)).frame(width: w * 0.24, height: 4)
+                        ForEach(0..<5, id: \.self) { i in
+                            Capsule().fill(bar).frame(width: w * (i == 4 ? 0.2 : 0.34), height: 3)
+                        }
+                    }
+                    .padding(.leading, inset + sidebar + list + 10).padding(.top, inset + 6)
+                case .list:
+                    let list = w - sidebar - 2 * inset - 10
+                    VStack(spacing: 4) {
+                        ForEach(0..<5, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: 3).fill(palette.bg).frame(width: list * 0.8, height: (h - 2 * inset - 16) / 5)
+                        }
+                    }
+                    .frame(width: list)
+                    .padding(.leading, inset + sidebar + 5).padding(.top, inset)
+                }
+            }
+        }
     }
 }

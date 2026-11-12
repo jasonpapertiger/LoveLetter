@@ -54,7 +54,7 @@ struct ThreadListView: View {
                     ThreadRow(thread: thread,
                               isSelected: model.selectedThreadKey == thread.key,
                               swipe: swipe) {
-                        model.showThread(thread.key)
+                        withAnimation(Motion.flow(reduceMotion)) { model.openFromList(thread.key) }
                     }
                     .transition(swipe.transition(for: thread.key, reduceMotion: reduceMotion))
                 }
@@ -146,6 +146,11 @@ struct ThreadListView: View {
             swipe.suspendHover()
             model.showThread(keys[max((current ?? keys.count) - 1, 0)])
         case (36, _), (76, _), (_, "o"):
+            // Stacked list: Return opens the selected card over the list.
+            if model.layout == .list, !model.showsListReader, let key = model.selectedThreadKey ?? keys.first {
+                withAnimation(Motion.flow(reduceMotion)) { model.openFromList(key) }
+                return true
+            }
             // With a thread open, Return belongs to the conversation (expand/collapse the focused message).
             guard current == nil, let first = keys.first else { return false }
             model.showThread(first)

@@ -33,6 +33,12 @@ struct ReadingPane: View {
 
     /// r/a/f reply, n/p move between messages, Return or space open/close the focused one, ⇧E all.
     private func handleKey(_ event: NSEvent) -> Bool {
+        // Stacked list: ⌘[ goes back to the list.
+        if model.showsListReader, event.modifierFlags.intersection([.command, .control, .option]) == .command,
+           event.charactersIgnoringModifiers == "[" {
+            withAnimation(Motion.flow(reduceMotion)) { model.backToList() }
+            return true
+        }
         guard model.openThread != nil, model.openPanel == nil,
               event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
         switch (event.keyCode, event.characters ?? "") {
@@ -48,8 +54,13 @@ struct ReadingPane: View {
             guard let id = model.focusedMessageId else { return false }
             ConversationMotion.toggle(id, model: model, reduceMotion: reduceMotion)
         case (53, _):
-            guard model.detailsMessageId != nil else { return false }
-            withAnimation(Motion.reveal(reduceMotion)) { model.closeDetails() }
+            if model.detailsMessageId != nil {
+                withAnimation(Motion.reveal(reduceMotion)) { model.closeDetails() }
+            } else if model.showsListReader {
+                withAnimation(Motion.flow(reduceMotion)) { model.backToList() }
+            } else {
+                return false
+            }
         case (_, "E"):
             withAnimation(Motion.reveal(reduceMotion)) { model.toggleExpandAll() }
         default:

@@ -325,6 +325,15 @@ enum LayoutProbe {
                 model.toggleDetails(first.id)
             }
             shot("message-details")
+            let savedLayout = model.layout
+            model.layout = .list
+            model.closeThread()
+            model.showThread(MailThread.key(DemoData.personal, "demo-16"))
+            shot("layout-list")
+            model.openFromList(MailThread.key(DemoData.personal, "demo-16"))
+            shot("layout-list-open")
+            model.backToList()
+            model.layout = savedLayout
             model.showThread(MailThread.key(DemoData.personal, "demo-15"))
             shot("conversation-long")
             if let messages = model.openThread?.messages {

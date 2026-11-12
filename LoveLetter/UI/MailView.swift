@@ -34,53 +34,17 @@ struct MailView: View {
             .modifier(LayoutProbe.FrameLogger(name: "sidebar"))
             #endif
 
-            VStack(spacing: 0) {
-                ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) {
-                    HStack(spacing: Theme.chromeIconSpacing) {
-                        if collapsed { refresh }
-                        QuietIconButton(systemName: "square.and.pencil", label: "New message", shortcut: "C") {
-                            withAnimation(Motion.flow(reduceMotion)) { model.startNewMessage() }
-                        }
-                    }
-                }
-                if model.searchQuery != nil {
-                    SearchLine()
-                        .padding(.horizontal, Theme.cardInset + 4)
-                        .padding(.bottom, 10)
-                        .transition(Motion.insertion(reduceMotion))
-                }
-                Group {
-                    if model.isSearchActive, let mailbox = model.selection ?? .unifiedInbox as Mailbox? {
-                        ThreadListView(mailbox: mailbox, search: model.appliedSearch)
-                            .id("search")
-                            .transition(.opacity)
-                    } else if let mailbox = model.selection {
-                        ThreadListView(mailbox: mailbox, limit: listLimit) { listLimit += Theme.listPageSize }
-                            .id(mailbox)
-                            .transition(.opacity)
-                    } else {
-                        Color.clear
-                    }
-                }
-                .animation(Motion.gentle(reduceMotion), value: model.selection)
-                .animation(Motion.gentle(reduceMotion), value: model.isSearchActive)
-                .onChange(of: model.selection) { listLimit = Theme.listPageSize }
+            if model.layout == .list {
+                stackedArea
+            } else {
+                listColumn
+                    .frame(width: Theme.listWidth)
+                    #if DEBUG
+                    .modifier(LayoutProbe.FrameLogger(name: "list"))
+                    #endif
+                    .padding(.trailing, Theme.paneGutter)
+                readingColumn
             }
-            .frame(width: Theme.listWidth)
-            #if DEBUG
-            .modifier(LayoutProbe.FrameLogger(name: "list"))
-            #endif
-            .padding(.trailing, Theme.paneGutter)
-
-            VStack(spacing: 0) {
-                ReadingChrome()
-                ReadingPane()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .background(palette.paper)
-            #if DEBUG
-            .modifier(LayoutProbe.FrameLogger(name: "reading"))
-            #endif
         }
         .background(palette.bg)
         .blur(radius: model.openPanel == .settings && !reduceMotion ? Theme.settingsBlur : 0)
@@ -159,6 +123,92 @@ struct MailView: View {
                 .transition(Motion.panel(reduceMotion, anchor: .center))
             }
         }
+    }
+
+    /// The cards, with the compose icon and search line above them.
+    private var listColumn: some View {
+        let collapsed = model.isSidebarCollapsed
+        return VStack(spacing: 0) {
+            ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) {
+                HStack(spacing: Theme.chromeIconSpacing) {
+                    if collapsed { refresh }
+                    QuietIconButton(systemName: "square.and.pencil", label: "New message", shortcut: "C") {
+                        withAnimation(Motion.flow(reduceMotion)) { model.startNewMessage() }
+                    }
+                }
+            }
+            if model.searchQuery != nil {
+                SearchLine()
+                    .padding(.horizontal, Theme.cardInset + 4)
+                    .padding(.bottom, 10)
+                    .transition(Motion.insertion(reduceMotion))
+            }
+            Group {
+                if model.isSearchActive, let mailbox = model.selection ?? .unifiedInbox as Mailbox? {
+                    ThreadListView(mailbox: mailbox, search: model.appliedSearch)
+                        .id("search")
+                        .transition(.opacity)
+                } else if let mailbox = model.selection {
+                    ThreadListView(mailbox: mailbox, limit: listLimit) { listLimit += Theme.listPageSize }
+                        .id(mailbox)
+                        .transition(.opacity)
+                } else {
+                    Color.clear
+                }
+            }
+            .animation(Motion.gentle(reduceMotion), value: model.selection)
+            .animation(Motion.gentle(reduceMotion), value: model.isSearchActive)
+            .onChange(of: model.selection) { listLimit = Theme.listPageSize }
+        }
+    }
+
+    /// The reading pane under its chrome ("Aa").
+    private var readingColumn: some View {
+        VStack(spacing: 0) {
+            ReadingChrome()
+            ReadingPane()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(palette.paper)
+        #if DEBUG
+        .modifier(LayoutProbe.FrameLogger(name: "reading"))
+        #endif
+    }
+
+    /// List layout: the cards stacked at a comfortable width; an email opens over the whole area with a back
+    /// arrow. The list stays underneath (hidden), so it keeps its scroll position and j/k keep working.
+    private var stackedArea: some View {
+        let reading = model.showsListReader
+        return ZStack {
+            listColumn
+                .frame(maxWidth: Theme.stackedListWidth)
+                .frame(maxWidth: .infinity)
+                .opacity(reading ? 0 : 1)
+                .scaleEffect(reading && !reduceMotion ? Theme.stackedListRecede : 1)
+                .allowsHitTesting(!reading)
+                .accessibilityHidden(reading)
+            if reading {
+                readingColumn
+                    .overlay(alignment: .topLeading) { backButton }
+                    .transition(Motion.stackedReader(reduceMotion))
+            }
+        }
+        .animation(Motion.flow(reduceMotion), value: reading)
+    }
+
+    /// "Back to list", on the icon line, its ink on the reading column's left edge (clear of the window buttons).
+    private var backButton: some View {
+        GeometryReader { geometry in
+            let column = min(geometry.size.width - 2 * Theme.readingHorizontalMargin, Theme.readingColumnWidth)
+            let columnLeft = (geometry.size.width - column) / 2
+            let clear = model.isSidebarCollapsed ? trafficLightMaxX + Theme.sidebarToggleGap + Theme.chromeIconBox + 4 : 8
+            QuietIconButton(systemName: "chevron.left", label: "Back to list", shortcut: "Esc") {
+                withAnimation(Motion.flow(reduceMotion)) { model.backToList() }
+            }
+            .offset(x: max(columnLeft - Theme.backChevronInkInset, clear),
+                    y: trafficLightCenterY - Theme.chromeIconBox / 2)
+        }
+        .frame(height: Theme.chromeBarHeight)
     }
 
     private static let space = "mail"
