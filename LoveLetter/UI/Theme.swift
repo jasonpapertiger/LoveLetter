@@ -24,9 +24,14 @@ enum Theme {
     static let readingDate = font(12)
     /// Message bodies: Baskervville at weight 450 (variable axis), New York if it isn't available.
     static func readingBody(_ size: Double) -> Font { bodySerif(size: size) }
-    static func readingLineSpacing(_ size: Double) -> CGFloat { (size * 0.35).rounded() }
-    /// Roughly one line of text between paragraphs.
-    static func readingParagraphSpacing(_ size: Double) -> CGFloat { size.rounded() }
+    /// Body line height as a multiple of the text size (baseline to baseline).
+    static let readingLineHeight: Double = 1.4
+    /// SwiftUI adds lineSpacing on top of the font's own line height, so subtract that to land on `readingLineHeight`.
+    static func readingLineSpacing(_ size: Double) -> CGFloat {
+        max(0, size * readingLineHeight - BodySerif.naturalLineHeight(size: size))
+    }
+    /// About one line of space between paragraphs.
+    static func readingParagraphSpacing(_ size: Double) -> CGFloat { (size * readingLineHeight).rounded() }
 
     static func bodySerif(size: Double) -> Font {
         if let font = BodySerif.nsFont(size: size) { return Font(font) }
@@ -70,6 +75,14 @@ enum BodySerif {
         } else {
             log.error("Body serif \(family, privacy: .public) unavailable (\(urls.count) fonts bundled); falling back to New York")
         }
+    }
+
+    /// The face's own line height (ascender + descender + line gap) at this size, for whichever font is in use.
+    static func naturalLineHeight(size: Double) -> Double {
+        let font = nsFont(size: size)
+            ?? NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) }
+            ?? NSFont.systemFont(ofSize: size)
+        return Double(font.ascender - font.descender + font.leading)
     }
 
     static func nsFont(size: Double) -> NSFont? {
