@@ -63,6 +63,11 @@ enum Theme {
     static let chromeBarHeight: CGFloat = 38
     static let chromeTrailingInset: CGFloat = 14
 
+    // Thread list cards
+    static let cardRadius: CGFloat = 12
+    static let cardInset: CGFloat = 10
+    static let cardGap: CGFloat = 6
+
     // Metrics
     static let hairline: CGFloat = 1
     static let radius: CGFloat = 9
@@ -175,6 +180,11 @@ struct Palette {
     let hover: Color
     let alert: Color
     let colorScheme: ColorScheme
+    /// Thread list cards: bg lifted just enough to read as a separate surface.
+    let card: Color
+    /// Card hover and selection tints (fg over card).
+    let cardHover: Color
+    let cardSelected: Color
 
     static let warmthRange: ClosedRange<Double> = 0...24
 
@@ -183,7 +193,8 @@ struct Palette {
             / (warmthRange.upperBound - warmthRange.lowerBound)
         let (cool, warm) = darkMode ? (Stops.darkNeutral, Stops.darkWarm) : (Stops.lightCream, Stops.lightSepia)
         let fg = cool.fg.mix(warm.fg, t)
-        let bg = cool.bg.mix(warm.bg, t).color
+        let bgRGB = cool.bg.mix(warm.bg, t)
+        let bg = bgRGB.color
         // The reading pane uses the same tone as the sidebar and list; only hairlines separate the panes.
         return Palette(bg: bg,
                        paper: bg,
@@ -192,7 +203,10 @@ struct Palette {
                        line: cool.line.mix(warm.line, t).color,
                        hover: fg.color.opacity(darkMode ? 0.07 : 0.055 + 0.005 * t),
                        alert: Color(hex: darkMode ? 0xD9705F : 0xC0392B),
-                       colorScheme: darkMode ? .dark : .light)
+                       colorScheme: darkMode ? .dark : .light,
+                       card: bgRGB.mix(RGB(0xFFFFFF), darkMode ? 0.04 : 0.25).color,
+                       cardHover: fg.color.opacity(0.03),
+                       cardSelected: fg.color.opacity(0.06))
     }
 
     private struct Stop { let bg, fg, muted, line: RGB }

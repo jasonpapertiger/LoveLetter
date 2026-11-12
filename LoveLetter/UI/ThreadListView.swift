@@ -20,18 +20,17 @@ struct ThreadListView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: 0) {
+            LazyVStack(spacing: Theme.cardGap) {
                 ForEach(threads, id: \.key) { thread in
-                    VStack(spacing: 0) {
-                        ThreadRow(thread: thread,
-                                  isSelected: model.selectedThreadKey == thread.key) {
-                            model.showThread(thread.key)
-                        }
-                        Hairline()
+                    ThreadRow(thread: thread,
+                              isSelected: model.selectedThreadKey == thread.key) {
+                        model.showThread(thread.key)
                     }
                     .transition(Motion.listRow(reduceMotion))
                 }
             }
+            .padding(.horizontal, Theme.cardInset)
+            .padding(.bottom, Theme.cardInset)
             .animation(Motion.gentle(reduceMotion), value: threads.map(\.key))
         }
         .scrollIndicators(.automatic)
@@ -90,11 +89,18 @@ struct ThreadRow: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isSelected || hovering ? palette.hover : Color.clear)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                    .fill(palette.card)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                            .fill(isSelected ? palette.cardSelected : hovering ? palette.cardHover : .clear)
+                    )
+            )
             .animation(Motion.hover, value: hovering)
             .animation(Motion.gentle(reduceMotion), value: isSelected)
             .animation(Motion.gentle(reduceMotion), value: thread.isUnread)
-            .contentShape(Rectangle())
+            .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         }
         .buttonStyle(.plain)
         .focusable(false)
