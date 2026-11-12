@@ -7,9 +7,14 @@ struct PKCE {
     let verifier: String
     let challenge: String
 
-    init() {
-        verifier = PKCE.randomURLSafeString(byteCount: 32)
-        challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URLEncodedString()
+    init(verifier: String = PKCE.randomURLSafeString(byteCount: 32)) {
+        self.verifier = verifier
+        challenge = PKCE.challenge(for: verifier)
+    }
+
+    /// S256: base64url(SHA-256(verifier)), no padding.
+    static func challenge(for verifier: String) -> String {
+        Data(SHA256.hash(data: Data(verifier.utf8))).base64URLEncodedString()
     }
 
     static func randomURLSafeString(byteCount: Int) -> String {

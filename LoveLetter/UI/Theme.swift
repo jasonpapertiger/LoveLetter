@@ -526,9 +526,15 @@ struct Palette {
 
     static let warmthRange: ClosedRange<Double> = 0...24
 
-    static func make(darkMode: Bool, warmth: Double) -> Palette {
-        let t = (min(max(warmth, warmthRange.lowerBound), warmthRange.upperBound) - warmthRange.lowerBound)
+    /// Warmth as 0...1, clamped; anything not a number counts as the coolest setting.
+    static func warmthFraction(_ warmth: Double) -> Double {
+        guard warmth.isFinite else { return 0 }
+        return (min(max(warmth, warmthRange.lowerBound), warmthRange.upperBound) - warmthRange.lowerBound)
             / (warmthRange.upperBound - warmthRange.lowerBound)
+    }
+
+    static func make(darkMode: Bool, warmth: Double) -> Palette {
+        let t = warmthFraction(warmth)
         let (cool, warm) = darkMode ? (Stops.darkNeutral, Stops.darkWarm) : (Stops.lightCream, Stops.lightSepia)
         let fg = cool.fg.mix(warm.fg, t)
         let bg = cool.bg.mix(warm.bg, t)
@@ -569,8 +575,7 @@ struct Palette {
 
     /// "#RRGGBB" of the resting card and the hover/selected fill, for logging.
     static func surfaceHexes(darkMode: Bool, warmth: Double) -> (card: String, lifted: String, selected: String) {
-        let t = (min(max(warmth, warmthRange.lowerBound), warmthRange.upperBound) - warmthRange.lowerBound)
-            / (warmthRange.upperBound - warmthRange.lowerBound)
+        let t = warmthFraction(warmth)
         let (cool, warm) = darkMode ? (Stops.darkNeutral, Stops.darkWarm) : (Stops.lightCream, Stops.lightSepia)
         let bg = cool.bg.mix(warm.bg, t)
         let tones = Tones(darkMode: darkMode, t: t)
@@ -581,8 +586,7 @@ struct Palette {
 
     /// The selected-card outline, exposed as RGB so it can be logged.
     fileprivate static func outlineRGB(darkMode: Bool, warmth: Double) -> RGB {
-        let t = (min(max(warmth, warmthRange.lowerBound), warmthRange.upperBound) - warmthRange.lowerBound)
-            / (warmthRange.upperBound - warmthRange.lowerBound)
+        let t = warmthFraction(warmth)
         let (cool, warm) = darkMode ? (Stops.darkNeutral, Stops.darkWarm) : (Stops.lightCream, Stops.lightSepia)
         let bg = cool.bg.mix(warm.bg, t)
         let tones = Tones(darkMode: darkMode, t: t)

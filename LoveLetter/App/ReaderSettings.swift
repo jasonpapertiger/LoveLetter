@@ -50,7 +50,9 @@ final class ReaderSettings {
     func increaseSize() { setBodySize(bodySize + 1) }
     func decreaseSize() { setBodySize(bodySize - 1) }
 
+    /// Whole steps within range; a non-number (e.g. a corrupted preference) falls back to the low end.
     private static func clamp(_ value: Double, _ range: ClosedRange<Double>) -> Double {
-        min(max(value.rounded(), range.lowerBound), range.upperBound)
+        guard value.isFinite else { return range.lowerBound }
+        return min(max(value.rounded(), range.lowerBound), range.upperBound)
     }
 }

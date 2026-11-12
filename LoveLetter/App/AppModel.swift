@@ -508,7 +508,8 @@ final class AppModel {
     private(set) var composer: Composer?
     /// A just-sent message still inside its undo window.
     private(set) var pendingSend: PendingSend?
-    static let undoWindow: Duration = .seconds(5)
+    /// How long Undo stays available after sending, archiving or deleting (tests shorten it).
+    nonisolated(unsafe) static var undoWindow: Duration = .seconds(5)
 
     private var pendingSendTask: Task<Void, Never>?
     private var undoSnapshot: Composer?

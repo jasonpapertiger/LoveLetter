@@ -1,0 +1,228 @@
+import SwiftData
+import XCTest
+@testable import LoveLetter
+
+/// AppModel on an in-memory demo store: triage and send undo windows, drafts, recipients.
+@MainActor
+final class ModelFlowTests: XCTestCase {
+    private var container: ModelContainer!
+    private var model: AppModel!
+
+    override func setUp() async throws {
+        AppModel.undoWindow = .milliseconds(250)
+        container = try ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self, ReplyDraft.self,
+                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        model = AppModel(container: container)
+    }
+
+    override func tearDown() async throws {
+        AppModel.undoWindow = .seconds(5)
+        model = nil
+        container = nil
+    }
+
+    private func key(_ id: String, _ account: String = DemoData.personal) -> String { MailThread.key(account, id) }
+    private func thread(_ key: String) -> MailThread? {
+        try? container.mainContext.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.key == key })).first
+    }
+    private func inboxUnread(_ account: String = DemoData.personal) -> Int {
+        let labelKey = MailLabel.key(account, "INBOX")
+        return (try? container.mainContext.fetch(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == labelKey })).first?.unreadCount) ?? -1
+    }
+    private func wait(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+
+    // MARK: Triage
+
+    func testArchiveUndoRestoresLabelsAndUnread() {
+        let lisbon = key("demo-5")
+        let before = inboxUnread()
+        XCTAssertTrue(thread(lisbon)!.isUnread)
+        model.triage(.archive, lisbon, next: nil)
+        XCTAssertFalse(thread(lisbon)!.labelIds.contains("INBOX"))
+        XCTAssertEqual(inboxUnread(), before - 1)
+        model.undoTriage()
+        XCTAssertTrue(thread(lisbon)!.labelIds.contains("INBOX"))
+        XCTAssertEqual(inboxUnread(), before)
+        XCTAssertNil(model.pendingTriage)
+    }
+
+    func testRepeatedTriageOnSameThreadIsIgnored() {
+        let lisbon = key("demo-5")
+        model.triage(.delete, lisbon, next: nil)
+        let labels = thread(lisbon)!.labelIds
+        model.triage(.delete, lisbon, next: nil)
+        XCTAssertEqual(thread(lisbon)!.labelIds, labels, "no double TRASH, no state change")
+        XCTAssertEqual(labels.filter { $0 == "TRASH" }.count, 1)
+        model.undoTriage()
+        XCTAssertTrue(thread(lisbon)!.labelIds.contains("INBOX"))
+        XCTAssertFalse(thread(lisbon)!.labelIds.contains("TRASH"))
+    }
+
+    func testSecondTriageCommitsTheFirst() {
+        model.triage(.archive, key("demo-1"), next: nil)
+        model.triage(.archive, key("demo-3"), next: nil)
+        XCTAssertEqual(model.pendingTriage?.threadKey, key("demo-3"))
+        model.undoTriage()
+        XCTAssertFalse(thread(key("demo-1"))!.labelIds.contains("INBOX"), "the first archive stays done")
+        XCTAssertTrue(thread(key("demo-3"))!.labelIds.contains("INBOX"))
+    }
+
+    func testTriageOfOpenThreadMovesOnAndUndoReturns() {
+        model.showThread(key("demo-1"))
+        model.triage(.archive, key("demo-1"), next: key("demo-3"))
+        XCTAssertEqual(model.selectedThreadKey, key("demo-3"))
+        model.showThread(key("demo-7"))
+        model.undoTriage()
+        XCTAssertEqual(model.selectedThreadKey, key("demo-1"))
+    }
+
+    func testUndoWindowExpires() async {
+        model.triage(.archive, key("demo-1"), next: nil)
+        await wait(450)
+        XCTAssertNil(model.pendingTriage)
+        model.undoTriage()
+        XCTAssertFalse(thread(key("demo-1"))!.labelIds.contains("INBOX"), "undo after the window does nothing")
+    }
+
+    func testStarAndUnreadToggles() {
+        let k = key("demo-3")
+        let before = inboxUnread()
+        let wasUnread = thread(k)!.isUnread
+        model.toggleUnread(k)
+        XCTAssertEqual(thread(k)!.isUnread, !wasUnread)
+        XCTAssertEqual(inboxUnread(), before + (wasUnread ? -1 : 1))
+        model.toggleUnread(k)
+        XCTAssertEqual(inboxUnread(), before)
+        model.toggleStar(k); XCTAssertTrue(thread(k)!.isStarred)
+        model.toggleStar(k); XCTAssertFalse(thread(k)!.isStarred)
+    }
+
+    // MARK: Composing
+
+    func testReplyRecipientsAndSubjects() {
+        model.showThread(key("demo-1"))
+        model.startComposer(.reply)
+        XCTAssertEqual(model.composer?.recipientSummary, "To Mara Ellison")
+        XCTAssertEqual(model.composer?.subject, "Re: Sunday dinner?")
+        model.discardComposer()
+        model.startComposer(.forward)
+        XCTAssertEqual(model.composer?.toText, "")
+        XCTAssertEqual(model.composer?.subject, "Fwd: Sunday dinner?")
+        XCTAssertNotNil(model.composer?.quotedText)
+        model.discardComposer()
+    }
+
+    func testReplyWaitsForMessages() {
+        model.showThread(key("demo-1"))
+        model.closeThread()
+        model.startComposer(.reply)
+        XCTAssertNil(model.composer, "no thread, no reply")
+    }
+
+    func testDraftSurvivesRelaunch() {
+        model.showThread(key("demo-1"))
+        model.startComposer(.reply)
+        model.setComposerBody(RichText(runs: [.init(text: "Rye it is.")]))
+        model.collapseComposer()
+        XCTAssertTrue(thread(key("demo-1"))!.hasDraft)
+
+        let relaunched = AppModel(container: container)
+        relaunched.showThread(key("demo-1"))
+        relaunched.startComposer(.reply)
+        XCTAssertEqual(relaunched.composer?.body.string, "Rye it is.")
+        relaunched.discardComposer()
+        XCTAssertFalse(thread(key("demo-1"))!.hasDraft)
+    }
+
+    func testBlankReplyLeavesNoDraftButNewMessageSubjectDoes() {
+        model.showThread(key("demo-1"))
+        model.startComposer(.reply)
+        model.collapseComposer()
+        XCTAssertFalse(thread(key("demo-1"))!.hasDraft)
+
+        model.startNewMessage()
+        model.setComposerSubject("Just a subject")
+        model.collapseComposer()
+        model.startNewMessage()
+        XCTAssertEqual(model.composer?.subject, "Just a subject")
+        model.discardComposer()
+    }
+
+    func testSendThenUndoRestoresComposer() async {
+        model.showThread(key("demo-1"))
+        let before = model.openThread?.messages.count ?? 0
+        model.startComposer(.reply)
+        model.setComposerBody(RichText(runs: [.init(text: "See you at five.")]))
+        model.sendComposer()
+        XCTAssertEqual(model.openThread?.messages.count, before + 1)
+        XCTAssertNotNil(model.pendingSend)
+        model.undoSend()
+        XCTAssertEqual(model.openThread?.messages.count, before)
+        XCTAssertEqual(model.composer?.body.string, "See you at five.")
+        model.discardComposer()
+    }
+
+    func testSecondSendDeliversTheFirst() async {
+        model.showThread(key("demo-1"))
+        model.startComposer(.reply)
+        model.setComposerBody(RichText(runs: [.init(text: "First")]))
+        model.sendComposer()
+
+        model.showThread(key("demo-7"))
+        model.startComposer(.reply)
+        model.setComposerBody(RichText(runs: [.init(text: "Second")]))
+        model.sendComposer()
+        await wait(600)
+
+        XCTAssertNil(model.pendingSend)
+        XCTAssertEqual(thread(key("demo-1"))!.messageCount, 4, "the first reply was delivered, not dropped")
+        XCTAssertEqual(thread(key("demo-7"))!.messageCount, 3)
+    }
+
+    func testUndoIsGoneOnceDeliveryStarts() async {
+        model.showThread(key("demo-1"))
+        model.startComposer(.reply)
+        model.setComposerBody(RichText(runs: [.init(text: "Hello")]))
+        model.sendComposer()
+        await wait(450)
+        XCTAssertNil(model.pendingSend)
+        model.undoSend()
+        XCTAssertNil(model.composer, "undo after delivery does nothing")
+    }
+
+    func testNewMessageGoesToSent() async {
+        model.startNewMessage()
+        model.setComposerRecipients(to: "Lena Fischer <lena@example.com>")
+        model.setComposerSubject("Specimens")
+        model.setComposerBody(RichText(runs: [.init(text: "Italic at 17?")]))
+        model.sendComposer()
+        await wait(600)
+        let sent = (try? container.mainContext.fetch(FetchDescriptor<MailThread>()))?.filter {
+            $0.labelIds.contains("SENT") && $0.subject == "Specimens"
+        } ?? []
+        XCTAssertEqual(sent.count, 1)
+    }
+
+    func testMIMEUsesSenderName() throws {
+        model.setDisplayName("Zo\u{00EB} Ellison", for: DemoData.personal)
+        let composer = Composer(threadKey: "k", accountEmail: DemoData.personal, mode: .reply, subject: "Re: x",
+                                inReplyTo: "<a@b>", references: nil, quotedText: nil,
+                                to: [EmailContact(name: "Mara", address: "mara@example.com")], cc: [])
+        let message = try model.buildMessage(composer)
+        XCTAssertTrue(message.from.hasPrefix("=?UTF-8?B?"))
+        XCTAssertTrue(message.from.hasSuffix("<me@example.com>"))
+    }
+
+    // MARK: Search
+
+    func testSearchSnapshotFollowsTheStore() {
+        let all = (try? container.mainContext.fetch(FetchDescriptor<MailThread>())) ?? []
+        let snapshot = SearchSnapshot()
+        let hits = snapshot.matches(all, dataVersion: 0, matcher: SearchMatcher("lisbon"), remote: [])
+        XCTAssertEqual(hits.map { all[$0].subject }, ["Lisbon in March"])
+        thread(key("demo-5"))!.subject = "Porto in May"
+        XCTAssertEqual(snapshot.matches(all, dataVersion: 0, matcher: SearchMatcher("lisbon"), remote: []).count, 1,
+                       "same version: still the cached snapshot")
+        XCTAssertEqual(snapshot.matches(all, dataVersion: 1, matcher: SearchMatcher("lisbon"), remote: []).count, 0)
+    }
+}

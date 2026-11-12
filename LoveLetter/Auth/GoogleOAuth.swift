@@ -44,12 +44,7 @@ enum GoogleOAuth {
         await MainActor.run { _ = NSWorkspace.shared.open(authURL) }
 
         let redirect = try await server.waitForRedirect()
-        let items = URLComponents(url: redirect, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
-
-        if let error = value("error") { throw AuthError.denied(error) }
-        guard value("state") == state else { throw AuthError.stateMismatch }
-        guard let code = value("code") else { throw AuthError.badResponse("No authorization code") }
+        let code = try authorizationCode(from: redirect, expectedState: state)
 
         let response = try await tokenRequest([
             "code": code,
@@ -69,6 +64,16 @@ enum GoogleOAuth {
             expiresAt: Date().addingTimeInterval(TimeInterval(response.expires_in))
         )
         return SignInResult(email: email.lowercased(), tokens: tokens)
+    }
+
+    /// The authorization code from the loopback redirect, after checking `state` (CSRF) and errors.
+    static func authorizationCode(from redirect: URL, expectedState: String) throws -> String {
+        let items = URLComponents(url: redirect, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        if let error = value("error") { throw AuthError.denied(error) }
+        guard let state = value("state"), state == expectedState else { throw AuthError.stateMismatch }
+        guard let code = value("code"), !code.isEmpty else { throw AuthError.badResponse("No authorization code") }
+        return code
     }
 
     /// Exchanges the refresh token for a new access token.
@@ -133,7 +138,7 @@ enum GoogleOAuth {
             .joined(separator: "&")
     }
 
-    private static func emailFromIDToken(_ token: String) -> String? {
+    static func emailFromIDToken(_ token: String) -> String? {
         let parts = token.split(separator: ".")
         guard parts.count >= 2,
               let data = Data(base64URLEncoded: String(parts[1])),

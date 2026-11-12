@@ -4,11 +4,21 @@ import Foundation
 actor TokenProvider {
     static let shared = TokenProvider()
 
+    typealias Refresher = @Sendable (OAuthTokens, String) async throws -> OAuthTokens
+
     private var cache: [String: OAuthTokens] = [:]
     private var inFlight: [String: Task<OAuthTokens, Error>] = [:]
+    private let refresher: Refresher
+    /// Tests run without the Keychain (memory only).
+    private let usesKeychain: Bool
+
+    init(refresher: @escaping Refresher = { try await GoogleOAuth.refresh($0, email: $1) }, usesKeychain: Bool = true) {
+        self.refresher = refresher
+        self.usesKeychain = usesKeychain
+    }
 
     func store(_ tokens: OAuthTokens, for email: String) throws {
-        try KeychainStore.save(tokens, for: email)
+        if usesKeychain { try KeychainStore.save(tokens, for: email) }
         cache[email] = tokens
     }
 
@@ -24,7 +34,7 @@ actor TokenProvider {
     }
 
     func accessToken(for email: String, forceRefresh: Bool = false) async throws -> String {
-        guard let current = cache[email] ?? KeychainStore.load(for: email) else {
+        guard let current = cache[email] ?? (usesKeychain ? KeychainStore.load(for: email) : nil) else {
             throw AuthError.signedOut(email)
         }
         cache[email] = current
@@ -34,12 +44,13 @@ actor TokenProvider {
         if let task = inFlight[email] {
             return try await task.value.accessToken
         }
-        let task = Task { try await GoogleOAuth.refresh(current, email: email) }
+        let refresher = refresher
+        let task = Task { try await refresher(current, email) }
         inFlight[email] = task
         defer { inFlight[email] = nil }
 
         let fresh = try await task.value
-        try KeychainStore.save(fresh, for: email)
+        if usesKeychain { try KeychainStore.save(fresh, for: email) }
         cache[email] = fresh
         return fresh.accessToken
     }
