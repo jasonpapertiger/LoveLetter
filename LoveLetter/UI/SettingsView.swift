@@ -69,7 +69,7 @@ struct ReadingSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsHeading(text: "Reading")
-            ReadingControls().frame(maxWidth: 320, alignment: .leading)
+            ReadingControls(showsPaperTexture: true).frame(maxWidth: 320, alignment: .leading)
         }
     }
 }

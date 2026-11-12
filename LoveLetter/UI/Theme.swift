@@ -335,6 +335,13 @@ enum Theme {
     static let cardInset: CGFloat = 14
     static let cardGap: CGFloat = 12
     /// Swipe a card past this fraction of its width (or flick it) to archive / delete.
+    /// Paper grain: strength 0...10 to layer opacity. Light multiplies a warm brown at ~1% per step; dark soft-lights
+    /// a warm tone a little stronger, since grain reads less on dark paper.
+    static func paperGrainOpacity(strength: Double, dark: Bool) -> Float {
+        guard strength.isFinite, strength > 0 else { return 0 }
+        return Float(min(strength, 10) * (dark ? 0.0133 : 0.01))
+    }
+
     static let swipeCommitFraction: CGFloat = 0.35
     /// Points per scroll event that count as a flick.
     static let swipeFlickSpeed: CGFloat = 18
@@ -530,6 +537,8 @@ struct Palette {
     let scrim: Color
     /// Settings' section list: the page tone, a touch deeper.
     let navTint: Color
+    /// Paper grain tint: a warm brown in light, a warm tan in dark.
+    let grainTint: NSColor
 
     static let warmthRange: ClosedRange<Double> = 0...24
 
@@ -567,7 +576,8 @@ struct Palette {
                                             : RGB(0xF6E38A).mix(RGB(0xF2D774), t)).color,
                        scrim: darkMode ? bg.mix(RGB(0x000000), 0.5).color.opacity(0.35)
                                        : bg.mix(tones.shade, 0.75).color.opacity(0.2),
-                       navTint: darkMode ? bg.mix(RGB(0x000000), 0.18).color : bg.mix(tones.shade, 0.12).color)
+                       navTint: darkMode ? bg.mix(RGB(0x000000), 0.18).color : bg.mix(tones.shade, 0.12).color,
+                       grainTint: darkMode ? tones.lift.nsColor : RGB(0x6B4E2E).mix(tones.shade, 0.3).nsColor)
     }
 
     /// How far surfaces lift toward the warm-white (light) / warm-tan (dark) tone. Resting cards, then hover and
@@ -647,6 +657,7 @@ private struct RGB {
         RGB(r: r + (other.r - r) * t, g: g + (other.g - g) * t, b: b + (other.b - b) * t)
     }
     var color: Color { Color(.sRGB, red: r, green: g, blue: b) }
+    var nsColor: NSColor { NSColor(srgbRed: r, green: g, blue: b, alpha: 1) }
     var hex: String {
         String(format: "#%02X%02X%02X", Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()))
     }

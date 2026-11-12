@@ -90,6 +90,12 @@ struct MailView: View {
                         y: trafficLightCenterY - Theme.chromeControlHeight / 2)
         }
         .overlay { panels }
+        // A very faint paper grain over everything, panels included (fixed to the window, ignores the mouse).
+        .overlay {
+            PaperGrainOverlay(strength: model.reader.paperTexture, tint: palette.grainTint, dark: model.reader.darkMode)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .background(TrafficLightReader { centerY, maxX in
             trafficLightCenterY = centerY
             trafficLightMaxX = maxX

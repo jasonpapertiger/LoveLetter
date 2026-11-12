@@ -283,6 +283,36 @@ enum LayoutProbe {
                     log.notice("screen \(url.path, privacy: .public)")
                 }
             }
+            // Paper grain at a few strengths, with 4x crops of the reading text and a list card.
+            let savedTexture = model.reader.paperTexture
+            model.showThread(MailThread.key(DemoData.personal, "demo-1"))
+            for strength in (dark ? [3.0] : [0.0, 3, 6]) {
+                model.setPaperTexture(strength)
+                for _ in 0..<3 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.3)) }
+                guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
+                host.cacheDisplay(in: host.bounds, to: rep)
+                let name = "paper-\(Int(strength))-\(dark ? "dark" : "light")"
+                try? rep.representation(using: .png, properties: [:])?.write(to: directory.appendingPathComponent("\(name).png"))
+                let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+                for (label, rect) in [("text", CGRect(x: 640, y: 420, width: 180, height: 90)),
+                                      ("card", CGRect(x: 230, y: 70, width: 180, height: 90))] {
+                    let pixels = CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale)
+                    guard let full = rep.cgImage, let cropped = full.cropping(to: pixels) else { continue }
+                    let zoomed = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(pixels.width * 2), pixelsHigh: Int(pixels.height * 2),
+                                                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                  colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: zoomed)
+                    NSGraphicsContext.current?.imageInterpolation = .none
+                    NSImage(cgImage: cropped, size: pixels.size)
+                        .draw(in: NSRect(x: 0, y: 0, width: pixels.width * 2, height: pixels.height * 2))
+                    NSGraphicsContext.restoreGraphicsState()
+                    try? zoomed.representation(using: .png, properties: [:])?
+                        .write(to: directory.appendingPathComponent("\(name)-\(label)-4x.png"))
+                }
+                log.notice("screen \(name, privacy: .public)")
+            }
+            model.setPaperTexture(savedTexture)
             model.showThread(MailThread.key(DemoData.personal, "demo-1"))
             shot("conversation-collapsed")
             model.showThread(MailThread.key(DemoData.personal, "demo-15"))

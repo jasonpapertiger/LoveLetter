@@ -240,8 +240,9 @@ struct ReaderSettingsPanel: View {
     }
 }
 
-/// Dark Mode, Warmth and Text size. Shared by the "Aa" panel and Settings > Reading.
+/// Dark Mode, Warmth and Text size (and, in Settings, Paper texture). Shared by the "Aa" panel and Settings > Reading.
 struct ReadingControls: View {
+    var showsPaperTexture = false
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
 
@@ -272,6 +273,15 @@ struct ReadingControls: View {
             ReaderSlider(value: Binding(get: { model.reader.bodySize }, set: { model.setTextSize($0) }),
                          range: ReaderSettings.bodySizeRange, label: "Text size")
                 .padding(.top, 14)
+            if showsPaperTexture {
+                Text("Paper texture")
+                    .font(Theme.bodyStrong)
+                    .foregroundStyle(palette.fg)
+                    .padding(.top, 12)
+                ReaderSlider(value: Binding(get: { model.reader.paperTexture }, set: { model.setPaperTexture($0) }),
+                             range: ReaderSettings.paperTextureRange, label: "Paper texture")
+                    .padding(.top, 14)
+            }
         }
     }
 }

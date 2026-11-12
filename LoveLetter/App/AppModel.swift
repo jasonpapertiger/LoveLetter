@@ -1100,6 +1100,7 @@ final class AppModel {
     func decreaseTextSize() { reader.decreaseSize() }
     func setTextSize(_ size: Double) { reader.setBodySize(size) }
     func setWarmth(_ warmth: Double) { reader.setWarmth(warmth) }
+    func setPaperTexture(_ value: Double) { reader.setPaperTexture(value) }
     func toggleDarkMode() { reader.darkMode.toggle() }
 
     // MARK: - Private
