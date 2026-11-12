@@ -92,6 +92,10 @@ enum Theme {
     /// Sidebar's refresh glyph: its right edge lines up with the thread cards' right inset (14pt; button frame adds 7).
     static let chromeSidebarTrailingInset: CGFloat = 7
     static let chromeControlHeight: CGFloat = 22
+    // In-window panels
+    static let panelRadius: CGFloat = 14
+    static let panelGap: CGFloat = 6
+    static let panelEdgeInset: CGFloat = 14
     /// Gap between the traffic lights and the sidebar toggle.
     static let sidebarToggleGap: CGFloat = 10
     /// "Aa" in the reading pane is centered here (points from the top), set by eye: lower than the traffic lights.
@@ -162,6 +166,10 @@ enum Motion {
     static func page(_ reduceMotion: Bool) -> AnyTransition {
         reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 8)),
                                               removal: .opacity.combined(with: .offset(y: -8)))
+    }
+    /// In-window panels ("Aa", accounts): grow from their anchor corner and fade.
+    static func panel(_ reduceMotion: Bool, anchor: UnitPoint) -> AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: anchor))
     }
     /// Thread list rows inserted or removed.
     static func listRow(_ reduceMotion: Bool) -> AnyTransition {
@@ -779,5 +787,46 @@ extension View {
                 .fill(isSelected ? palette.cardSelected : isHovered ? palette.cardHover : restingFill)
                 .overlay(shape.strokeBorder(isSelected ? palette.outline : .clear, lineWidth: 1))
         )
+    }
+}
+
+extension View {
+    /// In-window panel surface: the selected-card fill and warm outline, rounded, no shadow.
+    func panelSurface(_ palette: Palette) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous)
+        return background(shape.fill(palette.cardSelected))
+            .overlay(shape.strokeBorder(palette.outline, lineWidth: 1))
+    }
+}
+
+/// A chrome glyph that turns into an X while its panel is open: crossfade with a slight rotation.
+struct MorphingGlyph<Closed: View>: View {
+    let isOpen: Bool
+    @ViewBuilder let closed: Closed
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            closed
+                .opacity(isOpen ? 0 : 1)
+                .rotationEffect(.degrees(isOpen || reduceMotion ? 0 : 0) + .degrees(isOpen && !reduceMotion ? 45 : 0))
+            Image(systemName: "xmark")
+                .font(.system(size: 11, weight: .medium))
+                .opacity(isOpen ? 1 : 0)
+                .rotationEffect(.degrees(isOpen || reduceMotion ? 0 : -45))
+        }
+        .animation(Motion.flow(reduceMotion), value: isOpen)
+    }
+}
+
+/// Invisible button that closes the open panel on Esc.
+struct PanelEscapeCatcher: View {
+    let close: () -> Void
+    var body: some View {
+        Button("Close", action: close)
+            .keyboardShortcut(.cancelAction)
+            .frame(width: 0, height: 0)
+            .opacity(0)
+            .accessibilityHidden(true)
     }
 }

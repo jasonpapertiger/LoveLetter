@@ -14,6 +14,10 @@ final class AppModel {
     /// The conversation in the reading pane, once a thread is selected.
     var openThread: OpenThread?
     let reader = ReaderSettings()
+    /// The in-window panel that's open, if any ("Aa" reading settings, or accounts from the gear).
+    enum FloatingPanel { case reader, accounts }
+    private(set) var openPanel: FloatingPanel?
+
     /// Whether the left sidebar is hidden. Persisted.
     private(set) var isSidebarCollapsed = UserDefaults.standard.bool(forKey: "SidebarCollapsed")
     /// Sidebar sections the user has collapsed ("unified" or an account email). Persisted.
@@ -131,7 +135,11 @@ final class AppModel {
 
     func isCollapsed(_ section: String) -> Bool { collapsedSections.contains(section) }
 
+    func togglePanel(_ panel: FloatingPanel) { openPanel = openPanel == panel ? nil : panel }
+    func closePanel() { openPanel = nil }
+
     func toggleSidebar() {
+        if openPanel == .accounts { openPanel = nil }
         isSidebarCollapsed.toggle()
         UserDefaults.standard.set(isSidebarCollapsed, forKey: "SidebarCollapsed")
     }

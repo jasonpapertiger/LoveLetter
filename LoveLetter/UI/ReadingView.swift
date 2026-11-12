@@ -109,18 +109,16 @@ struct MessageView: View {
 /// A quiet "Aa" button that opens the reading settings, laid out like a Kindle quick-settings panel.
 struct ReaderControls: View {
     @Environment(AppModel.self) private var model
-    @State private var showsSettings = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button("Aa") { showsSettings.toggle() }
-            .buttonStyle(ReaderControlButtonStyle())
-            .help("Reading settings")
-            .accessibilityLabel("Reading settings")
-            .popover(isPresented: $showsSettings, arrowEdge: .bottom) {
-                ReaderSettingsPanel()
-                    .environment(\.palette, model.reader.palette)
-                    .preferredColorScheme(model.reader.palette.colorScheme)
-            }
+        let isOpen = model.openPanel == .reader
+        Button { withAnimation(Motion.flow(reduceMotion)) { model.togglePanel(.reader) } } label: {
+            MorphingGlyph(isOpen: isOpen) { Text("Aa") }
+        }
+        .buttonStyle(ReaderControlButtonStyle())
+        .help(isOpen ? "Close reading settings" : "Reading settings")
+        .accessibilityLabel(isOpen ? "Close reading settings" : "Reading settings")
     }
 }
 
@@ -158,7 +156,6 @@ struct ReaderSettingsPanel: View {
         }
         .padding(20)
         .frame(width: 300)
-        .background(palette.paper)
     }
 }
 

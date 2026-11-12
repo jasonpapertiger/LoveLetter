@@ -45,7 +45,21 @@ enum LayoutProbe {
                 .joined(separator: "; ")
             log.notice("sidebar \(state, privacy: .public): \(line, privacy: .public)")
         }
-        if !initiallyCollapsed { model.toggleSidebar() } // restore the saved state
+        // Panels at the minimum window size: both must sit fully inside 900x560.
+        if model.isSidebarCollapsed { model.toggleSidebar() }
+        host.frame = NSRect(x: 0, y: 0, width: 900, height: 560)
+        window.setContentSize(host.frame.size)
+        for panel in [AppModel.FloatingPanel.reader, .accounts] {
+            model.togglePanel(panel)
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let name = panel == .reader ? "readerPanel" : "accountsPanel"
+            let frame = frames[name] ?? .null
+            let inside = NSRect(x: 0, y: 0, width: 900, height: 560).contains(frame)
+            log.notice("panel \(name, privacy: .public) at 900x560: \(NSStringFromRect(frame), privacy: .public) inside window \(inside)")
+            model.closePanel()
+        }
+        if initiallyCollapsed != model.isSidebarCollapsed { model.toggleSidebar() } // restore the saved state
     }
 
     @MainActor

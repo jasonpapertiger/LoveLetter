@@ -136,18 +136,19 @@ struct SidebarRow: View {
 
 /// Quiet gear at the bottom of the sidebar; opens the accounts panel.
 struct AccountsButton: View {
-    @State private var showsPanel = false
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button { showsPanel.toggle() } label: {
-            Image(systemName: "gearshape").font(.system(size: 13, weight: .regular))
+        let isOpen = model.openPanel == .accounts
+        Button { withAnimation(Motion.flow(reduceMotion)) { model.togglePanel(.accounts) } } label: {
+            MorphingGlyph(isOpen: isOpen) {
+                Image(systemName: "gearshape").font(.system(size: 13, weight: .regular))
+            }
         }
         .buttonStyle(ReaderControlButtonStyle())
-        .help("Accounts and settings")
-        .accessibilityLabel("Accounts and settings")
-        .popover(isPresented: $showsPanel, arrowEdge: .top) {
-            AccountsPanel()
-        }
+        .help(isOpen ? "Close" : "Accounts and settings")
+        .accessibilityLabel(isOpen ? "Close accounts and settings" : "Accounts and settings")
     }
 }
 
@@ -157,8 +158,9 @@ struct AccountsPanel: View {
     @Query(sort: \MailAccount.addedAt) private var accounts: [MailAccount]
     @State private var pendingRemoval: String?
 
+    @Environment(\.palette) private var palette
+
     var body: some View {
-        let palette = model.reader.palette
         VStack(alignment: .leading, spacing: 0) {
             Button("Add account\u{2026}") { model.addAccount() }
                 .buttonStyle(QuietButtonStyle())
@@ -178,9 +180,6 @@ struct AccountsPanel: View {
         }
         .padding(12)
         .frame(width: 280, alignment: .leading)
-        .background(palette.paper)
-        .environment(\.palette, palette)
-        .preferredColorScheme(palette.colorScheme)
         .confirmationDialog("Remove \(pendingRemoval ?? "")?",
                             isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } })) {
             Button("Remove", role: .destructive) {

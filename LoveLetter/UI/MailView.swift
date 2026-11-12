@@ -70,6 +70,7 @@ struct MailView: View {
                 .offset(x: trafficLightMaxX + Theme.sidebarToggleGap,
                         y: trafficLightCenterY - Theme.chromeControlHeight / 2)
         }
+        .overlay { panels }
         .background(TrafficLightReader { centerY, maxX in
             trafficLightCenterY = centerY
             trafficLightMaxX = maxX
@@ -80,6 +81,45 @@ struct MailView: View {
         #if DEBUG
         .modifier(LayoutProbe.FrameLogger(name: "window"))
         #endif
+    }
+
+    /// The open in-window panel, over a transparent catcher that closes it on any outside click
+    /// (that click does nothing else). Esc closes too.
+    @ViewBuilder
+    private var panels: some View {
+        let close = { withAnimation(Motion.flow(reduceMotion)) { model.closePanel() } }
+        ZStack {
+            if model.openPanel != nil {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: close)
+                    .accessibilityHidden(true)
+            }
+            if model.openPanel == .reader {
+                ReaderSettingsPanel()
+                    .panelSurface(palette)
+                    #if DEBUG
+                    .modifier(LayoutProbe.FrameLogger(name: "readerPanel"))
+                    #endif
+                    .background(PanelEscapeCatcher(close: close))
+                    .padding(.top, Theme.readerControlsCenterY + Theme.chromeControlHeight / 2 + Theme.panelGap)
+                    .padding(.trailing, Theme.panelEdgeInset)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .transition(Motion.panel(reduceMotion, anchor: .topTrailing))
+            }
+            if model.openPanel == .accounts {
+                AccountsPanel()
+                    .panelSurface(palette)
+                    #if DEBUG
+                    .modifier(LayoutProbe.FrameLogger(name: "accountsPanel"))
+                    #endif
+                    .background(PanelEscapeCatcher(close: close))
+                    .padding(.leading, Theme.panelEdgeInset)
+                    .padding(.bottom, Theme.columnBottomInset + Theme.sidebarFooterHeight + Theme.panelGap)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .transition(Motion.panel(reduceMotion, anchor: .bottomLeading))
+            }
+        }
     }
 
     /// The refresh arrow lives in the sidebar's strip, or the list's when the sidebar is hidden, and glides between them.
