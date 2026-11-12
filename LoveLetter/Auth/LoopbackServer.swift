@@ -9,6 +9,8 @@ final class LoopbackServer: @unchecked Sendable {
     private var continuation: CheckedContinuation<URL, Error>?
     private var pendingResult: Result<URL, Error>?
     private var finished = false
+    /// Whether `start()` has returned; only touched on `queue` (where the state handler runs).
+    private var startResumed = false
 
     init() throws {
         let params = NWParameters.tcp
@@ -19,18 +21,17 @@ final class LoopbackServer: @unchecked Sendable {
     /// Starts listening and returns the bound port.
     func start() async throws -> UInt16 {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<UInt16, Error>) in
-            var resumed = false
             listener.stateUpdateHandler = { [weak self] state in
                 guard let self else { return }
                 switch state {
                 case .ready:
-                    if !resumed, let port = self.listener.port?.rawValue {
-                        resumed = true
+                    if !self.startResumed, let port = self.listener.port?.rawValue {
+                        self.startResumed = true
                         cont.resume(returning: port)
                     }
                 case .failed(let error):
-                    if !resumed {
-                        resumed = true
+                    if !self.startResumed {
+                        self.startResumed = true
                         cont.resume(throwing: error)
                     } else {
                         self.finish(.failure(error))

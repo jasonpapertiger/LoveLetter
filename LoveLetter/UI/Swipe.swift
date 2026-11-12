@@ -120,6 +120,11 @@ struct SwipeScrollMonitor: NSViewRepresentable {
         controller.onCommit = commit
     }
 
+    /// The commit closure captures the list (and its query results); drop it with the list, or it keeps them alive.
+    static func dismantleNSView(_ view: MonitorView, coordinator: ()) {
+        view.controller?.onCommit = nil
+    }
+
     final class MonitorView: NSView {
         weak var controller: SwipeController?
         private var monitor: Any?
@@ -136,7 +141,10 @@ struct SwipeScrollMonitor: NSViewRepresentable {
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
                 guard let self, event.window === self.window else { return event }
-                return MainActor.assumeIsolated { self.handle(event) }
+                // Local event monitors run on the main thread.
+                let box = EventBox(event: event)
+                let used = MainActor.assumeIsolated { self.handle(box.event) }
+                return used ? nil : event
             }
         }
 
@@ -145,14 +153,15 @@ struct SwipeScrollMonitor: NSViewRepresentable {
         }
 
         @MainActor
-        private func handle(_ event: NSEvent) -> NSEvent? {
+        /// Whether the event was used (and should be swallowed).
+        private func handle(_ event: NSEvent) -> Bool {
             if !event.momentumPhase.isEmpty {
-                if event.momentumPhase.contains(.ended) || event.momentumPhase.contains(.cancelled) {
-                    defer { swallowingMomentum = false }
-                }
-                return swallowingMomentum ? nil : event
+                // The momentum after a horizontal swipe is swallowed through its last event.
+                let swallow = swallowingMomentum
+                if event.momentumPhase.contains(.ended) || event.momentumPhase.contains(.cancelled) { swallowingMomentum = false }
+                return swallow
             }
-            guard event.hasPreciseScrollingDeltas else { return event }
+            guard event.hasPreciseScrollingDeltas else { return false }
             if event.phase.contains(.began) {
                 // Only gestures that start over the list count (the hovered card may have just left).
                 let point = convert(event.locationInWindow, from: nil)
@@ -162,7 +171,7 @@ struct SwipeScrollMonitor: NSViewRepresentable {
                 lastDelta = 0
                 swallowingMomentum = false
             }
-            guard let key, let controller else { return event }
+            guard let key, let controller else { return false }
             // Follow the fingers whichever way the user's scroll direction is set.
             let dx = event.scrollingDeltaX * (event.isDirectionInvertedFromDevice ? 1 : -1)
             let dy = event.scrollingDeltaY
@@ -170,13 +179,13 @@ struct SwipeScrollMonitor: NSViewRepresentable {
             if horizontal == nil {
                 accumulated.width += dx
                 accumulated.height += dy
-                guard abs(accumulated.width) + abs(accumulated.height) > 6 else { return event }
+                guard abs(accumulated.width) + abs(accumulated.height) > 6 else { return false }
                 horizontal = abs(accumulated.width) > abs(accumulated.height) * 1.2
-                guard horizontal == true else { return event }
+                guard horizontal == true else { return false }
                 controller.move(key, by: accumulated.width)
-                return nil
+                return true
             }
-            guard horizontal == true else { return event }
+            guard horizontal == true else { return false }
 
             if event.phase.contains(.changed) {
                 controller.move(key, by: dx)
@@ -188,7 +197,7 @@ struct SwipeScrollMonitor: NSViewRepresentable {
                 self.key = nil
                 horizontal = nil
             }
-            return nil
+            return true
         }
     }
 }
@@ -224,4 +233,9 @@ struct ListKeyMonitor: NSViewRepresentable {
             if let monitor { NSEvent.removeMonitor(monitor) }
         }
     }
+}
+
+/// Carries an event into a main-actor closure from a monitor that is already on the main thread.
+private struct EventBox: @unchecked Sendable {
+    let event: NSEvent
 }

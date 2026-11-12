@@ -256,6 +256,14 @@ final class AppModel {
         }
     }
 
+    #if PERF || DEBUG
+    /// Profiling/tests: shows an arbitrary conversation.
+    func debugOpen(key: String, subject: String, messages: [ThreadMessage]) {
+        selectedThreadKey = key
+        openThread = OpenThread(key: key, subject: subject, messages: messages, isLoading: false)
+    }
+    #endif
+
     func closeThread() {
         if composer != nil { collapseComposer() }
         threadLoadTask?.cancel()
@@ -272,7 +280,12 @@ final class AppModel {
         let account = thread.accountEmail
         do {
             let remote = try await GmailClient(email: account).thread(id: thread.threadId, format: "full")
-            return (remote.messages ?? []).map { ThreadMessage(gmail: $0, me: account) }
+            // Decode and parse off the main thread, and sanitize HTML there too (big newsletters take a while).
+            return await Task.detached(priority: .userInitiated) {
+                let messages = (remote.messages ?? []).map { ThreadMessage(gmail: $0, me: account) }
+                for html in messages.compactMap(\.bodyHTML) { _ = HTMLSanitizer.prepared(html) }
+                return messages
+            }.value
         } catch is CancellationError {
             return []
         } catch let error as URLError where error.code == .cancelled {

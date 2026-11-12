@@ -95,6 +95,7 @@ struct ThreadListView: View {
         .background(ListKeyMonitor { handleKey($0) })
         .background(SwipeScrollMonitor(controller: swipe) { key, edge in commitSwipe(key, edge) })
         .onAppear { swipe.reduceMotion = reduceMotion }
+        .onDisappear { swipe.onCommit = nil }
     }
 
     /// A cheap identity for the list's contents (count + hash of the keys, no array copy) to animate on.

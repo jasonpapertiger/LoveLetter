@@ -167,6 +167,45 @@ enum PerfProbe {
         }
         model.discardComposer()
 
+        // Edge cases: a 50-message thread (emoji/RTL, long words), and a ~600 KB HTML email.
+        let long = (0..<50).map { i in
+            ThreadMessage(id: "long-\(i)", from: i % 2 == 0 ? "Mara Ellison \u{1F33F}" : "\u{0645}\u{0631}\u{064A}\u{0645}", to: "me",
+                          date: Date().addingTimeInterval(Double(i - 50) * 3600),
+                          bodyText: String(repeating: "A long paragraph with emoji \u{1F370} and \u{0627}\u{0644}\u{0639}\u{0631}\u{0628}\u{064A}\u{0629} text and Supercalifragilisticexpialidociouslylongwordwithoutbreaks. ", count: 6 + i % 5)
+                            + "\n\nSecond paragraph.")
+        }
+        let longOpen = time { model.debugOpen(key: "long", subject: String(repeating: "Very long subject ", count: 12), messages: long); render() }
+        settle()
+        log.notice("perf edge 50-message thread: open \(String(format: "%.1f", longOpen), privacy: .public) ms")
+        let rows = String(repeating: "<tr><td>Item with a long description</td><td align='right'>$1.00</td></tr>", count: 6000)
+        let huge = "<html><body><h1>Big</h1><table>\(rows)</table><img src='https://x.com/a.png'></body></html>"
+        let sanitizeMs = time { _ = HTMLSanitizer.prepared(huge) }
+        let hugeOpen = time {
+            model.debugOpen(key: "huge", subject: "Huge", messages: [ThreadMessage(id: "huge", from: "Big Shop", to: "me", date: Date(),
+                                                                                    bodyText: "Big", bodyHTML: huge)])
+            render()
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+        log.notice("perf edge \(huge.utf8.count / 1024) KB HTML: sanitize \(String(format: "%.1f", sanitizeMs), privacy: .public) ms, open \(String(format: "%.1f", hugeOpen), privacy: .public) ms")
+        model.closeThread()
+        settle()
+
+        // Memory while opening many threads (text and HTML), twice over the same set.
+        let beforeOpens = residentMemoryMB()
+        for round in 0..<2 {
+            for index in 0..<40 {
+                let account = index % 2 == 0 ? DemoData.personal : DemoData.work
+                model.showThread(MailThread.key(account, "stress-\(index)"))
+                render()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            }
+            // Let the thread crossfades finish (removed views live until their transition ends).
+            RunLoop.main.run(until: Date().addingTimeInterval(2))
+            settle()
+            log.notice("perf memory after opening 40 threads (round \(round + 1)): \(String(format: "%.0f", residentMemoryMB()), privacy: .public) MB (started at \(String(format: "%.0f", beforeOpens), privacy: .public) MB)")
+        }
+        model.closeThread()
+
         let memory = residentMemoryMB()
         log.notice("perf memory: \(String(format: "%.0f", memory), privacy: .public) MB resident")
         log.notice("perf done")
