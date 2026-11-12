@@ -5,6 +5,12 @@ import WebKit
 /// An HTML email, read in the app's typography: sanitized, JavaScript off, no network loads (remote images
 /// only after "Load images"), links open in the browser. Sized to its content so it flows in the thread.
 struct HTMLMessageView: View {
+    #if DEBUG
+    /// Layout probe: render designed mail in reader view (`-ForceReaderHTML YES`).
+    static let forceReader = UserDefaults.standard.bool(forKey: "ForceReaderHTML")
+    #else
+    static let forceReader = false
+    #endif
     let html: String
     let bodySize: Double
     @Environment(\.palette) private var palette
@@ -17,7 +23,7 @@ struct HTMLMessageView: View {
     var body: some View {
         let prepared = HTMLSanitizer.prepared(html)
         let hasRemoteImages = prepared.hasRemoteImages
-        let reader = readerOverride ?? !prepared.isDesigned
+        let reader = readerOverride ?? (Self.forceReader || !prepared.isDesigned)
         let variables = Theme.htmlVariables(palette: palette, size: bodySize)
         VStack(alignment: .leading, spacing: 12) {
             HTMLWebView(source: prepared.html, reader: reader, imagesAllowed: loadImages, variables: variables,

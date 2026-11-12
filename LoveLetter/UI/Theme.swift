@@ -160,7 +160,12 @@ enum Theme {
                 text-underline-offset: 0.18em; padding: 0 !important; border-radius: 0 !important; }
             img { max-width: 100% !important; height: auto !important; border-radius: 8px; }
             img[width="1"], img[height="1"] { display: none !important; }
-            table { width: auto !important; border: 0 !important; border-collapse: collapse !important; font-size: 0.92em !important; }
+            table { width: auto !important; border: 0 !important; border-collapse: collapse !important; font-size: 0.92em !important;
+                    margin-left: auto !important; margin-right: auto !important; }
+            /* A designed email's layout, narrower than the column, sits centred in it. */
+            body > div, body > center { margin-left: auto !important; margin-right: auto !important; }
+            /* Blocks that were only a picture (a background image or colour) are empty here: no gaps for them. */
+            div:empty, p:empty, span:empty, a:empty { display: none !important; }
             table table { width: 100% !important; }
             td, th { padding: 6px 12px 6px 0 !important; border: 0 !important; vertical-align: top; }
             /* Rules between rows only, so single-row layout tables stay invisible. */
