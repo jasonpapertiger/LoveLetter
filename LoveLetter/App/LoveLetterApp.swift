@@ -7,6 +7,7 @@ struct LoveLetterApp: App {
     @State private var model: AppModel
 
     init() {
+        BodySerif.register()
         do {
             container = try ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self)
         } catch {
@@ -29,6 +30,17 @@ struct LoveLetterApp: App {
             CommandGroup(after: .toolbar) {
                 Button("Refresh") { Task { await model.refresh() } }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
+                Divider()
+                Button("Bigger Text") { model.increaseTextSize() }
+                    .keyboardShortcut("+", modifiers: .command)
+                    .disabled(!model.reader.canIncreaseSize)
+                Button("Smaller Text") { model.decreaseTextSize() }
+                    .keyboardShortcut("-", modifiers: .command)
+                    .disabled(!model.reader.canDecreaseSize)
+                Divider()
+                Toggle("Dark Mode", isOn: Binding(get: { model.reader.darkMode },
+                                                  set: { _ in model.toggleDarkMode() }))
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
             }
         }
     }

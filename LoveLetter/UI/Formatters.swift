@@ -19,3 +19,15 @@ enum MailDateText {
         return full.string(from: date)
     }
 }
+
+extension MailDateText {
+    private static let readingFormatter: DateFormatter = {
+        let f = DateFormatter(); f.setLocalizedDateFormatFromTemplate("EEE MMM d jmm"); return f
+    }()
+
+    /// Reading pane header: "Today, 3:42 PM", or "Tue, Nov 3, 3:42 PM".
+    static func reading(_ date: Date) -> String {
+        if Calendar.current.isDateInToday(date) { return "Today, " + time.string(from: date) }
+        return readingFormatter.string(from: date)
+    }
+}

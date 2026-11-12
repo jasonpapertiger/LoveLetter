@@ -14,10 +14,11 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 900, minHeight: 560)
-        .background(Theme.bg)
-        .foregroundStyle(Theme.fg)
+        .background(palette.bg)
+        .foregroundStyle(palette.fg)
         .font(Theme.body)
-        .preferredColorScheme(.light)
+        .environment(\.palette, palette)
+        .preferredColorScheme(palette.colorScheme)
         .alert("Something went wrong", isPresented: errorShown) {
             Button("OK") {}
         } message: {
@@ -25,6 +26,8 @@ struct RootView: View {
         }
         .task { model.start() }
     }
+
+    private var palette: Palette { model.reader.palette }
 
     private var errorShown: Binding<Bool> {
         Binding(get: { model.lastError != nil }, set: { if !$0 { model.lastError = nil } })

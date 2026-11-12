@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Three panes separated by hairlines: sidebar, thread list, reading pane.
 struct MailView: View {
+    @Environment(\.palette) private var palette
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -20,8 +21,9 @@ struct MailView: View {
             Hairline(vertical: true)
             ReadingPane()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.paper)
         }
-        .background(Theme.bg)
+        .background(palette.bg)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if model.isSyncing {
@@ -31,26 +33,9 @@ struct MailView: View {
                         Image(systemName: "arrow.clockwise")
                     }
                     .buttonStyle(QuietButtonStyle())
-                    .foregroundStyle(Theme.muted)
+                    .foregroundStyle(palette.muted)
                 }
             }
-        }
-    }
-}
-
-struct ReadingPane: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        if model.selectedThreadKey == nil {
-            Text("No conversation selected")
-                .font(Theme.body)
-                .foregroundStyle(Theme.muted)
-        } else {
-            // Thread view lands in the next step.
-            Text("Thread view comes next")
-                .font(Theme.body)
-                .foregroundStyle(Theme.muted)
         }
     }
 }

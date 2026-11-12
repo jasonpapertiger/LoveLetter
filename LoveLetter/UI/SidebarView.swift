@@ -2,6 +2,7 @@ import SwiftData
 import SwiftUI
 
 struct SidebarView: View {
+    @Environment(\.palette) private var palette
     @Environment(AppModel.self) private var model
     @Query(sort: \MailAccount.addedAt) private var accounts: [MailAccount]
     @Query private var labels: [MailLabel]
@@ -37,14 +38,14 @@ struct SidebarView: View {
 
                 Button("Add account") { model.addAccount() }
                     .buttonStyle(QuietButtonStyle())
-                    .foregroundStyle(Theme.muted)
+                    .foregroundStyle(palette.muted)
                     .disabled(model.isSigningIn)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 12)
         }
         .scrollIndicators(.never)
-        .background(Theme.bg)
+        .background(palette.bg)
     }
 
     private var totalUnreadInbox: Int {
@@ -56,7 +57,7 @@ struct SidebarView: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack {
                 if title.contains("@") {
-                    Text(title).font(Theme.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(title).font(Theme.caption).foregroundStyle(palette.muted).lineLimit(1)
                 } else {
                     SectionLabel(text: title)
                 }
@@ -65,7 +66,7 @@ struct SidebarView: View {
                     Button("Sign in") { model.addAccount() }
                         .buttonStyle(.plain)
                         .font(Theme.caption)
-                        .foregroundStyle(Theme.alert)
+                        .foregroundStyle(palette.alert)
                 }
             }
             .padding(.horizontal, 10)
@@ -76,6 +77,7 @@ struct SidebarView: View {
 }
 
 struct SidebarRow: View {
+    @Environment(\.palette) private var palette
     let title: String
     let count: Int
     let isSelected: Bool
@@ -87,20 +89,20 @@ struct SidebarRow: View {
             HStack {
                 Text(title)
                     .font(Theme.body)
-                    .foregroundStyle(isSelected ? Theme.fg : Theme.fg.opacity(0.78))
+                    .foregroundStyle(isSelected ? palette.fg : palette.fg.opacity(0.78))
                     .lineLimit(1)
                 Spacer()
                 if count > 0 {
                     Text("\(count)")
                         .font(Theme.caption)
-                        .foregroundStyle(Theme.muted)
+                        .foregroundStyle(palette.muted)
                 }
             }
             .padding(.horizontal, 10)
             .frame(height: 28)
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(isSelected || hovering ? Theme.hover : .clear)
+                    .fill(isSelected || hovering ? palette.hover : .clear)
             )
             .contentShape(Rectangle())
         }

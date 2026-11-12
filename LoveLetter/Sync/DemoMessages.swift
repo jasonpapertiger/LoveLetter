@@ -1,0 +1,208 @@
+import Foundation
+
+/// Bodies for the demo threads seeded in `DemoData`. One script per thread id, oldest message first.
+extension DemoData {
+    private struct Line {
+        let from: String
+        let to: String
+        /// How long before the thread's last message this one was sent.
+        let hoursBefore: Double
+        let body: String
+    }
+
+    static func messages(threadId: String, lastDate: Date) -> [ThreadMessage] {
+        guard let script = scripts[threadId] else { return [] }
+        return script.enumerated().map { index, line in
+            ThreadMessage(id: "\(threadId)-\(index + 1)",
+                          from: line.from,
+                          to: line.to,
+                          date: lastDate.addingTimeInterval(-line.hoursBefore * 3600),
+                          bodyText: line.body)
+        }
+    }
+
+    private static let scripts: [String: [Line]] = [
+        "demo-1": [
+            Line(from: "Mara Ellison", to: "me", hoursBefore: 30, body: """
+            Hi love,
+
+            Are you around on Sunday? Dad keeps asking when we're all going to sit at the same table again, and I think he's right that it's been too long.
+
+            No pressure if the week is already full. I just wanted to ask before it gets away from us.
+            """),
+            Line(from: "me", to: "Mara Ellison", hoursBefore: 26, body: """
+            Sunday works. I can be there by five, maybe a little earlier if the trains behave.
+
+            Can I bring anything? I'm happy to make the bread again, or pick up something sweet from the bakery on the corner.
+            """),
+            Line(from: "Mara Ellison", to: "me", hoursBefore: 0, body: """
+            We're thinking of doing something simple this week. Soup, bread, and a long walk after if the weather holds.
+
+            Bread would be perfect. The rye from last time is still being talked about, so no pressure at all.
+
+            Five is lovely. Come hungry, and bring a warm coat in case we make it down to the river.
+            """),
+        ],
+        "demo-2": [
+            Line(from: "Theo Park", to: "me", hoursBefore: 20, body: """
+            Here's a first pass at the homepage copy. I leaned on the line about reading slowly, since that seemed to land in the workshop.
+
+            It's long right now. I'd rather cut from something too full than pad something too thin.
+            """),
+            Line(from: "Theo Park", to: "me", hoursBefore: 0, body: """
+            I tightened the opening and cut the third section entirely. Let me know if it reads too quiet now.
+
+            The headline is down to six words. The paragraph under it does the explaining, so the headline doesn't have to.
+
+            If it feels right, I'll send it over to Lena for layout tomorrow morning.
+            """),
+        ],
+        "demo-3": [
+            Line(from: "Juniper Books", to: "me", hoursBefore: 0, body: """
+            The Elements of Typographic Style is on its way and should arrive by Thursday.
+
+            We wrapped it in brown paper, as we do with every order, and tucked a bookmark inside the front cover.
+
+            Thank you for buying from a small shop. It means more than we can say in a shipping note.
+            """),
+        ],
+        "demo-4": [
+            Line(from: "Ana Ruiz", to: "me", hoursBefore: 52, body: """
+            Could we find an hour on Thursday morning to talk about Q1? I'd like to go in with a short list rather than a long one.
+
+            Bring anything you think we should stop doing. That list matters as much as the other one.
+            """),
+            Line(from: "me", to: "Ana Ruiz", hoursBefore: 48, body: """
+            Thursday at nine works for me.
+
+            I have a few things for the stop list already. Most of them are projects we kept alive out of habit more than conviction.
+            """),
+            Line(from: "Ana Ruiz", to: "me", hoursBefore: 26, body: """
+            I've booked the small room upstairs, the one with the good light.
+
+            Let's keep it to the two of us for the first half hour, then bring Theo in once we have a shape.
+            """),
+            Line(from: "Ana Ruiz", to: "me", hoursBefore: 0, body: """
+            Attached the notes from this morning. The short version: fewer projects, more time on each.
+
+            We landed on three things for the quarter. Everything else moves to a "later" list, which we'll look at again in April.
+
+            Thank you for pushing on the stop list. It was the most useful part of the hour.
+
+            Ana
+            """),
+        ],
+        "demo-5": [
+            Line(from: "Sam Okafor", to: "me", hoursBefore: 120, body: """
+            Are we still thinking about Lisbon in March? I keep looking at the flights and then closing the tab.
+
+            I'd love to go before it gets warm and crowded. Somewhere we can walk everywhere and eat late.
+            """),
+            Line(from: "me", to: "Sam Okafor", hoursBefore: 100, body: """
+            Yes, very much still thinking about it.
+
+            March is good for me, mostly. The first week is busy, but anything after that I can move around.
+            """),
+            Line(from: "Sam Okafor", to: "me", hoursBefore: 74, body: """
+            Perfect. I'll start looking at places to stay.
+
+            Hotel or flat? I lean toward a flat, mostly so we can buy too much bread at the market and have somewhere to put it.
+            """),
+            Line(from: "me", to: "Sam Okafor", hoursBefore: 50, body: """
+            Flat, definitely. Bonus points for a window that opens onto something other than a wall.
+
+            And somewhere quiet enough to read in the afternoon.
+            """),
+            Line(from: "Sam Okafor", to: "me", hoursBefore: 0, body: """
+            Found a small flat near Alfama with a terrace. Are the second and third weeks still open for you?
+
+            It's up a steep hill, which I'm choosing to see as a feature. The photos show a table outside and a lemon tree in a pot.
+
+            If you say yes, I'll book it tonight before someone else does.
+            """),
+        ],
+        "demo-6": [
+            Line(from: "Studio Billing", to: "me", hoursBefore: 0, body: """
+            Your invoice for February is ready. Payment is due within thirty days.
+
+            Invoice 2026-114 covers design work through the end of the month. A PDF copy is attached for your records.
+
+            If anything looks off, reply to this message and we'll sort it out.
+            """),
+        ],
+        "demo-7": [
+            Line(from: "me", to: "Rowan Hale", hoursBefore: 72, body: """
+            Sending you that article I mentioned, the one about margins and why we stopped noticing them.
+
+            It's long, but it's the kind of long that earns it. Read it on paper if you can.
+            """),
+            Line(from: "Rowan Hale", to: "me", hoursBefore: 0, body: """
+            I finally read it. You were right about the part on margins; I keep noticing them everywhere now.
+
+            Menus, train timetables, the back of the cereal box. Most things are crowded right up to the edge, as if empty space were a waste.
+
+            Thank you for sending it. Let me know what you're reading next.
+            """),
+        ],
+        "demo-8": [
+            Line(from: "me", to: "Lena Fischer", hoursBefore: 40, body: """
+            Hi Lena,
+
+            Could you send over specimens for the serif we talked about last week? I'd like to see it at body sizes before we commit.
+            """),
+            Line(from: "Lena Fischer", to: "me", hoursBefore: 28, body: """
+            Of course. I'm printing a few pages so you can see it on paper, not just on screen.
+
+            I'll send PDFs too, in case you'd rather print them yourself.
+            """),
+            Line(from: "Lena Fischer", to: "me", hoursBefore: 0, body: """
+            Sending over the specimens for the serif we discussed. The italic is lovely at text sizes.
+
+            I set the same paragraph at 15, 17 and 19 points so you can compare. The 17 feels right to me, with a little more leading than you'd expect.
+
+            Let me know what you think once you've had them on your desk for a day or two.
+
+            Lena
+            """),
+        ],
+        "demo-9": [
+            Line(from: "Neighborhood Garden", to: "me", hoursBefore: 0, body: """
+            Join us on the first Saturday of April. Bring gloves; we'll have seedlings and coffee.
+
+            This year we're planting beans along the north fence and herbs in the raised beds by the gate.
+
+            Everyone is welcome, whether you've gardened for years or never held a trowel.
+            """),
+        ],
+        "demo-10": [
+            Line(from: "me", to: "me", hoursBefore: 0, body: """
+            Books to find, a recipe to try, and the name of that song from the café.
+
+            Books: something by Ursula Le Guin I haven't read yet, and the essay collection Rowan keeps mentioning.
+
+            Recipe: the white bean soup with rosemary. Song: ask the barista on Tuesday.
+            """),
+        ],
+        "demo-11": [
+            Line(from: "Theo Park", to: "me", hoursBefore: 22, body: """
+            Revised homepage copy is in the shared doc. I moved the quote higher and softened the closing line.
+
+            Curious whether the new order reads more naturally to you.
+            """),
+            Line(from: "me", to: "Theo Park", hoursBefore: 0, body: """
+            Thanks, Theo. This is close. One more pass on the closing line and I think we're there.
+
+            The quote works much better near the top. It sets the tone before anything asks for attention.
+            """),
+        ],
+        "demo-12": [
+            Line(from: "Harbor Airlines", to: "me", hoursBefore: 0, body: """
+            Your booking is confirmed. Check-in opens twenty-four hours before departure.
+
+            You'll find your itinerary and seat assignment in the attached confirmation.
+
+            We look forward to welcoming you on board.
+            """),
+        ],
+    ]
+}

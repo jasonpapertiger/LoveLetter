@@ -11,6 +11,9 @@ final class AppModel {
     var isSyncing = false
     var isSigningIn = false
     var lastError: String?
+    /// The conversation in the reading pane, once a thread is selected.
+    var openThread: OpenThread?
+    let reader = ReaderSettings()
 
     var isConfigured: Bool { OAuthConfig.isConfigured }
 
@@ -18,6 +21,7 @@ final class AppModel {
     private let sync: SyncEngine
     private var signInTask: Task<Void, Never>?
     private var autoRefreshTask: Task<Void, Never>?
+    private var threadLoadTask: Task<Void, Never>?
 
     init(container: ModelContainer) {
         context = container.mainContext
@@ -114,7 +118,104 @@ final class AppModel {
     func select(_ mailbox: Mailbox?) {
         guard mailbox != selection else { return }
         selection = mailbox
-        selectedThreadKey = nil
+        closeThread()
         Task { await refresh() }
+    }
+
+    // MARK: - Reading
+
+    /// Selects a thread, marks it read (locally, for demo accounts) and loads its messages into `openThread`.
+    func showThread(_ key: String) {
+        guard key != selectedThreadKey else { return }
+        selectedThreadKey = key
+        threadLoadTask?.cancel()
+
+        guard let thread = cachedThread(key) else {
+            openThread = nil
+            return
+        }
+        openThread = OpenThread(key: key, subject: thread.subject, messages: [], isLoading: true)
+        if DemoData.isDemo(thread.accountEmail) { markReadLocally(thread) }
+
+        threadLoadTask = Task {
+            let messages = await loadThread(key)
+            guard !Task.isCancelled, selectedThreadKey == key else { return }
+            openThread = OpenThread(key: key, subject: thread.subject, messages: messages, isLoading: false)
+        }
+    }
+
+    func closeThread() {
+        threadLoadTask?.cancel()
+        selectedThreadKey = nil
+        openThread = nil
+    }
+
+    /// Messages of a thread, oldest first. Demo threads come from DemoData; real ones from Gmail (format=full).
+    func loadThread(_ key: String) async -> [ThreadMessage] {
+        guard let thread = cachedThread(key) else { return [] }
+        if DemoData.isDemo(thread.accountEmail) {
+            return DemoData.messages(threadId: thread.threadId, lastDate: thread.lastDate)
+        }
+        let account = thread.accountEmail
+        do {
+            let remote = try await GmailClient(email: account).thread(id: thread.threadId, format: "full")
+            return (remote.messages ?? []).map { ThreadMessage(gmail: $0, me: account) }
+        } catch is CancellationError {
+            return []
+        } catch AuthError.signedOut {
+            (try? context.fetch(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == account })))?
+                .first?.needsReauth = true
+            return []
+        } catch {
+            lastError = error.localizedDescription
+            return []
+        }
+    }
+
+    // MARK: - Reader settings
+
+    func increaseTextSize() { reader.increaseSize() }
+    func decreaseTextSize() { reader.decreaseSize() }
+    func setTextSize(_ size: Double) { reader.setBodySize(size) }
+    func setWarmth(_ warmth: Double) { reader.setWarmth(warmth) }
+    func toggleDarkMode() { reader.darkMode.toggle() }
+
+    // MARK: - Private
+
+    private func cachedThread(_ key: String) -> MailThread? {
+        try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.key == key })).first
+    }
+
+    /// Demo accounts never talk to Gmail, so clear UNREAD and the inbox badge in the cache directly.
+    private func markReadLocally(_ thread: MailThread) {
+        guard thread.isUnread else { return }
+        let ids = thread.labelIds
+        thread.setLabels(ids.filter { $0 != "UNREAD" })
+        if ids.contains("INBOX") {
+            let labelKey = MailLabel.key(thread.accountEmail, "INBOX")
+            if let inbox = try? context.fetch(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == labelKey })).first {
+                inbox.unreadCount = max(0, inbox.unreadCount - 1)
+            }
+        }
+        try? context.save()
+    }
+}
+
+extension ThreadMessage {
+    init(gmail message: GmailMessage, me: String) {
+        func names(_ header: String?) -> String {
+            guard let header, !header.isEmpty else { return "" }
+            return header.split(separator: ",")
+                .map { part in
+                    let value = String(part)
+                    return EmailAddress.address(value) == me ? "me" : EmailAddress.displayName(value)
+                }
+                .joined(separator: ", ")
+        }
+        self.init(id: message.id,
+                  from: names(message.header("From")),
+                  to: names(message.header("To")),
+                  date: message.date,
+                  bodyText: message.plainTextBody)
     }
 }

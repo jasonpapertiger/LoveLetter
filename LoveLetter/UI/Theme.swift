@@ -1,16 +1,11 @@
+import AppKit
+import CoreText
+import OSLog
 import SwiftUI
 
-/// Design tokens. Warm, muted, light. All styling lives here so it can be swapped later.
+/// Design tokens. Warm paper tones made for reading. All styling lives here so it can be swapped later.
+/// Colors come from the current `Palette` in the environment (`@Environment(\.palette)`); everything else is static.
 enum Theme {
-    // Palette
-    static let bg = Color(hex: 0xFAF9F7)
-    static let panel = Color(hex: 0xFFFFFF)
-    static let fg = Color(hex: 0x191917)
-    static let muted = Color(hex: 0x8A8780)
-    static let line = Color(hex: 0xEBE9E4)
-    static let hover = Color(hex: 0x191917).opacity(0.055)
-    static let alert = Color(hex: 0xC0392B)
-
     // Type (Geist if installed, system sans otherwise)
     static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         Font.custom("Geist", size: size).weight(weight)
@@ -23,11 +18,135 @@ enum Theme {
     static let caption = font(12)
     static let tiny = font(11, .medium)
 
+    // Reading pane
+    static let readingSubject = font(20, .medium)
+    static let readingSender = font(13, .medium)
+    static let readingDate = font(12)
+    /// Message bodies: Baskervville at weight 450 (variable axis), New York if it isn't available.
+    static func readingBody(_ size: Double) -> Font { bodySerif(size: size) }
+    static func readingLineSpacing(_ size: Double) -> CGFloat { (size * 0.35).rounded() }
+    /// Roughly one line of text between paragraphs.
+    static func readingParagraphSpacing(_ size: Double) -> CGFloat { size.rounded() }
+
+    static func bodySerif(size: Double) -> Font {
+        if let font = BodySerif.nsFont(size: size) { return Font(font) }
+        return .system(size: size, design: .serif)
+    }
+    static let readingColumnWidth: CGFloat = 620
+    static let readingHorizontalMargin: CGFloat = 56
+    static let readingTopMargin: CGFloat = 64
+    static let readingBottomMargin: CGFloat = 96
+    static let readingMessageSpacing: CGFloat = 36
+
     // Metrics
     static let hairline: CGFloat = 1
     static let radius: CGFloat = 9
     static let sidebarWidth: CGFloat = 210
     static let listWidth: CGFloat = 360
+}
+
+// MARK: - Body serif
+
+/// Bundled Baskervville (SIL OFL, Resources/Fonts). Registered for this process at launch.
+enum BodySerif {
+    static let family = "Baskervville"
+    static let weight: Double = 450
+    private static let wghtAxis = NSNumber(value: 0x77676874) // 'wght'
+    private static let log = Logger(subsystem: "com.papertiger.loveletter", category: "Fonts")
+
+    /// Registers every bundled .ttf for this process, then logs whether Baskervville and its wght variation took.
+    static func register() {
+        let urls = Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: nil) ?? []
+        for url in urls {
+            var error: Unmanaged<CFError>?
+            if !CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error) {
+                let message = error?.takeRetainedValue().localizedDescription ?? "unknown error"
+                log.error("Could not register \(url.lastPathComponent, privacy: .public): \(message, privacy: .public)")
+            }
+        }
+        if let font = nsFont(size: 17) {
+            let variation = (CTFontCopyVariation(font as CTFont) as? [NSNumber: NSNumber])?[wghtAxis]
+            log.notice("Body serif loaded: \(font.fontName, privacy: .public) family=\(font.familyName ?? "?", privacy: .public) wght=\(variation?.doubleValue ?? -1)")
+        } else {
+            log.error("Body serif \(family, privacy: .public) unavailable (\(urls.count) fonts bundled); falling back to New York")
+        }
+    }
+
+    static func nsFont(size: Double) -> NSFont? {
+        let descriptor = NSFontDescriptor(fontAttributes: [
+            .family: family,
+            .variation: [wghtAxis: NSNumber(value: weight)],
+        ])
+        guard let font = NSFont(descriptor: descriptor, size: size), font.familyName == family else { return nil }
+        return font
+    }
+}
+
+// MARK: - Palettes
+
+/// The reading palette is computed from two settings: dark mode on/off and warmth (0–24).
+/// Light: warmth 0 is soft cream paper, 24 is a deeper, warmer sepia.
+/// Dark: warmth 0 is a neutral warm gray, 24 is a warmer brown-black with amber-tinted text.
+struct Palette {
+    /// Sidebar and thread list.
+    let bg: Color
+    /// Reading pane.
+    let paper: Color
+    let fg: Color
+    let muted: Color
+    let line: Color
+    let hover: Color
+    let alert: Color
+    let colorScheme: ColorScheme
+
+    static let warmthRange: ClosedRange<Double> = 0...24
+
+    static func make(darkMode: Bool, warmth: Double) -> Palette {
+        let t = (min(max(warmth, warmthRange.lowerBound), warmthRange.upperBound) - warmthRange.lowerBound)
+            / (warmthRange.upperBound - warmthRange.lowerBound)
+        let (cool, warm) = darkMode ? (Stops.darkNeutral, Stops.darkWarm) : (Stops.lightCream, Stops.lightSepia)
+        let fg = cool.fg.mix(warm.fg, t)
+        return Palette(bg: cool.bg.mix(warm.bg, t).color,
+                       paper: cool.paper.mix(warm.paper, t).color,
+                       fg: fg.color,
+                       muted: cool.muted.mix(warm.muted, t).color,
+                       line: cool.line.mix(warm.line, t).color,
+                       hover: fg.color.opacity(darkMode ? 0.07 : 0.055 + 0.005 * t),
+                       alert: Color(hex: darkMode ? 0xD9705F : 0xC0392B),
+                       colorScheme: darkMode ? .dark : .light)
+    }
+
+    private struct Stop { let bg, paper, fg, muted, line: RGB }
+
+    private enum Stops {
+        static let lightCream = Stop(bg: RGB(0xF4EEE2), paper: RGB(0xF8F3E9), fg: RGB(0x2E2922),
+                                     muted: RGB(0x8C8273), line: RGB(0xE4DACA))
+        static let lightSepia = Stop(bg: RGB(0xE9DABF), paper: RGB(0xEFE2C9), fg: RGB(0x3A2E21),
+                                     muted: RGB(0x85725A), line: RGB(0xD6C3A2))
+        static let darkNeutral = Stop(bg: RGB(0x1C1B19), paper: RGB(0x22211F), fg: RGB(0xDFDAD2),
+                                      muted: RGB(0x8C8780), line: RGB(0x32302D))
+        static let darkWarm = Stop(bg: RGB(0x1D1711), paper: RGB(0x251D15), fg: RGB(0xEBD3AC),
+                                   muted: RGB(0x957F63), line: RGB(0x3B2F23))
+    }
+}
+
+/// sRGB triple that can be blended.
+private struct RGB {
+    let r, g, b: Double
+    init(_ hex: UInt32) {
+        r = Double((hex >> 16) & 0xFF) / 255
+        g = Double((hex >> 8) & 0xFF) / 255
+        b = Double(hex & 0xFF) / 255
+    }
+    init(r: Double, g: Double, b: Double) { self.r = r; self.g = g; self.b = b }
+    func mix(_ other: RGB, _ t: Double) -> RGB {
+        RGB(r: r + (other.r - r) * t, g: g + (other.g - g) * t, b: b + (other.b - b) * t)
+    }
+    var color: Color { Color(.sRGB, red: r, green: g, blue: b) }
+}
+
+extension EnvironmentValues {
+    @Entry var palette: Palette = .make(darkMode: false, warmth: 8)
 }
 
 extension Color {
@@ -39,12 +158,15 @@ extension Color {
     }
 }
 
+// MARK: - Small styled pieces
+
 /// A 1px rule in the line color.
 struct Hairline: View {
     var vertical = false
+    @Environment(\.palette) private var palette
     var body: some View {
         Rectangle()
-            .fill(Theme.line)
+            .fill(palette.line)
             .frame(width: vertical ? Theme.hairline : nil, height: vertical ? nil : Theme.hairline)
     }
 }
@@ -52,11 +174,12 @@ struct Hairline: View {
 /// Uppercase small label, used for section headers.
 struct SectionLabel: View {
     let text: String
+    @Environment(\.palette) private var palette
     var body: some View {
         Text(text.uppercased())
             .font(Theme.tiny)
             .tracking(0.9)
-            .foregroundStyle(Theme.muted)
+            .foregroundStyle(palette.muted)
     }
 }
 
@@ -71,20 +194,152 @@ struct QuietButtonStyle: ButtonStyle {
         let configuration: Configuration
         let prominent: Bool
         @State private var hovering = false
+        @Environment(\.palette) private var palette
+        @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
             configuration.label
                 .font(Theme.body)
-                .foregroundStyle(prominent ? Theme.panel : Theme.fg)
+                .foregroundStyle(prominent ? palette.paper : palette.fg)
+                .opacity(isEnabled ? 1 : 0.35)
                 .padding(.horizontal, 12)
                 .frame(height: 28)
                 .background(
                     RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-                        .fill(prominent ? Theme.fg.opacity(configuration.isPressed ? 0.85 : 1)
-                                        : (hovering || configuration.isPressed ? Theme.hover : .clear))
+                        .fill(prominent ? palette.fg.opacity(configuration.isPressed ? 0.85 : 1)
+                                        : (hovering || configuration.isPressed ? palette.hover : .clear))
                 )
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
         }
+    }
+}
+
+/// Small muted text button for the reading pane's control bar.
+struct ReaderControlButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        ControlBody(configuration: configuration)
+    }
+
+    private struct ControlBody: View {
+        let configuration: Configuration
+        @State private var hovering = false
+        @Environment(\.palette) private var palette
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .font(Theme.font(12, .medium))
+                .foregroundStyle(hovering && isEnabled ? palette.fg : palette.muted)
+                .opacity(isEnabled ? 1 : 0.4)
+                .frame(minWidth: 26, minHeight: 22)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(isEnabled && (hovering || configuration.isPressed) ? palette.hover : .clear)
+                )
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// Round outlined icon button with a caption underneath (the Dark Mode toggle).
+struct RoundToggleButtonStyle: ButtonStyle {
+    let isOn: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        RoundBody(configuration: configuration, isOn: isOn)
+    }
+
+    private struct RoundBody: View {
+        let configuration: Configuration
+        let isOn: Bool
+        @Environment(\.palette) private var palette
+
+        var body: some View {
+            configuration.label
+                .labelStyle(RoundLabelStyle(isOn: isOn, pressed: configuration.isPressed))
+                .contentShape(Rectangle())
+        }
+    }
+
+    private struct RoundLabelStyle: LabelStyle {
+        let isOn: Bool
+        let pressed: Bool
+        @Environment(\.palette) private var palette
+
+        func makeBody(configuration: Configuration) -> some View {
+            VStack(spacing: 6) {
+                configuration.icon
+                    .font(.system(size: 17, weight: .regular))
+                    .foregroundStyle(palette.fg)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(isOn || pressed ? palette.hover : .clear))
+                    .overlay(Circle().strokeBorder(palette.fg.opacity(isOn ? 0.8 : 0.45), lineWidth: 1))
+                configuration.title
+                    .font(Theme.caption)
+                    .foregroundStyle(palette.fg)
+            }
+        }
+    }
+}
+
+/// Kindle-style slider: "−" on the left, "+" on the right, the value shown small above the thumb.
+/// Thin track in fg, thicker filled portion, round paper thumb with an fg outline.
+struct ReaderSlider: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    var step: Double = 1
+    let label: String
+    @Environment(\.palette) private var palette
+
+    private let thumb: CGFloat = 16
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button { set(value - step) } label: { Text("\u{2212}").font(Theme.font(15)) }
+                .buttonStyle(ReaderControlButtonStyle())
+                .accessibilityHidden(true)
+            GeometryReader { geo in
+                let width = geo.size.width - thumb
+                let fraction = (value - range.lowerBound) / (range.upperBound - range.lowerBound)
+                let x = width * fraction
+                ZStack(alignment: .leading) {
+                    Capsule().fill(palette.fg.opacity(0.35)).frame(height: 1)
+                        .padding(.horizontal, thumb / 2)
+                    Capsule().fill(palette.fg).frame(width: x + thumb / 2, height: 3)
+                    Circle()
+                        .fill(palette.paper)
+                        .overlay(Circle().strokeBorder(palette.fg, lineWidth: 1))
+                        .frame(width: thumb, height: thumb)
+                        .offset(x: x)
+                    Text(String(Int(value.rounded())))
+                        .font(Theme.font(11, .medium))
+                        .foregroundStyle(palette.muted)
+                        .monospacedDigit()
+                        .fixedSize()
+                        .frame(width: thumb)
+                        .offset(x: x, y: -18)
+                }
+                .frame(height: geo.size.height)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                    let f = Double((drag.location.x - thumb / 2) / max(width, 1))
+                    set(range.lowerBound + f * (range.upperBound - range.lowerBound))
+                })
+            }
+            .frame(height: 40)
+            Button { set(value + step) } label: { Text("+").font(Theme.font(15)) }
+                .buttonStyle(ReaderControlButtonStyle())
+                .accessibilityHidden(true)
+        }
+        .accessibilityRepresentation {
+            Slider(value: $value, in: range, step: step) { Text(label) }
+        }
+    }
+
+    private func set(_ newValue: Double) {
+        let stepped = (newValue / step).rounded() * step
+        let clamped = min(max(stepped, range.lowerBound), range.upperBound)
+        if clamped != value { value = clamped }
     }
 }
