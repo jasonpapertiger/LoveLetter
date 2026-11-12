@@ -38,11 +38,18 @@ struct ThreadListView: View {
         .background(palette.bg)
         .overlay {
             if threads.isEmpty {
-                Text(model.isSyncing ? "Loading…" : "Nothing here")
-                    .font(Theme.body)
-                    .foregroundStyle(palette.muted)
+                Group {
+                    if model.isSyncing {
+                        Text("Loading\u{2026}").font(Theme.body)
+                    } else {
+                        Text(Theme.emptyListText).font(Theme.emptyListFont)
+                    }
+                }
+                .foregroundStyle(palette.muted)
+                .transition(.opacity)
             }
         }
+        .animation(Motion.gentle(reduceMotion), value: threads.isEmpty)
     }
 }
 
@@ -68,6 +75,12 @@ struct ThreadRow: View {
                             .foregroundStyle(palette.muted)
                     }
                     Spacer(minLength: 8)
+                    if thread.hasDraft {
+                        Text("Draft")
+                            .font(Theme.caption)
+                            .foregroundStyle(palette.alert.opacity(0.9))
+                            .transition(.opacity)
+                    }
                     if thread.isStarred {
                         Image(systemName: "star.fill")
                             .font(.system(size: 9))
@@ -91,10 +104,11 @@ struct ThreadRow: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface(isSelected: isSelected, isHovered: hovering, restingFill: palette.card,
-                         cornerRadius: Theme.cardRadius, palette: palette)
+                         cornerRadius: Theme.cardRadius, palette: palette, outlined: false)
             .animation(Motion.hover, value: hovering)
             .animation(Motion.gentle(reduceMotion), value: isSelected)
             .animation(Motion.gentle(reduceMotion), value: thread.isUnread)
+            .animation(Motion.gentle(reduceMotion), value: thread.hasDraft)
             .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         }
         .buttonStyle(.plain)

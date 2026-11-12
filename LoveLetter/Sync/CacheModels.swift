@@ -50,6 +50,8 @@ final class MailThread {
     var labelTokens: String
     var messageCount: Int
     var historyId: String
+    /// A reply draft is saved for this thread (shown as a "Draft" marker on its card).
+    var hasDraft: Bool = false
 
     init(accountEmail: String, threadId: String) {
         self.key = MailThread.key(accountEmail, threadId)
@@ -75,5 +77,29 @@ final class MailThread {
         labelTokens = "," + ids.joined(separator: ",") + ","
         isUnread = ids.contains("UNREAD")
         isStarred = ids.contains("STARRED")
+    }
+}
+
+/// A locally autosaved reply/forward draft, one per thread.
+@Model
+final class ReplyDraft {
+    @Attribute(.unique) var threadKey: String
+    var mode: String
+    var toText: String
+    var ccText: String
+    /// RichText as JSON.
+    var bodyData: Data
+    /// File paths of attachments.
+    var attachmentPaths: [String]
+    var updatedAt: Date
+
+    init(threadKey: String, mode: String, toText: String, ccText: String, bodyData: Data, attachmentPaths: [String]) {
+        self.threadKey = threadKey
+        self.mode = mode
+        self.toText = toText
+        self.ccText = ccText
+        self.bodyData = bodyData
+        self.attachmentPaths = attachmentPaths
+        self.updatedAt = Date()
     }
 }

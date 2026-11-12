@@ -12,7 +12,7 @@ struct LoveLetterApp: App {
         LayoutProbe.runIfRequested()
         #endif
         do {
-            container = try ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self)
+            container = try ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self, ReplyDraft.self)
         } catch {
             fatalError("Could not open the mail cache: \(error)")
         }

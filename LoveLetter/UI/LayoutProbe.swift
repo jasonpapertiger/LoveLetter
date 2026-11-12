@@ -24,7 +24,7 @@ enum LayoutProbe {
     /// Lays out the whole mail window with the sidebar open, then collapsed, and logs the column frames.
     @MainActor
     private static func probeSidebar() {
-        guard let container = try? ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self,
+        guard let container = try? ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self, ReplyDraft.self,
                                                   configurations: ModelConfiguration(isStoredInMemoryOnly: true)) else { return }
         let model = AppModel(container: container)
         let initiallyCollapsed = model.isSidebarCollapsed
@@ -60,6 +60,45 @@ enum LayoutProbe {
             model.closePanel()
         }
         if initiallyCollapsed != model.isSidebarCollapsed { model.toggleSidebar() } // restore the saved state
+
+        // Composer: open a 3-message demo thread, start a reply, check it sits below the last message.
+        host.frame = NSRect(x: 0, y: 0, width: 1440, height: 2400)
+        window.setContentSize(host.frame.size)
+        model.showThread(MailThread.key(DemoData.personal, "demo-1"))
+        for mode in [Composer.Mode.reply, .replyAll, .forward] {
+            frames["composer"] = nil
+            model.startComposer(mode)
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            host.layoutSubtreeIfNeeded()
+            let count = model.openThread?.messages.count ?? 0
+            let last = frames["message-\(count - 1)"] ?? .null
+            let composer = frames["composer"] ?? .null
+            log.notice("composer \(mode.rawValue, privacy: .public): last message \(NSStringFromRect(last), privacy: .public) composer \(NSStringFromRect(composer), privacy: .public) below \(composer.minY >= last.maxY) to \(model.composer?.recipientSummary ?? "-", privacy: .public) subject \(model.composer?.subject ?? "-", privacy: .public)")
+            model.discardComposer()
+        }
+
+        // MIME: a reply with bold/italic/bullets and one attachment.
+        let attachment = FileManager.default.temporaryDirectory.appendingPathComponent("notes.txt")
+        try? "Soup, bread, a long walk.".write(to: attachment, atomically: true, encoding: .utf8)
+        let composer = Composer(threadKey: "probe", accountEmail: "me@example.com", mode: .reply,
+                                subject: MIMEMessage.subject("Re: Sunday dinner?", prefix: "Re: "),
+                                inReplyTo: "<abc123@mail.gmail.com>", references: "<root@mail.gmail.com> <abc123@mail.gmail.com>",
+                                quotedText: nil, to: [EmailContact(name: "Mara Ellison", address: "mara@example.com")], cc: [],
+                                body: RichText(runs: [.init(text: "Sunday "), .init(text: "works", bold: true),
+                                                      .init(text: ". I'll bring "), .init(text: "rye", italic: true),
+                                                      .init(text: ".\n\u{2022} bread\n\u{2022} a coat")]),
+                                attachments: [attachment])
+        if let message = try? model.buildMessage(composer) {
+            let fixed = MIMEMessage(from: message.from, to: message.to, cc: message.cc, subject: message.subject,
+                                    inReplyTo: message.inReplyTo, references: message.references,
+                                    plainText: message.plainText, html: message.html,
+                                    attachments: message.attachments, boundarySeed: "PROBE")
+            for line in fixed.rfc822.components(separatedBy: "\r\n") {
+                log.notice("mime| \(line, privacy: .public)")
+            }
+            log.notice("mime html: \(message.html, privacy: .public)")
+        }
     }
 
     @MainActor

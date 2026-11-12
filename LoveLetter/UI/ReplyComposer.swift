@@ -1,0 +1,676 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+// MARK: - Reply actions
+
+/// "Reply   Reply all   Forward" under the last message, quiet until hovered.
+struct ReplyActions: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: Theme.composerFooterSpacing) {
+            action("Reply", key: "r", mode: .reply)
+            action("Reply all", key: "a", mode: .replyAll)
+            action("Forward", key: "f", mode: .forward)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func action(_ title: String, key: String, mode: Composer.Mode) -> some View {
+        Button(title) { withAnimation(Motion.flow(reduceMotion)) { model.startComposer(mode) } }
+            .buttonStyle(QuietTextButtonStyle())
+            .help("\(title) (\(key.uppercased()))")
+    }
+}
+
+/// "Sent · Undo" for the undo window after sending.
+struct SentUndoLine: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Sent").foregroundStyle(palette.muted)
+            Text("\u{00B7}").foregroundStyle(palette.muted)
+            Button("Undo") { withAnimation(Motion.flow(reduceMotion)) { model.undoSend() } }
+                .buttonStyle(QuietTextButtonStyle(emphasized: true))
+            Spacer(minLength: 0)
+        }
+        .font(Theme.undoLineFont)
+    }
+}
+
+// MARK: - Composer
+
+/// Inline reply / forward: writing continues on the page, no box. A muted "To …" line, the editor in the body
+/// serif, an optional quoted original, attachment chips and a quiet footer.
+struct ComposerView: View {
+    let composer: Composer
+    let bodySize: Double
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var editor = EditorController()
+    @State private var confirmsDiscard = false
+    @State private var isDropTargeted = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            recipients
+                .padding(.bottom, Theme.readingParagraphSpacing(bodySize))
+
+            ComposerEditor(composer: composer, bodySize: bodySize, palette: palette, controller: editor,
+                           autoFocus: composer.mode != .forward)
+                .overlay(alignment: .topLeading) { formatBar }
+
+            if let quoted = composer.quotedText {
+                Text(quoted)
+                    .font(Theme.bodySerif(size: bodySize * 0.88))
+                    .lineSpacing(Theme.readingLineSpacing(bodySize * 0.88))
+                    .foregroundStyle(palette.muted)
+                    .padding(.top, Theme.readingParagraphSpacing(bodySize))
+                    .textSelection(.enabled)
+            }
+
+            if !composer.attachments.isEmpty {
+                AttachmentChips(urls: composer.attachments) { url in
+                    withAnimation(Motion.gentle(reduceMotion)) { model.removeAttachment(url) }
+                }
+                .padding(.top, 14)
+            }
+
+            footer
+                .padding(.top, Theme.composerActionsTopSpacing)
+        }
+        .padding(.vertical, 4)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                .fill(isDropTargeted ? palette.cardHover : .clear)
+                .padding(-10)
+        )
+        .animation(Motion.hover, value: isDropTargeted)
+        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+            loadFileURLs(providers)
+            return true
+        }
+        .confirmationDialog("Discard this draft?", isPresented: $confirmsDiscard) {
+            Button("Discard", role: .destructive) { withAnimation(Motion.flow(reduceMotion)) { model.discardComposer() } }
+            Button("Keep Writing", role: .cancel) {}
+        }
+    }
+
+    // To / Cc: one muted line until clicked, then plain fields with a hairline under the active one.
+    @ViewBuilder
+    private var recipients: some View {
+        if composer.showsFields {
+            VStack(alignment: .leading, spacing: 6) {
+                RecipientField(label: "To", text: composer.toText, autoFocus: composer.mode == .forward) {
+                    model.setComposerRecipients(to: $0)
+                }
+                RecipientField(label: "Cc", text: composer.ccText, autoFocus: false) {
+                    model.setComposerRecipients(cc: $0)
+                }
+            }
+            .transition(.opacity)
+        } else {
+            Button(composer.recipientSummary) {
+                withAnimation(Motion.flow(reduceMotion)) { model.showRecipientFields() }
+            }
+            .buttonStyle(QuietTextButtonStyle())
+            .help("Edit recipients")
+            .transition(.opacity)
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: Theme.composerFooterSpacing) {
+            Spacer(minLength: 0)
+            Button { pickAttachments() } label: {
+                Image(systemName: "paperclip").font(.system(size: 12))
+            }
+            .buttonStyle(ReaderControlButtonStyle())
+            .help("Attach files")
+            .accessibilityLabel("Attach files")
+            Button("Discard") {
+                if composer.body.isBlank && composer.attachments.isEmpty {
+                    withAnimation(Motion.flow(reduceMotion)) { model.discardComposer() }
+                } else {
+                    confirmsDiscard = true
+                }
+            }
+            .buttonStyle(QuietTextButtonStyle())
+            HStack(spacing: 6) {
+                Button("Send") { withAnimation(Motion.flow(reduceMotion)) { model.sendComposer() } }
+                    .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                    .disabled(!composer.canSend)
+                Text("\u{2318}\u{21A9}")
+                    .font(Theme.caption)
+                    .foregroundStyle(palette.muted)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var formatBar: some View {
+        if let rect = editor.selectionRect {
+            FormatBar(controller: editor)
+                .fixedSize()
+                .offset(x: max(0, rect.minX), y: rect.minY - Theme.formatBarHeight - 8)
+                .transition(Motion.panel(reduceMotion, anchor: .bottomLeading))
+        }
+    }
+
+    private func pickAttachments() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK else { return }
+        withAnimation(Motion.gentle(reduceMotion)) { model.addAttachments(panel.urls) }
+    }
+
+    private func loadFileURLs(_ providers: [NSItemProvider]) {
+        for provider in providers {
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url, url.isFileURL else { return }
+                Task { @MainActor in
+                    withAnimation(Motion.gentle(reduceMotion)) { model.addAttachments([url]) }
+                }
+            }
+        }
+    }
+}
+
+/// A plain To/Cc field: label, text, hairline only while it's being edited.
+struct RecipientField: View {
+    let label: String
+    let text: String
+    let autoFocus: Bool
+    let onChange: (String) -> Void
+    @Environment(\.palette) private var palette
+    @FocusState private var focused: Bool
+    @State private var draft = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(label)
+                    .font(Theme.composerFieldFont)
+                    .foregroundStyle(palette.muted)
+                    .frame(width: 22, alignment: .leading)
+                TextField("", text: $draft)
+                    .textFieldStyle(.plain)
+                    .font(Theme.composerFieldFont)
+                    .foregroundStyle(palette.fg)
+                    .focused($focused)
+                    .onChange(of: draft) { _, value in onChange(value) }
+            }
+            Rectangle()
+                .fill(focused ? palette.outline : .clear)
+                .frame(height: 1)
+                .animation(Motion.hover, value: focused)
+        }
+        .onAppear {
+            draft = text
+            if autoFocus { DispatchQueue.main.async { focused = true } }
+        }
+    }
+}
+
+/// Small muted filename chips with an x.
+struct AttachmentChips: View {
+    let urls: [URL]
+    let onRemove: (URL) -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(urls, id: \.self) { url in
+                HStack(spacing: 6) {
+                    Text(url.lastPathComponent)
+                        .font(Theme.caption)
+                        .foregroundStyle(palette.muted)
+                        .lineLimit(1)
+                    Button { onRemove(url) } label: {
+                        Image(systemName: "xmark").font(.system(size: 8, weight: .semibold))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(palette.muted)
+                    .accessibilityLabel("Remove \(url.lastPathComponent)")
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 24)
+                .background(Capsule().fill(palette.card))
+                .transition(.opacity.combined(with: .scale(scale: 0.95)))
+            }
+        }
+    }
+}
+
+/// B, I and link, floating just above a selection in the composer. In-app panel style.
+struct FormatBar: View {
+    let controller: EditorController
+    @Environment(\.palette) private var palette
+    @State private var url = ""
+    @FocusState private var urlFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 2) {
+            if controller.isEditingLink {
+                TextField("Paste a link", text: $url)
+                    .textFieldStyle(.plain)
+                    .font(Theme.caption)
+                    .frame(width: 180)
+                    .focused($urlFocused)
+                    .onSubmit { controller.applyLink(url); url = "" }
+                    .onExitCommand { controller.isEditingLink = false }
+                    .onAppear { url = controller.currentLink ?? ""; DispatchQueue.main.async { urlFocused = true } }
+                    .padding(.horizontal, 8)
+            } else {
+                Button { controller.toggleBold() } label: { Text("B").font(Theme.font(12, .bold)) }
+                    .buttonStyle(ReaderControlButtonStyle())
+                    .accessibilityLabel("Bold")
+                Button { controller.toggleItalic() } label: { Text("I").font(.system(size: 12, design: .serif).italic()) }
+                    .buttonStyle(ReaderControlButtonStyle())
+                    .accessibilityLabel("Italic")
+                Button { controller.isEditingLink = true } label: { Image(systemName: "link").font(.system(size: 11)) }
+                    .buttonStyle(ReaderControlButtonStyle())
+                    .accessibilityLabel("Link")
+            }
+        }
+        .padding(4)
+        .frame(height: Theme.formatBarHeight)
+        .panelSurface(palette)
+    }
+}
+
+/// Text-only quiet button: muted, fg on hover (or always fg when emphasized), no bezel.
+struct QuietTextButtonStyle: ButtonStyle {
+    var emphasized = false
+    func makeBody(configuration: Configuration) -> some View { TextBody(configuration: configuration, emphasized: emphasized) }
+
+    private struct TextBody: View {
+        let configuration: Configuration
+        let emphasized: Bool
+        @State private var hovering = false
+        @Environment(\.palette) private var palette
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .font(Theme.font(13))
+                .foregroundStyle(isEnabled && (hovering || emphasized) ? palette.fg : palette.muted)
+                .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+                .animation(Motion.hover, value: hovering)
+        }
+    }
+}
+
+// MARK: - Editor
+
+/// Bridges the format bar to the text view, and carries the selection rect for positioning the bar.
+@Observable
+@MainActor
+final class EditorController {
+    /// Selection bounds in the editor's coordinates, when something is selected.
+    var selectionRect: CGRect?
+    var isEditingLink = false
+    @ObservationIgnored weak var textView: ComposerTextView?
+
+    var currentLink: String? { textView?.linkAtSelection }
+    func toggleBold() { textView?.toggleTrait(.llBold) }
+    func toggleItalic() { textView?.toggleTrait(.llItalic) }
+    func applyLink(_ url: String) {
+        textView?.applyLink(url.trimmingCharacters(in: .whitespaces))
+        isEditingLink = false
+    }
+}
+
+struct ComposerEditor: NSViewRepresentable {
+    let composer: Composer
+    let bodySize: Double
+    let palette: Palette
+    let controller: EditorController
+    let autoFocus: Bool
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    final class Coordinator {
+        var size: Double = 0
+        var fg: NSColor?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> ComposerTextView {
+        let view = ComposerTextView.makeComposer()
+        view.autoFocus = autoFocus
+        controller.textView = view
+        return view
+    }
+
+    func updateNSView(_ view: ComposerTextView, context: Context) {
+        let model = model
+        let controller = controller
+        let reduceMotion = reduceMotion
+        view.highlight = NSColor(palette.highlight)
+        view.placeholderColor = NSColor(palette.muted)
+        view.palette = palette
+        view.bodySize = bodySize
+        view.insertionPointColor = NSColor(palette.fg)
+        view.onChange = { model.setComposerBody($0) }
+        view.onSend = { withAnimation(Motion.flow(reduceMotion)) { model.sendComposer() } }
+        view.onEscape = { withAnimation(Motion.flow(reduceMotion)) { model.collapseComposer() } }
+        view.onRequestLink = { controller.isEditingLink = true }
+        view.onSelectionRect = { rect in
+            withAnimation(Motion.gentle(reduceMotion)) {
+                controller.selectionRect = rect
+                if rect == nil { controller.isEditingLink = false }
+            }
+        }
+
+        let fg = NSColor(palette.fg)
+        let current = Theme.richText(from: view.textStorage ?? NSAttributedString())
+        if current != composer.body {
+            // A restored draft (or undo) replaced the body.
+            view.textStorage?.setAttributedString(Theme.composerText(composer.body, size: bodySize, palette: palette))
+        } else if context.coordinator.size != bodySize || context.coordinator.fg != fg, let storage = view.textStorage {
+            // Text size or palette changed: re-style in place, keeping the selection.
+            let selection = view.selectedRanges
+            Theme.restyleParagraphs(storage, size: bodySize, palette: palette)
+            view.selectedRanges = selection
+        }
+        view.resetTypingAttributes()
+        context.coordinator.size = bodySize
+        context.coordinator.fg = fg
+    }
+
+    /// Measures on a throwaway layout (see SelectableText); at least one line tall so the placeholder fits.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView view: ComposerTextView, context: Context) -> CGSize? {
+        var width = proposal.width ?? Theme.readingColumnWidth
+        if !width.isFinite || width <= 0 { width = Theme.readingColumnWidth }
+        let text = Theme.composerText(composer.body, size: bodySize, palette: palette)
+        let storage = NSTextStorage(attributedString: text)
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        layout.ensureLayout(for: container)
+        var height = layout.usedRect(for: container).height
+        // A trailing newline adds an empty last line the used rect doesn't include.
+        if text.string.hasSuffix("\n") || text.length == 0 { height += bodySize * Theme.readingLineHeight }
+        return CGSize(width: width, height: max(ceil(height), ceil(bodySize * Theme.readingLineHeight)))
+    }
+}
+
+/// The composer's text view: rich, editable, with a placeholder, ⌘B/⌘I/⌘K, "- " bullets, ⌘↩ to send, Esc to close.
+final class ComposerTextView: ReadingTextView {
+    var autoFocus = false
+    var placeholderColor: NSColor = .secondaryLabelColor
+    var palette: Palette = .make(darkMode: false, warmth: 8)
+    var bodySize: Double = 17
+    var onChange: ((RichText) -> Void)?
+    var onSend: (() -> Void)?
+    var onEscape: (() -> Void)?
+    var onRequestLink: (() -> Void)?
+    var onSelectionRect: ((CGRect?) -> Void)?
+    private var lastReportedRect: CGRect?
+
+    static func makeComposer() -> ComposerTextView {
+        let (storage, container) = makeStack()
+        let view = ComposerTextView(frame: .zero, textContainer: container)
+        view.setUp(storage: storage)
+        view.isEditable = true
+        view.isRichText = true
+        view.allowsUndo = true
+        view.isAutomaticQuoteSubstitutionEnabled = true
+        view.isAutomaticDashSubstitutionEnabled = true
+        view.isContinuousSpellCheckingEnabled = true
+        view.importsGraphics = false
+        return view
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard autoFocus, let window else { return }
+        autoFocus = false
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            window.makeFirstResponder(self)
+            self.scrollRangeToVisible(self.selectedRange())
+        }
+    }
+
+    /// Clicking into the composer shouldn't clear its own text when another block had the selection.
+    override func resignFirstResponder() -> Bool {
+        onSelectionRect?(nil)
+        return super.resignFirstResponder()
+    }
+
+    func resetTypingAttributes() {
+        let bold = typingAttributes[.llBold] as? Bool ?? false
+        let italic = typingAttributes[.llItalic] as? Bool ?? false
+        typingAttributes = Theme.composerAttributes(size: bodySize, palette: palette, bold: bold, italic: italic,
+                                                    bullet: currentLineIsBullet)
+    }
+
+    // MARK: Placeholder
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard string.isEmpty else { return }
+        var attributes = Theme.composerAttributes(size: bodySize, palette: palette)
+        attributes[.foregroundColor] = placeholderColor
+        NSAttributedString(string: Theme.composerPlaceholder, attributes: attributes)
+            .draw(at: NSPoint(x: textContainerOrigin.x, y: textContainerOrigin.y))
+    }
+
+    // MARK: Changes
+
+    override func didChangeText() {
+        super.didChangeText()
+        onChange?(Theme.richText(from: textStorage ?? NSAttributedString()))
+        needsDisplay = true
+    }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        guard !stillSelecting else { return }
+        reportSelection()
+    }
+
+    private func reportSelection() {
+        let range = selectedRange()
+        var rect: CGRect?
+        if range.length > 0, let layoutManager, let textContainer {
+            let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            let bounds = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
+            rect = bounds.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        }
+        guard rect != lastReportedRect else { return }
+        lastReportedRect = rect
+        onSelectionRect?(rect)
+    }
+
+    // MARK: Keys
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard window?.firstResponder === self else { return super.performKeyEquivalent(with: event) }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags == .command {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "b": toggleTrait(.llBold); return true
+            case "i": toggleTrait(.llItalic); return true
+            case "k":
+                if selectedRange().length > 0 { onRequestLink?() }
+                return true
+            case "\r": onSend?(); return true
+            default: break
+            }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags == .command, event.keyCode == 36 || event.keyCode == 76 { onSend?(); return }
+        super.keyDown(with: event)
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        onEscape?()
+    }
+
+    // MARK: Bullets
+
+    private var currentLineRange: NSRange {
+        (string as NSString).paragraphRange(for: NSRange(location: selectedRange().location, length: 0))
+    }
+
+    private var currentLineIsBullet: Bool {
+        guard !string.isEmpty else { return false }
+        return (string as NSString).substring(with: currentLineRange).hasPrefix(RichText.bulletPrefix)
+    }
+
+    /// "- " at the start of a line becomes a bullet.
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        super.insertText(string, replacementRange: replacementRange)
+        guard (string as? String) == " " else { return }
+        let line = currentLineRange
+        let text = (self.string as NSString).substring(with: line)
+        guard text.hasPrefix("- ") else { return }
+        let dash = NSRange(location: line.location, length: 2)
+        if shouldChangeText(in: dash, replacementString: RichText.bulletPrefix) {
+            textStorage?.replaceCharacters(in: dash, with: NSAttributedString(
+                string: RichText.bulletPrefix, attributes: Theme.composerAttributes(size: bodySize, palette: palette, bullet: true)))
+            restyle()
+            didChangeText()
+        }
+    }
+
+    /// Return continues a list; Return on an empty bullet ends it.
+    override func insertNewline(_ sender: Any?) {
+        guard currentLineIsBullet else { return super.insertNewline(sender) }
+        let line = currentLineRange
+        let content = (string as NSString).substring(with: line)
+            .trimmingCharacters(in: .newlines)
+        if content == RichText.bulletPrefix.trimmingCharacters(in: .whitespaces) || content == RichText.bulletPrefix {
+            let bullet = NSRange(location: line.location, length: (content as NSString).length)
+            if shouldChangeText(in: bullet, replacementString: "") {
+                textStorage?.replaceCharacters(in: bullet, with: "")
+                restyle()
+                didChangeText()
+            }
+            return
+        }
+        super.insertNewline(sender)
+        insertText(RichText.bulletPrefix, replacementRange: selectedRange())
+        restyle()
+    }
+
+    private func restyle() {
+        guard let textStorage else { return }
+        let selection = selectedRanges
+        Theme.restyleParagraphs(textStorage, size: bodySize, palette: palette)
+        selectedRanges = selection
+        resetTypingAttributes()
+    }
+
+    // MARK: Formatting
+
+    func toggleTrait(_ key: NSAttributedString.Key) {
+        let range = selectedRange()
+        guard let textStorage else { return }
+        if range.length == 0 {
+            var attributes = typingAttributes
+            let on = !(attributes[key] as? Bool ?? false)
+            attributes[key] = on
+            typingAttributes = Theme.composerAttributes(size: bodySize, palette: palette,
+                                                        bold: attributes[.llBold] as? Bool ?? false,
+                                                        italic: attributes[.llItalic] as? Bool ?? false,
+                                                        bullet: currentLineIsBullet)
+            return
+        }
+        var allOn = true
+        textStorage.enumerateAttribute(key, in: range) { value, _, stop in
+            if !(value as? Bool ?? false) { allOn = false; stop.pointee = true }
+        }
+        guard shouldChangeText(in: range, replacementString: nil) else { return }
+        textStorage.addAttribute(key, value: !allOn, range: range)
+        restyle()
+        didChangeText()
+    }
+
+    var linkAtSelection: String? {
+        let range = selectedRange()
+        guard range.length > 0, let textStorage else { return nil }
+        return textStorage.attribute(.link, at: range.location, effectiveRange: nil).map { "\($0)" }
+    }
+
+    func applyLink(_ url: String) {
+        let range = selectedRange()
+        guard range.length > 0, let textStorage, shouldChangeText(in: range, replacementString: nil) else { return }
+        if url.isEmpty {
+            textStorage.removeAttribute(.link, range: range)
+        } else {
+            let normalized = url.contains("://") || url.hasPrefix("mailto:") ? url : "https://\(url)"
+            textStorage.addAttribute(.link, value: normalized, range: range)
+        }
+        restyle()
+        didChangeText()
+        window?.makeFirstResponder(self)
+    }
+}
+
+// MARK: - Keys
+
+/// r / a / f in the reading pane start a reply, reply all or forward, unless something is being typed.
+struct ReplyKeyMonitor: NSViewRepresentable {
+    /// Returns whether the key was used.
+    let onKey: (Composer.Mode) -> Bool
+
+    func makeNSView(context: Context) -> MonitorView {
+        let view = MonitorView()
+        view.onKey = onKey
+        return view
+    }
+
+    func updateNSView(_ view: MonitorView, context: Context) { view.onKey = onKey }
+
+    final class MonitorView: NSView {
+        var onKey: ((Composer.Mode) -> Bool)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, let window = self.window, event.window === window else { return event }
+                let flags = event.modifierFlags.intersection([.command, .control, .option])
+                guard flags.isEmpty else { return event }
+                // Typing somewhere: leave the key alone.
+                if let text = window.firstResponder as? NSTextView, text.isEditable { return event }
+                let mode: Composer.Mode?
+                switch event.charactersIgnoringModifiers {
+                case "r": mode = .reply
+                case "a": mode = .replyAll
+                case "f": mode = .forward
+                default: mode = nil
+                }
+                guard let mode, self.onKey?(mode) == true else { return event }
+                return nil
+            }
+        }
+
+        deinit {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+        }
+    }
+}

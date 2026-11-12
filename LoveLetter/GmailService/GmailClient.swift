@@ -7,7 +7,7 @@ struct GmailClient: Sendable {
 
     private static let base = URL(string: "https://gmail.googleapis.com/gmail/v1/users/me/")!
 
-    static let metadataHeaders = ["From", "To", "Cc", "Subject", "Date"]
+    static let metadataHeaders = ["From", "To", "Cc", "Subject", "Date", "Message-ID", "References", "Reply-To"]
 
     // MARK: - Endpoints
 
@@ -39,6 +39,18 @@ struct GmailClient: Sendable {
             items += Self.metadataHeaders.map { URLQueryItem(name: "metadataHeaders", value: $0) }
         }
         return try await get("threads/\(id)", query: items)
+    }
+
+    /// Sends a complete RFC 5322 message (already base64url encoded) into a thread.
+    @discardableResult
+    func send(raw: String, threadId: String?) async throws -> GmailMessageRef {
+        var body: [String: String] = ["raw": raw]
+        if let threadId { body["threadId"] = threadId }
+        var request = URLRequest(url: Self.base.appendingPathComponent("messages/send"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(body)
+        return try await send(request)
     }
 
     // MARK: - Transport

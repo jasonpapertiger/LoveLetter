@@ -70,6 +70,98 @@ enum Theme {
         ])
     }
 
+    // Empty thread list
+    static let emptyListText = "\u{00AF}\\_(\u{30C4})_/\u{00AF}"
+    static let emptyListFont = font(15)
+
+    // MARK: Composer
+
+    static let composerPlaceholder = "Start writing\u{2026}"
+    static let composerBoldWeight: Double = 680
+    static let composerBulletIndent: CGFloat = 18
+    static let composerActionsTopSpacing: CGFloat = 28
+    static let composerFieldFont = font(13)
+    static let composerFooterSpacing: CGFloat = 16
+    static let formatBarHeight: CGFloat = 30
+    static let undoLineFont = font(12)
+
+    static func composerFont(_ size: Double, bold: Bool, italic: Bool) -> NSFont {
+        BodySerif.nsFont(size: size, weight: bold ? composerBoldWeight : BodySerif.weight, italic: italic)
+            ?? NSFontManager.shared.convert(readingBodyNSFont(size),
+                                            toHaveTrait: [bold ? .boldFontMask : [], italic ? .italicFontMask : []])
+    }
+
+    /// Attributes for a run in the composer: the body serif, bold/italic tracked by our own keys so they
+    /// survive resizing, links underlined in fg, bullet lines indented.
+    static func composerAttributes(size: Double, palette: Palette, bold: Bool = false, italic: Bool = false,
+                                   link: String? = nil, bullet: Bool = false) -> [NSAttributedString.Key: Any] {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = readingLineSpacing(size)
+        style.paragraphSpacing = readingLineSpacing(size)
+        if bullet {
+            style.headIndent = composerBulletIndent
+            style.tabStops = [NSTextTab(textAlignment: .left, location: composerBulletIndent)]
+        }
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: composerFont(size, bold: bold, italic: italic),
+            .foregroundColor: NSColor(palette.fg),
+            .paragraphStyle: style,
+            .llBold: bold,
+            .llItalic: italic,
+        ]
+        if let link {
+            attributes[.link] = link
+            attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+        }
+        return attributes
+    }
+
+    static func composerText(_ rich: RichText, size: Double, palette: Palette) -> NSAttributedString {
+        let result = NSMutableAttributedString()
+        for run in rich.runs {
+            result.append(NSAttributedString(string: run.text,
+                                             attributes: composerAttributes(size: size, palette: palette, bold: run.bold,
+                                                                            italic: run.italic, link: run.link)))
+        }
+        restyleParagraphs(result, size: size, palette: palette)
+        return result
+    }
+
+    /// Re-applies fonts and paragraph styles (after a size or palette change, or bullet edits) keeping bold/italic/link.
+    static func restyleParagraphs(_ text: NSMutableAttributedString, size: Double, palette: Palette) {
+        let string = text.string as NSString
+        var location = 0
+        while location < string.length {
+            let paragraph = string.paragraphRange(for: NSRange(location: location, length: 0))
+            let isBullet = string.substring(with: paragraph).hasPrefix(RichText.bulletPrefix)
+            text.enumerateAttributes(in: paragraph) { attributes, range, _ in
+                text.setAttributes(composerAttributes(size: size, palette: palette,
+                                                      bold: attributes[.llBold] as? Bool ?? false,
+                                                      italic: attributes[.llItalic] as? Bool ?? false,
+                                                      link: attributes[.link].map { "\($0)" },
+                                                      bullet: isBullet), range: range)
+            }
+            location = NSMaxRange(paragraph)
+        }
+    }
+
+    static func richText(from text: NSAttributedString) -> RichText {
+        var runs: [RichText.Run] = []
+        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
+            let run = RichText.Run(text: (text.string as NSString).substring(with: range),
+                                   bold: attributes[.llBold] as? Bool ?? false,
+                                   italic: attributes[.llItalic] as? Bool ?? false,
+                                   link: attributes[.link].map { "\($0)" })
+            if var last = runs.last, last.bold == run.bold, last.italic == run.italic, last.link == run.link {
+                last.text += run.text
+                runs[runs.count - 1] = last
+            } else {
+                runs.append(run)
+            }
+        }
+        return RichText(runs: runs)
+    }
+
     static func readingBodyNSFont(_ size: Double) -> NSFont {
         BodySerif.nsFont(size: size)
             ?? NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) }
@@ -167,6 +259,10 @@ enum Motion {
         reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 8)),
                                               removal: .opacity.combined(with: .offset(y: -8)))
     }
+    /// Content appearing in a column (a new message, the composer): fade in with a slight drop.
+    static func insertion(_ reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8))
+    }
     /// In-window panels ("Aa", accounts): grow from their anchor corner and fade.
     static func panel(_ reduceMotion: Bool, anchor: UnitPoint) -> AnyTransition {
         reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: anchor))
@@ -221,12 +317,14 @@ enum BodySerif {
         return Double(font.ascender - font.descender + font.leading)
     }
 
-    static func nsFont(size: Double, weight: Double = weight) -> NSFont? {
-        let descriptor = NSFontDescriptor(fontAttributes: [
+    static func nsFont(size: Double, weight: Double = weight, italic: Bool = false) -> NSFont? {
+        var attributes: [NSFontDescriptor.AttributeName: Any] = [
             .family: family,
             .variation: [wghtAxis: NSNumber(value: weight)],
-        ])
-        guard let font = NSFont(descriptor: descriptor, size: size), font.familyName == family else { return nil }
+        ]
+        if italic { attributes[.traits] = [NSFontDescriptor.TraitKey.symbolic: NSFontDescriptor.SymbolicTraits.italic.rawValue] }
+        guard let font = NSFont(descriptor: NSFontDescriptor(fontAttributes: attributes), size: size),
+              font.familyName == family else { return nil }
         return font
     }
 }
@@ -830,4 +928,10 @@ struct PanelEscapeCatcher: View {
             .opacity(0)
             .accessibilityHidden(true)
     }
+}
+
+extension NSAttributedString.Key {
+    /// Composer styling flags, kept alongside the font so bold/italic survive text size changes.
+    static let llBold = NSAttributedString.Key("LLBold")
+    static let llItalic = NSAttributedString.Key("LLItalic")
 }

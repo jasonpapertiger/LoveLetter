@@ -154,6 +154,7 @@ final class AppModel {
     /// Selects a thread, marks it read (locally, for demo accounts) and loads its messages into `openThread`.
     func showThread(_ key: String) {
         guard key != selectedThreadKey else { return }
+        if composer != nil { collapseComposer() }
         selectedThreadKey = key
         threadLoadTask?.cancel()
 
@@ -164,7 +165,7 @@ final class AppModel {
         if DemoData.isDemo(thread.accountEmail) {
             // Demo messages are local: open with them already in place, so the pane lands on the newest one.
             openThread = OpenThread(key: key, subject: thread.subject,
-                                    messages: DemoData.messages(threadId: thread.threadId, lastDate: thread.lastDate),
+                                    messages: demoMessages(thread),
                                     isLoading: false)
             markReadLocally(thread)
             return
@@ -179,6 +180,7 @@ final class AppModel {
     }
 
     func closeThread() {
+        if composer != nil { collapseComposer() }
         threadLoadTask?.cancel()
         selectedThreadKey = nil
         openThread = nil
@@ -188,7 +190,7 @@ final class AppModel {
     func loadThread(_ key: String) async -> [ThreadMessage] {
         guard let thread = cachedThread(key) else { return [] }
         if DemoData.isDemo(thread.accountEmail) {
-            return DemoData.messages(threadId: thread.threadId, lastDate: thread.lastDate)
+            return demoMessages(thread)
         }
         let account = thread.accountEmail
         do {
@@ -204,6 +206,274 @@ final class AppModel {
             lastError = error.localizedDescription
             return []
         }
+    }
+
+    // MARK: - Composing
+
+    /// The inline reply/forward in the reading pane, if one is open.
+    private(set) var composer: Composer?
+    /// A just-sent message still inside its undo window.
+    private(set) var pendingSend: PendingSend?
+    static let undoWindow: Duration = .seconds(5)
+
+    private var pendingSendTask: Task<Void, Never>?
+    private var undoSnapshot: Composer?
+    private var draftSaveTask: Task<Void, Never>?
+    /// Demo mode: replies sent this session, and each thread's original last date (its script's anchor).
+    private var demoSent: [String: [ThreadMessage]] = [:]
+    private var demoAnchors: [String: Date] = [:]
+
+    /// Opens the composer for the open thread: restores its saved draft if there is one, otherwise starts fresh.
+    func startComposer(_ mode: Composer.Mode) {
+        guard let open = openThread, let thread = cachedThread(open.key) else { return }
+        if let composer, composer.threadKey == open.key { return }
+        if let restored = restoreDraft(for: thread, open: open) {
+            composer = restored
+            return
+        }
+        composer = makeComposer(mode, thread: thread, open: open)
+    }
+
+    /// Esc: closes the composer but keeps the draft.
+    func collapseComposer() {
+        guard let composer else { return }
+        draftSaveTask?.cancel()
+        if composer.body.isBlank && composer.attachments.isEmpty {
+            deleteDraft(composer.threadKey)
+        } else {
+            saveDraft(composer)
+        }
+        self.composer = nil
+    }
+
+    func discardComposer() {
+        guard let composer else { return }
+        draftSaveTask?.cancel()
+        deleteDraft(composer.threadKey)
+        self.composer = nil
+    }
+
+    /// Called as the user types or edits recipients; autosaves the draft shortly after they pause.
+    func composerDidChange() {
+        guard let composer else { return }
+        draftSaveTask?.cancel()
+        draftSaveTask = Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled, self.composer === composer else { return }
+            saveDraft(composer)
+        }
+    }
+
+    func setComposerBody(_ body: RichText) {
+        guard let composer, composer.body != body else { return }
+        composer.body = body
+        composerDidChange()
+    }
+
+    func setComposerRecipients(to: String? = nil, cc: String? = nil) {
+        guard let composer else { return }
+        if let to { composer.toText = to }
+        if let cc { composer.ccText = cc }
+        composerDidChange()
+    }
+
+    func showRecipientFields() { composer?.showsFields = true }
+
+    func addAttachments(_ urls: [URL]) {
+        guard let composer else { return }
+        composer.attachments += urls.filter { url in !composer.attachments.contains(url) }
+        composerDidChange()
+    }
+
+    func removeAttachment(_ url: URL) {
+        composer?.attachments.removeAll { $0 == url }
+        composerDidChange()
+    }
+
+    /// Sends after the undo window: the message shows in the thread right away; Undo brings the composer back.
+    func sendComposer() {
+        guard let composer, composer.canSend else { return }
+        draftSaveTask?.cancel()
+        let localId = "local-\(UUID().uuidString)"
+        let sent = ThreadMessage(id: localId, from: "me",
+                                 to: composer.toContacts.map(\.displayName).joined(separator: ", "),
+                                 date: Date(),
+                                 bodyText: [composer.body.readingText, composer.quotedText ?? ""]
+                                    .filter { !$0.isEmpty }.joined(separator: "\n\n"))
+        if openThread?.key == composer.threadKey { openThread?.messages.append(sent) }
+        deleteDraft(composer.threadKey)
+        undoSnapshot = composer
+        self.composer = nil
+        pendingSend = PendingSend(threadKey: composer.threadKey, messageId: localId)
+
+        pendingSendTask?.cancel()
+        pendingSendTask = Task {
+            try? await Task.sleep(for: Self.undoWindow)
+            guard !Task.isCancelled else { return }
+            await deliver(composer, optimistic: sent)
+        }
+    }
+
+    func undoSend() {
+        guard let pending = pendingSend, let snapshot = undoSnapshot else { return }
+        pendingSendTask?.cancel()
+        pendingSend = nil
+        undoSnapshot = nil
+        if openThread?.key == pending.threadKey {
+            openThread?.messages.removeAll { $0.id == pending.messageId }
+            composer = snapshot
+            saveDraft(snapshot)
+        } else {
+            saveDraft(snapshot)
+        }
+    }
+
+    private func deliver(_ composer: Composer, optimistic: ThreadMessage) async {
+        defer {
+            if pendingSend?.messageId == optimistic.id { pendingSend = nil }
+            undoSnapshot = nil
+        }
+        guard let thread = cachedThread(composer.threadKey) else { return }
+
+        if DemoData.isDemo(thread.accountEmail) {
+            if demoAnchors[thread.key] == nil { demoAnchors[thread.key] = thread.lastDate }
+            demoSent[thread.key, default: []].append(optimistic)
+            thread.snippet = String(optimistic.bodyText.prefix(140))
+            thread.lastDate = optimistic.date
+            thread.messageCount += 1
+            try? context.save()
+            return
+        }
+
+        do {
+            let message = try buildMessage(composer)
+            try await GmailClient(email: thread.accountEmail).send(raw: message.raw, threadId: thread.threadId)
+            let messages = await loadThread(thread.key)
+            if openThread?.key == thread.key, !messages.isEmpty { openThread?.messages = messages }
+            await refresh()
+        } catch {
+            lastError = "Couldn't send: \(error.localizedDescription)"
+            if openThread?.key == thread.key {
+                openThread?.messages.removeAll { $0.id == optimistic.id }
+                self.composer = composer
+            }
+            saveDraft(composer)
+        }
+    }
+
+    /// The MIME message for a composer (exposed for checking the output).
+    func buildMessage(_ composer: Composer) throws -> MIMEMessage {
+        let attachments = try composer.attachments.map { url in
+            MIMEMessage.Attachment(filename: url.lastPathComponent, data: try Data(contentsOf: url))
+        }
+        var plain = composer.body.plainText
+        var html = composer.body.html
+        if let quoted = composer.quotedText {
+            plain += "\n\n" + quoted
+            html += "<br><blockquote style=\"margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex\">"
+                + RichText.escape(quoted).replacingOccurrences(of: "\n", with: "<br>") + "</blockquote>"
+        }
+        return MIMEMessage(from: composer.accountEmail, to: composer.toContacts, cc: composer.ccContacts,
+                           subject: composer.subject, inReplyTo: composer.inReplyTo, references: composer.references,
+                           plainText: plain, html: html, attachments: attachments)
+    }
+
+    private func makeComposer(_ mode: Composer.Mode, thread: MailThread, open: OpenThread) -> Composer {
+        let me = thread.accountEmail
+        let messages = open.messages
+        let last = messages.last
+        let target = messages.last(where: { !$0.isFromMe }) ?? last
+        func contact(_ name: String) -> EmailContact {
+            let slug = name.lowercased().split(separator: " ").first.map(String.init) ?? "someone"
+            return EmailContact(name: name, address: "\(slug)@example.com")
+        }
+        func notMe(_ list: [EmailContact]) -> [EmailContact] { list.filter { $0.address != me && $0.name != "me" } }
+        func sender(_ message: ThreadMessage) -> EmailContact {
+            message.replyToContact ?? message.fromContact ?? contact(message.from)
+        }
+        func recipients(_ message: ThreadMessage) -> [EmailContact] {
+            if !message.toContacts.isEmpty { return message.toContacts }
+            return message.to.components(separatedBy: ", ").filter { !$0.isEmpty && $0 != "me" }.map(contact)
+        }
+
+        var to: [EmailContact] = []
+        var cc: [EmailContact] = []
+        if let target {
+            switch mode {
+            case .reply:
+                to = target.isFromMe ? notMe(recipients(target)) : [sender(target)]
+            case .replyAll:
+                var all = target.isFromMe ? [] : [sender(target)]
+                all += notMe(recipients(target))
+                var seen = Set<String>()
+                to = all.filter { seen.insert($0.address).inserted }
+                cc = notMe(target.ccContacts).filter { seen.insert($0.address).inserted }
+            case .forward:
+                break
+            }
+        }
+
+        let originalSubject = last?.subject ?? open.subject
+        let quoted: String? = mode == .forward ? last.map { message in
+            ["---------- Forwarded message ----------",
+             "From: \(message.fromContact?.headerValue ?? message.from)",
+             "Date: \(MailDateText.reading(message.date))",
+             "Subject: \(originalSubject)",
+             "To: \(message.toContacts.isEmpty ? message.to : message.toContacts.map(\.headerValue).joined(separator: ", "))",
+             "",
+             message.bodyText].joined(separator: "\n")
+        } : nil
+        let references = [last?.references, last?.messageIdHeader].compactMap { $0 }.joined(separator: " ")
+        return Composer(threadKey: open.key, accountEmail: me, mode: mode,
+                        subject: MIMEMessage.subject(originalSubject, prefix: mode == .forward ? "Fwd: " : "Re: "),
+                        inReplyTo: mode == .forward ? nil : last?.messageIdHeader,
+                        references: mode == .forward || references.isEmpty ? nil : references,
+                        quotedText: quoted, to: to, cc: cc)
+    }
+
+    // MARK: Drafts
+
+    private func draft(for key: String) -> ReplyDraft? {
+        try? context.fetch(FetchDescriptor<ReplyDraft>(predicate: #Predicate { $0.threadKey == key })).first
+    }
+
+    private func saveDraft(_ composer: Composer) {
+        let body = (try? JSONEncoder().encode(composer.body)) ?? Data()
+        let paths = composer.attachments.map(\.path)
+        if let existing = draft(for: composer.threadKey) {
+            existing.mode = composer.mode.rawValue
+            existing.toText = composer.toText
+            existing.ccText = composer.ccText
+            existing.bodyData = body
+            existing.attachmentPaths = paths
+            existing.updatedAt = Date()
+        } else {
+            context.insert(ReplyDraft(threadKey: composer.threadKey, mode: composer.mode.rawValue, toText: composer.toText,
+                                      ccText: composer.ccText, bodyData: body, attachmentPaths: paths))
+        }
+        cachedThread(composer.threadKey)?.hasDraft = true
+        try? context.save()
+    }
+
+    private func deleteDraft(_ key: String) {
+        if let existing = draft(for: key) { context.delete(existing) }
+        cachedThread(key)?.hasDraft = false
+        try? context.save()
+    }
+
+    private func restoreDraft(for thread: MailThread, open: OpenThread) -> Composer? {
+        guard let saved = draft(for: thread.key), let mode = Composer.Mode(rawValue: saved.mode) else { return nil }
+        let base = makeComposer(mode, thread: thread, open: open)
+        base.toText = saved.toText
+        base.ccText = saved.ccText
+        base.body = (try? JSONDecoder().decode(RichText.self, from: saved.bodyData)) ?? RichText()
+        base.attachments = saved.attachmentPaths.map { URL(fileURLWithPath: $0) }
+        return base
+    }
+
+    private func demoMessages(_ thread: MailThread) -> [ThreadMessage] {
+        DemoData.messages(threadId: thread.threadId, lastDate: demoAnchors[thread.key] ?? thread.lastDate)
+            + (demoSent[thread.key] ?? [])
     }
 
     // MARK: - Reader settings
@@ -238,18 +508,21 @@ final class AppModel {
 extension ThreadMessage {
     init(gmail message: GmailMessage, me: String) {
         func names(_ header: String?) -> String {
-            guard let header, !header.isEmpty else { return "" }
-            return header.split(separator: ",")
-                .map { part in
-                    let value = String(part)
-                    return EmailAddress.address(value) == me ? "me" : EmailAddress.displayName(value)
-                }
+            EmailContact.list(header)
+                .map { $0.address == me ? "me" : $0.displayName }
                 .joined(separator: ", ")
         }
         self.init(id: message.id,
                   from: names(message.header("From")),
                   to: names(message.header("To")),
                   date: message.date,
-                  bodyText: message.plainTextBody)
+                  bodyText: message.plainTextBody,
+                  fromContact: EmailContact.list(message.header("From")).first,
+                  replyToContact: EmailContact.list(message.header("Reply-To")).first,
+                  toContacts: EmailContact.list(message.header("To")),
+                  ccContacts: EmailContact.list(message.header("Cc")),
+                  messageIdHeader: message.header("Message-ID") ?? message.header("Message-Id"),
+                  references: message.header("References"),
+                  subject: message.header("Subject"))
     }
 }

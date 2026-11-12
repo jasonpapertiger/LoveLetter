@@ -21,12 +21,18 @@ struct ReadingPane: View {
             }
         }
         .animation(Motion.gentle(reduceMotion), value: model.openThread?.key)
+        .background(ReplyKeyMonitor { mode in
+            guard model.openThread != nil, model.composer == nil, model.openPanel == nil else { return false }
+            withAnimation(Motion.flow(reduceMotion)) { model.startComposer(mode) }
+            return true
+        })
     }
 }
 
 struct ReadingColumn: View {
     let thread: OpenThread
     let bodySize: Double
+    @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -55,6 +61,14 @@ struct ReadingColumn: View {
                     }
                     MessageView(message: message, bodySize: bodySize)
                         .id(message.id)
+                        #if DEBUG
+                        .modifier(LayoutProbe.FrameLogger(name: "message-\(index)"))
+                        #endif
+                        .transition(Motion.insertion(reduceMotion))
+                }
+
+                if !thread.messages.isEmpty {
+                    replyArea
                 }
             }
             .frame(maxWidth: Theme.readingColumnWidth, alignment: .leading)
@@ -65,9 +79,47 @@ struct ReadingColumn: View {
         }
         .scrollIndicators(.never)
         .animation(Motion.flow(reduceMotion), value: bodySize)
+        .animation(Motion.gentle(reduceMotion), value: thread.messages.count)
         .onAppear { showLatest(proxy) }
         .onChange(of: thread.messages.count) { showLatest(proxy) }
+        .onChange(of: model.composer?.id) { _, id in
+            guard id != nil, model.composer?.threadKey == thread.key else { return }
+            // Keep the new composer in view, after its reveal has started.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(60))
+                withAnimation(Motion.flow(reduceMotion)) { proxy.scrollTo(Self.composerAnchor, anchor: .bottom) }
+            }
         }
+        }
+    }
+
+    static let composerAnchor = "composer"
+
+    /// Under the last message: "Sent · Undo" while a send can be undone, then the composer or the reply actions.
+    @ViewBuilder
+    private var replyArea: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let pending = model.pendingSend, pending.threadKey == thread.key {
+                SentUndoLine()
+                    .padding(.top, 18)
+                    .transition(.opacity)
+            }
+            if let composer = model.composer, composer.threadKey == thread.key {
+                Hairline()
+                    .padding(.vertical, Theme.readingMessageSpacing)
+                ComposerView(composer: composer, bodySize: bodySize)
+                    #if DEBUG
+                    .modifier(LayoutProbe.FrameLogger(name: "composer"))
+                    #endif
+                    .transition(Motion.insertion(reduceMotion))
+            } else {
+                ReplyActions()
+                    .padding(.top, Theme.composerActionsTopSpacing + 8)
+                    .transition(.opacity)
+            }
+            Color.clear.frame(height: 1).id(Self.composerAnchor)
+        }
+        .animation(Motion.gentle(reduceMotion), value: model.pendingSend)
     }
 
     /// A conversation opens already positioned at its newest message: no scrolling motion.
@@ -191,7 +243,7 @@ struct SelectableText: NSViewRepresentable {
     }
 }
 
-final class ReadingTextView: NSTextView {
+class ReadingTextView: NSTextView {
     private static let selectionDidStart = Notification.Name("ReadingTextViewSelectionDidStart")
 
     /// Owned here: in a hand-built TextKit 1 stack nothing else keeps the storage alive.
@@ -208,6 +260,14 @@ final class ReadingTextView: NSTextView {
     }
 
     static func make() -> ReadingTextView {
+        let (storage, container) = makeStack()
+        let view = ReadingTextView(frame: .zero, textContainer: container)
+        view.setUp(storage: storage)
+        return view
+    }
+
+    /// A TextKit 1 stack with the highlighter layout manager, container tracking the view's width.
+    static func makeStack() -> (NSTextStorage, NSTextContainer) {
         let storage = NSTextStorage()
         let layout = HighlighterLayoutManager()
         let container = NSTextContainer(size: NSSize(width: Theme.readingColumnWidth, height: .greatestFiniteMagnitude))
@@ -215,21 +275,23 @@ final class ReadingTextView: NSTextView {
         container.widthTracksTextView = true
         layout.addTextContainer(container)
         storage.addLayoutManager(layout)
-        let view = ReadingTextView(frame: .zero, textContainer: container)
-        view.ownedStorage = storage
-        view.isEditable = false
-        view.isSelectable = true
-        view.isRichText = false
-        view.drawsBackground = false
-        view.textContainerInset = .zero
-        view.isVerticallyResizable = false
-        view.isHorizontallyResizable = false
-        view.observer = NotificationCenter.default.addObserver(forName: selectionDidStart, object: nil, queue: nil) {
-            [weak view] note in
-            guard let view, note.object as AnyObject? !== view else { return }
-            MainActor.assumeIsolated { view.clearSelection() }
+        return (storage, container)
+    }
+
+    func setUp(storage: NSTextStorage) {
+        ownedStorage = storage
+        isEditable = false
+        isSelectable = true
+        isRichText = false
+        drawsBackground = false
+        textContainerInset = .zero
+        isVerticallyResizable = false
+        isHorizontallyResizable = false
+        observer = NotificationCenter.default.addObserver(forName: Self.selectionDidStart, object: nil, queue: nil) {
+            [weak self] note in
+            guard let self, note.object as AnyObject? !== self else { return }
+            MainActor.assumeIsolated { self.clearSelection() }
         }
-        return view
     }
 
     deinit {
