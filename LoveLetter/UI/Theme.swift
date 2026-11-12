@@ -30,12 +30,6 @@ enum Theme {
     static let readingSubjectScale: Double = 1.5
     static let readingSubjectWeight: Double = 500
     static let readingSubjectLineHeight: Double = 1.2
-    static func readingSubject(_ bodySize: Double) -> Font {
-        bodySerif(size: bodySize * readingSubjectScale, weight: readingSubjectWeight)
-    }
-    static func readingSubjectLineHeightPoints(_ bodySize: Double) -> CGFloat {
-        bodySize * readingSubjectScale * readingSubjectLineHeight
-    }
     static let readingSender = font(13, .medium)
     static let readingDate = font(12)
     /// Message bodies: Baskervville at weight 450 (variable axis), New York if it isn't available.
@@ -48,6 +42,33 @@ enum Theme {
     }
     /// About one line of space between paragraphs.
     static func readingParagraphSpacing(_ size: Double) -> CGFloat { (size * readingLineHeight).rounded() }
+
+    /// A message body for the selectable text view: Baskervville 450, exact 1.4x line height, paragraph spacing.
+    static func readingBodyText(_ paragraphs: [String], size: Double, palette: Palette) -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = readingLineSpacing(size)
+        style.paragraphSpacing = readingParagraphSpacing(size)
+        return NSAttributedString(string: paragraphs.joined(separator: "\n"), attributes: [
+            .font: readingBodyNSFont(size),
+            .foregroundColor: NSColor(palette.fg),
+            .paragraphStyle: style,
+        ])
+    }
+
+    /// The subject at the top of the reading pane: Baskervville 500 at 1.5x the body size, exact 1.2x line height.
+    static func readingSubjectText(_ subject: String, bodySize: Double, palette: Palette) -> NSAttributedString {
+        let size = bodySize * readingSubjectScale
+        let font = BodySerif.nsFont(size: size, weight: readingSubjectWeight) ?? readingBodyNSFont(size)
+        let lineHeight = size * readingSubjectLineHeight
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = lineHeight
+        style.maximumLineHeight = lineHeight
+        return NSAttributedString(string: subject, attributes: [
+            .font: font,
+            .foregroundColor: NSColor(palette.fg),
+            .paragraphStyle: style,
+        ])
+    }
 
     static func readingBodyNSFont(_ size: Double) -> NSFont {
         BodySerif.nsFont(size: size)
@@ -509,18 +530,6 @@ struct ReaderSlider: View {
     }
 }
 
-extension View {
-    /// Exact baseline-to-baseline line height. Baskervville's own line height (~1.3x) is taller than tight
-    /// display settings, so lineSpacing can't reach them; macOS 26+ sets it exactly, older systems keep the natural height.
-    @ViewBuilder
-    func exactLineHeight(_ points: CGFloat) -> some View {
-        if #available(macOS 26.0, *) {
-            lineHeight(.exact(points: points))
-        } else {
-            self
-        }
-    }
-}
 
 extension View {
     /// Paints the window container with the palette background (content runs under the hidden title bar).

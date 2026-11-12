@@ -34,11 +34,8 @@ struct ReadingColumn: View {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(thread.subject)
-                    .font(Theme.readingSubject(bodySize))
-                    .exactLineHeight(Theme.readingSubjectLineHeightPoints(bodySize))
-                    .foregroundStyle(palette.fg)
-                    .textSelection(.enabled)
+                SelectableText(text: Theme.readingSubjectText(thread.subject, bodySize: bodySize, palette: palette),
+                               highlight: palette.highlight)
                     .padding(.bottom, Theme.readingMessageSpacing)
 
                 if thread.isLoading && thread.messages.isEmpty {
@@ -102,7 +99,8 @@ struct MessageView: View {
             }
             .padding(.bottom, Theme.readingParagraphSpacing(bodySize))
 
-            SelectableBodyText(paragraphs: message.paragraphs, size: bodySize, palette: palette)
+            SelectableText(text: Theme.readingBodyText(message.paragraphs, size: bodySize, palette: palette),
+                           highlight: palette.highlight)
         }
         .accessibilityElement(children: .contain)
     }
@@ -164,44 +162,28 @@ struct ReaderSettingsPanel: View {
     }
 }
 
-/// A message body as one selectable text view, so a selection can run across all its paragraphs.
-/// Non-editable NSTextView (TextKit 1), no background or scrolling, sized to its width.
-struct SelectableBodyText: NSViewRepresentable {
-    let paragraphs: [String]
-    let size: Double
-    let palette: Palette
+/// Selectable reading text (subject and message bodies): one non-editable TextKit 1 text view per block,
+/// so a selection runs across paragraphs. Only one block holds a selection at a time, and the selection is
+/// always drawn with the palette's highlighter, active or not, never the system blue or gray.
+struct SelectableText: NSViewRepresentable {
+    let text: NSAttributedString
+    let highlight: Color
 
-    func makeNSView(context: Context) -> NSTextView {
-        let view = NSTextView(usingTextLayoutManager: false)
-        view.isEditable = false
-        view.isSelectable = true
-        view.isRichText = false
-        view.drawsBackground = false
-        view.textContainerInset = .zero
-        view.isVerticallyResizable = false
-        view.isHorizontallyResizable = false
-        view.textContainer?.lineFragmentPadding = 0
-        view.textContainer?.widthTracksTextView = true
-        view.textContainer?.heightTracksTextView = false
-        view.textContainer?.containerSize = NSSize(width: Theme.readingColumnWidth, height: .greatestFiniteMagnitude)
-        view.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        return view
-    }
+    func makeNSView(context: Context) -> ReadingTextView { ReadingTextView.make() }
 
-    func updateNSView(_ view: NSTextView, context: Context) {
-        let text = attributedText
+    func updateNSView(_ view: ReadingTextView, context: Context) {
         if view.textStorage?.isEqual(to: text) != true {
             view.textStorage?.setAttributedString(text)
         }
-        view.selectedTextAttributes = [.backgroundColor: NSColor(palette.highlight)]
+        view.highlight = NSColor(highlight)
     }
 
     /// Measures on a separate, throwaway layout: SwiftUI probes several widths while sizing, and resizing the
     /// live text container for a probe would leave the visible text wrapped at the wrong width.
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView view: NSTextView, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView view: ReadingTextView, context: Context) -> CGSize? {
         var width = proposal.width ?? Theme.readingColumnWidth
         if !width.isFinite || width <= 0 { width = Theme.readingColumnWidth }
-        let storage = NSTextStorage(attributedString: attributedText)
+        let storage = NSTextStorage(attributedString: text)
         let layout = NSLayoutManager()
         let container = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
@@ -210,15 +192,83 @@ struct SelectableBodyText: NSViewRepresentable {
         layout.ensureLayout(for: container)
         return CGSize(width: width, height: ceil(layout.usedRect(for: container).height))
     }
+}
 
-    private var attributedText: NSAttributedString {
-        let style = NSMutableParagraphStyle()
-        style.lineSpacing = Theme.readingLineSpacing(size)
-        style.paragraphSpacing = Theme.readingParagraphSpacing(size)
-        return NSAttributedString(string: paragraphs.joined(separator: "\n"), attributes: [
-            .font: Theme.readingBodyNSFont(size),
-            .foregroundColor: NSColor(palette.fg),
-            .paragraphStyle: style,
-        ])
+final class ReadingTextView: NSTextView {
+    private static let selectionDidStart = Notification.Name("ReadingTextViewSelectionDidStart")
+
+    /// Owned here: in a hand-built TextKit 1 stack nothing else keeps the storage alive.
+    private var ownedStorage: NSTextStorage?
+    private var observer: NSObjectProtocol?
+
+    var highlight: NSColor = .yellow {
+        didSet {
+            guard highlight != oldValue else { return }
+            (layoutManager as? HighlighterLayoutManager)?.highlight = highlight
+            selectedTextAttributes = [.backgroundColor: highlight]
+            needsDisplay = true
+        }
+    }
+
+    static func make() -> ReadingTextView {
+        let storage = NSTextStorage()
+        let layout = HighlighterLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: Theme.readingColumnWidth, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        container.widthTracksTextView = true
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        let view = ReadingTextView(frame: .zero, textContainer: container)
+        view.ownedStorage = storage
+        view.isEditable = false
+        view.isSelectable = true
+        view.isRichText = false
+        view.drawsBackground = false
+        view.textContainerInset = .zero
+        view.isVerticallyResizable = false
+        view.isHorizontallyResizable = false
+        view.observer = NotificationCenter.default.addObserver(forName: selectionDidStart, object: nil, queue: nil) {
+            [weak view] note in
+            guard let view, note.object as AnyObject? !== view else { return }
+            MainActor.assumeIsolated { view.clearSelection() }
+        }
+        return view
+    }
+
+    deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    func clearSelection() {
+        guard selectedRange().length > 0 else { return }
+        setSelectedRange(NSRange(location: selectedRange().location, length: 0))
+    }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        if selectedRange().length > 0 {
+            NotificationCenter.default.post(name: Self.selectionDidStart, object: self)
+        }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        NotificationCenter.default.post(name: Self.selectionDidStart, object: self)
+        return super.becomeFirstResponder()
+    }
+
+    override func resignFirstResponder() -> Bool {
+        clearSelection()
+        return super.resignFirstResponder()
+    }
+}
+
+/// Draws every selection highlight in the highlighter color, including the inactive/unemphasized state
+/// AppKit would otherwise paint gray.
+final class HighlighterLayoutManager: NSLayoutManager {
+    var highlight: NSColor = .yellow
+
+    override func fillBackgroundRectArray(_ rectArray: UnsafePointer<NSRect>, count rectCount: Int,
+                                          forCharacterRange charRange: NSRange, color: NSColor) {
+        super.fillBackgroundRectArray(rectArray, count: rectCount, forCharacterRange: charRange, color: highlight)
     }
 }
