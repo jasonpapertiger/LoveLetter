@@ -7,16 +7,35 @@ struct MailView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
     @State private var trafficLightCenterY: CGFloat = 20
+    @State private var trafficLightMaxX: CGFloat = 62
+    @Namespace private var chrome
 
     var body: some View {
-        HStack(spacing: Theme.paneGutter) {
+        let collapsed = model.isSidebarCollapsed
+        HStack(spacing: 0) {
+            // Sidebar: one animated width (0 <-> sidebar + gutter) drives the collapse; the content keeps its
+            // own width and is clipped, so nothing squeezes and the columns to the right move in lockstep.
             VStack(spacing: 0) {
-                ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) { RefreshButton() }
+                ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) {
+                    if !collapsed { refresh }
+                }
                 SidebarView()
+                    .opacity(collapsed ? 0 : 1)
+                    .animation(Motion.sidebarContent(opening: !collapsed, reduceMotion: reduceMotion), value: collapsed)
             }
             .frame(width: Theme.sidebarWidth)
+            .padding(.trailing, Theme.paneGutter)
+            .frame(width: collapsed ? 0 : Theme.sidebarWidth + Theme.paneGutter, alignment: .leading)
+            .clipped()
+            .accessibilityHidden(collapsed)
+            #if DEBUG
+            .modifier(LayoutProbe.FrameLogger(name: "sidebar"))
+            #endif
+
             VStack(spacing: 0) {
-                ChromeBar { EmptyView() }
+                ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) {
+                    if collapsed { refresh }
+                }
                 Group {
                     if let mailbox = model.selection {
                         ThreadListView(mailbox: mailbox)
@@ -29,24 +48,65 @@ struct MailView: View {
                 .animation(Motion.gentle(reduceMotion), value: model.selection)
             }
             .frame(width: Theme.listWidth)
+            #if DEBUG
+            .modifier(LayoutProbe.FrameLogger(name: "list"))
+            #endif
+            .padding(.trailing, Theme.paneGutter)
+
             VStack(spacing: 0) {
                 ChromeBar(centerY: Theme.readerControlsCenterY) { ReaderControls() }
                 ReadingPane()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(palette.paper)
+            #if DEBUG
+            .modifier(LayoutProbe.FrameLogger(name: "reading"))
+            #endif
         }
         .background(palette.bg)
-        .background(TrafficLightReader { trafficLightCenterY = $0 })
+        .overlay(alignment: .topLeading) {
+            SidebarToggleButton()
+                .frame(height: Theme.chromeControlHeight)
+                .offset(x: trafficLightMaxX + Theme.sidebarToggleGap,
+                        y: trafficLightCenterY - Theme.chromeControlHeight / 2)
+        }
+        .background(TrafficLightReader { centerY, maxX in
+            trafficLightCenterY = centerY
+            trafficLightMaxX = maxX
+        })
         .environment(\.trafficLightCenterY, trafficLightCenterY)
+        .environment(\.trafficLightMaxX, trafficLightMaxX)
         .ignoresSafeArea(edges: .top)
+        #if DEBUG
+        .modifier(LayoutProbe.FrameLogger(name: "window"))
+        #endif
+    }
+
+    /// The refresh arrow lives in the sidebar's strip, or the list's when the sidebar is hidden, and glides between them.
+    private var refresh: some View {
+        RefreshButton()
+            .matchedGeometryEffect(id: "refresh", in: chrome)
+    }
+}
+
+/// Quiet glyph that shows and hides the sidebar, just right of the traffic lights.
+struct SidebarToggleButton: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button { withAnimation(Motion.flow(reduceMotion)) { model.toggleSidebar() } } label: {
+            Image(systemName: "sidebar.left").font(.system(size: 12, weight: .regular))
+        }
+        .buttonStyle(ReaderControlButtonStyle())
+        .help(model.isSidebarCollapsed ? "Show Sidebar (\u{2303}\u{2318}S)" : "Hide Sidebar (\u{2303}\u{2318}S)")
+        .accessibilityLabel(model.isSidebarCollapsed ? "Show Sidebar" : "Hide Sidebar")
     }
 }
 
 /// Quiet refresh glyph for the sidebar's top row. Spins while syncing.
 struct RefreshButton: View {
     @Environment(AppModel.self) private var model
-    @State private var trafficLightCenterY: CGFloat = 20
 
     var body: some View {
         Button { Task { await model.refresh() } } label: {

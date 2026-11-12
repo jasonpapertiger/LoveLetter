@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import OSLog
+import SwiftData
 import SwiftUI
 
 /// Debug-only: launch with `-LayoutProbe YES` to lay out a demo thread offscreen at 1440x800 and log where
@@ -8,9 +9,49 @@ import SwiftUI
 enum LayoutProbe {
     private static let log = Logger(subsystem: "com.papertiger.loveletter", category: "LayoutProbe")
 
+    /// Last laid-out frame of each tagged view (window coordinates).
+    @MainActor static var frames: [String: CGRect] = [:]
+
+    struct FrameLogger: ViewModifier {
+        let name: String
+        func body(content: Content) -> some View {
+            content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                MainActor.assumeIsolated { LayoutProbe.frames[name] = frame }
+            }
+        }
+    }
+
+    /// Lays out the whole mail window with the sidebar open, then collapsed, and logs the column frames.
+    @MainActor
+    private static func probeSidebar() {
+        guard let container = try? ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self,
+                                                  configurations: ModelConfiguration(isStoredInMemoryOnly: true)) else { return }
+        let model = AppModel(container: container)
+        let initiallyCollapsed = model.isSidebarCollapsed
+        if initiallyCollapsed { model.toggleSidebar() }
+        let host = NSHostingView(rootView: MailView()
+            .environment(model)
+            .modelContainer(container)
+            .environment(\.palette, .make(darkMode: false, warmth: 8)))
+        host.frame = NSRect(x: 0, y: 0, width: 1440, height: 800)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.contentView = host
+        for state in ["open", "collapsed"] {
+            if state == "collapsed" { model.toggleSidebar() }
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            host.layoutSubtreeIfNeeded()
+            let line = ["sidebar", "list", "reading"].map { "\($0) \(frames[$0].map { NSStringFromRect($0) } ?? "nil")" }
+                .joined(separator: "; ")
+            log.notice("sidebar \(state, privacy: .public): \(line, privacy: .public)")
+        }
+        if !initiallyCollapsed { model.toggleSidebar() } // restore the saved state
+    }
+
     @MainActor
     static func runIfRequested() {
         guard UserDefaults.standard.bool(forKey: "LayoutProbe") else { return }
+        probeSidebar()
         let lastDate = Date()
         let messages = DemoData.messages(threadId: "demo-1", lastDate: lastDate)
         let thread = OpenThread(key: "probe", subject: "Sunday dinner?", messages: messages, isLoading: false)

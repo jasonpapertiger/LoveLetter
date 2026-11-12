@@ -14,6 +14,8 @@ final class AppModel {
     /// The conversation in the reading pane, once a thread is selected.
     var openThread: OpenThread?
     let reader = ReaderSettings()
+    /// Whether the left sidebar is hidden. Persisted.
+    private(set) var isSidebarCollapsed = UserDefaults.standard.bool(forKey: "SidebarCollapsed")
     /// Sidebar sections the user has collapsed ("unified" or an account email). Persisted.
     private(set) var collapsedSections: Set<String> =
         Set(UserDefaults.standard.stringArray(forKey: "CollapsedSidebarSections") ?? [])
@@ -128,6 +130,11 @@ final class AppModel {
     // MARK: - Sidebar
 
     func isCollapsed(_ section: String) -> Bool { collapsedSections.contains(section) }
+
+    func toggleSidebar() {
+        isSidebarCollapsed.toggle()
+        UserDefaults.standard.set(isSidebarCollapsed, forKey: "SidebarCollapsed")
+    }
 
     func toggleSection(_ section: String) {
         if collapsedSections.remove(section) == nil { collapsedSections.insert(section) }

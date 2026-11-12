@@ -92,6 +92,8 @@ enum Theme {
     /// Sidebar's refresh glyph: its right edge lines up with the thread cards' right inset (14pt; button frame adds 7).
     static let chromeSidebarTrailingInset: CGFloat = 7
     static let chromeControlHeight: CGFloat = 22
+    /// Gap between the traffic lights and the sidebar toggle.
+    static let sidebarToggleGap: CGFloat = 10
     /// "Aa" in the reading pane is centered here (points from the top), set by eye: lower than the traffic lights.
     static let readerControlsCenterY: CGFloat = 24
 
@@ -131,6 +133,13 @@ enum Motion {
     }
     /// Hover fills.
     static let hover: Animation = .easeOut(duration: 0.2)
+    /// Sidebar content fading: on close it fades ahead of the width spring; on open it fades in just behind.
+    static func sidebarContent(opening: Bool, reduceMotion: Bool) -> Animation {
+        if reduceMotion { return .easeInOut(duration: 0.15) }
+        return opening ? .smooth(duration: 0.35).delay(0.12) : .easeOut(duration: 0.18)
+    }
+    /// Reduce Motion as the system reports it, for places without a SwiftUI environment (menu commands).
+    @MainActor static var systemReduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     /// Opening/closing a sidebar section. One height change drives it: the section's clip grows with the
     /// flow spring and everything below is pushed by that same height, so nothing can overlap.
@@ -182,7 +191,7 @@ enum BodySerif {
                 log.notice("Outline \(dark ? "dark" : "light", privacy: .public) \(hexes, privacy: .public)")
                 let surfaces = [0.0, 12, 24].map { w -> String in
                     let h = Palette.surfaceHexes(darkMode: dark, warmth: w)
-                    return "\(Int(w)): card \(h.card) hover/selected \(h.lifted)"
+                    return "\(Int(w)): card \(h.card) hover \(h.lifted) selected \(h.selected)"
                 }.joined(separator: " | ")
                 log.notice("Surfaces \(dark ? "dark" : "light", privacy: .public) \(surfaces, privacy: .public)")
             }
@@ -235,7 +244,7 @@ struct Palette {
     let card: Color
     /// Hovered card / sidebar pill: a little lighter than a resting card.
     let cardHover: Color
-    /// Selected card / sidebar pill: the same lighter fill (paired with `outline`).
+    /// Selected card / sidebar pill: one step lighter than hover (paired with `outline`).
     let cardSelected: Color
     /// Hairline outline around the selected card or pill: bg pushed toward the warm shade, so it warms with Warmth.
     let outline: Color
@@ -266,7 +275,7 @@ struct Palette {
                        colorScheme: darkMode ? .dark : .light,
                        card: bg.mix(tones.lift, darkMode ? cardLiftDark : cardLiftLight).color,
                        cardHover: lifted.color,
-                       cardSelected: lifted.color,
+                       cardSelected: bg.mix(tones.lift, darkMode ? selectedLiftDark : selectedLiftLight).color,
                        outline: outlineRGB(darkMode: darkMode, warmth: warmth).color,
                        highlight: (darkMode ? RGB(0x6E5A1F).mix(RGB(0x765617), t)
                                             : RGB(0xF6E38A).mix(RGB(0xF2D774), t)).color)
@@ -278,16 +287,20 @@ struct Palette {
     private static let liftedLiftLight = 0.65
     private static let cardLiftDark = 0.064
     private static let liftedLiftDark = 0.099
+    /// Selected sits one more step above hover (about +1% lightness).
+    private static let selectedLiftLight = 0.75
+    private static let selectedLiftDark = 0.115
 
     /// "#RRGGBB" of the resting card and the hover/selected fill, for logging.
-    static func surfaceHexes(darkMode: Bool, warmth: Double) -> (card: String, lifted: String) {
+    static func surfaceHexes(darkMode: Bool, warmth: Double) -> (card: String, lifted: String, selected: String) {
         let t = (min(max(warmth, warmthRange.lowerBound), warmthRange.upperBound) - warmthRange.lowerBound)
             / (warmthRange.upperBound - warmthRange.lowerBound)
         let (cool, warm) = darkMode ? (Stops.darkNeutral, Stops.darkWarm) : (Stops.lightCream, Stops.lightSepia)
         let bg = cool.bg.mix(warm.bg, t)
         let tones = Tones(darkMode: darkMode, t: t)
         return (bg.mix(tones.lift, darkMode ? cardLiftDark : cardLiftLight).hex,
-                bg.mix(tones.lift, darkMode ? liftedLiftDark : liftedLiftLight).hex)
+                bg.mix(tones.lift, darkMode ? liftedLiftDark : liftedLiftLight).hex,
+                bg.mix(tones.lift, darkMode ? selectedLiftDark : selectedLiftLight).hex)
     }
 
     /// The selected-card outline, exposed as RGB so it can be logged.
@@ -651,11 +664,14 @@ struct ChromeBar<Trailing: View>: View {
 extension EnvironmentValues {
     /// Vertical center of the window's traffic lights, measured from the top of the content (points).
     @Entry var trafficLightCenterY: CGFloat = 20
+    /// Right edge of the traffic lights (zoom button), from the window's left edge (points).
+    @Entry var trafficLightMaxX: CGFloat = 62
 }
 
 /// Reads the close button's position once the view is in a window and reports its center (from the top).
 struct TrafficLightReader: NSViewRepresentable {
-    let onChange: (CGFloat) -> Void
+    /// (center of the buttons from the top, right edge of the zoom button from the left)
+    let onChange: (CGFloat, CGFloat) -> Void
     private static let log = Logger(subsystem: "com.papertiger.loveletter", category: "Chrome")
 
     func makeNSView(context: Context) -> NSView {
@@ -665,8 +681,9 @@ struct TrafficLightReader: NSViewRepresentable {
                   let content = window.contentView else { return }
             let rect = button.convert(button.bounds, to: nil)
             let fromTop = (content.bounds.height - rect.midY).rounded()
-            Self.log.notice("Traffic lights midY from top: \(fromTop) (button frame in window \(NSStringFromRect(rect), privacy: .public))")
-            onChange(fromTop)
+            let zoom = window.standardWindowButton(.zoomButton).map { $0.convert($0.bounds, to: nil) } ?? rect
+            Self.log.notice("Traffic lights midY from top: \(fromTop), right edge \(zoom.maxX) (close button \(NSStringFromRect(rect), privacy: .public))")
+            onChange(fromTop, zoom.maxX)
         }
         return view
     }
