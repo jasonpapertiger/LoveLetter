@@ -102,16 +102,7 @@ struct MessageView: View {
             }
             .padding(.bottom, Theme.readingParagraphSpacing(bodySize))
 
-            VStack(alignment: .leading, spacing: Theme.readingParagraphSpacing(bodySize)) {
-                ForEach(Array(message.paragraphs.enumerated()), id: \.offset) { _, paragraph in
-                    Text(paragraph)
-                        .font(Theme.readingBody(bodySize))
-                        .lineSpacing(Theme.readingLineSpacing(bodySize))
-                        .foregroundStyle(palette.fg)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .textSelection(.enabled)
+            SelectableBodyText(paragraphs: message.paragraphs, size: bodySize, palette: palette)
         }
         .accessibilityElement(children: .contain)
     }
@@ -123,7 +114,10 @@ struct ReaderControls: View {
     @State private var showsSettings = false
 
     var body: some View {
-        Button("Aa") { showsSettings.toggle() }
+        Button { showsSettings.toggle() } label: {
+            // Text ink sits above the center of its line box (no descenders), so nudge it down to match the glyphs.
+            Text("Aa").offset(y: Theme.chromeTextOpticalOffset)
+        }
             .buttonStyle(ReaderControlButtonStyle())
             .help("Reading settings")
             .accessibilityLabel("Reading settings")
@@ -170,5 +164,56 @@ struct ReaderSettingsPanel: View {
         .padding(20)
         .frame(width: 300)
         .background(palette.paper)
+    }
+}
+
+/// A message body as one selectable text view, so a selection can run across all its paragraphs.
+/// Non-editable NSTextView (TextKit 1), no background or scrolling, sized to its width.
+struct SelectableBodyText: NSViewRepresentable {
+    let paragraphs: [String]
+    let size: Double
+    let palette: Palette
+
+    func makeNSView(context: Context) -> NSTextView {
+        let view = NSTextView(usingTextLayoutManager: false)
+        view.isEditable = false
+        view.isSelectable = true
+        view.isRichText = false
+        view.drawsBackground = false
+        view.textContainerInset = .zero
+        view.isVerticallyResizable = false
+        view.isHorizontallyResizable = false
+        view.textContainer?.lineFragmentPadding = 0
+        view.textContainer?.widthTracksTextView = true
+        view.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        return view
+    }
+
+    func updateNSView(_ view: NSTextView, context: Context) {
+        let text = attributedText
+        if view.textStorage?.isEqual(to: text) != true {
+            view.textStorage?.setAttributedString(text)
+        }
+        view.selectedTextAttributes = [.backgroundColor: NSColor(palette.highlight)]
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView view: NSTextView, context: Context) -> CGSize? {
+        let width = proposal.width ?? Theme.readingColumnWidth
+        guard let container = view.textContainer, let layout = view.layoutManager else { return nil }
+        container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+        layout.ensureLayout(for: container)
+        let height = layout.usedRect(for: container).height
+        return CGSize(width: width, height: ceil(height))
+    }
+
+    private var attributedText: NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = Theme.readingLineSpacing(size)
+        style.paragraphSpacing = Theme.readingParagraphSpacing(size)
+        return NSAttributedString(string: paragraphs.joined(separator: "\n"), attributes: [
+            .font: Theme.readingBodyNSFont(size),
+            .foregroundColor: NSColor(palette.fg),
+            .paragraphStyle: style,
+        ])
     }
 }

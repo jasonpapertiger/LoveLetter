@@ -49,6 +49,12 @@ enum Theme {
     /// About one line of space between paragraphs.
     static func readingParagraphSpacing(_ size: Double) -> CGFloat { (size * readingLineHeight).rounded() }
 
+    static func readingBodyNSFont(_ size: Double) -> NSFont {
+        BodySerif.nsFont(size: size)
+            ?? NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) }
+            ?? NSFont.systemFont(ofSize: size)
+    }
+
     static func bodySerif(size: Double, weight: Double = BodySerif.weight) -> Font {
         if let font = BodySerif.nsFont(size: size, weight: weight) { return Font(font) }
         return .system(size: size, weight: weight > 480 ? .medium : .regular, design: .serif)
@@ -61,7 +67,11 @@ enum Theme {
 
     // Window chrome: the top band of each column (traffic lights, refresh, "Aa"), draggable.
     static let chromeBarHeight: CGFloat = 38
-    static let chromeTrailingInset: CGFloat = 14
+    static let chromeTrailingInset: CGFloat = 9
+    /// Sidebar's refresh glyph: its right edge lines up with the thread cards' right inset (14pt; button frame adds 7).
+    static let chromeSidebarTrailingInset: CGFloat = 7
+    static let chromeControlHeight: CGFloat = 22
+    static let chromeTextOpticalOffset: CGFloat = 1.5
 
     // Thread list cards
     static let cardRadius: CGFloat = 12
@@ -202,6 +212,8 @@ struct Palette {
     let cardSelected: Color
     /// Hairline outline around the selected card or pill: bg pushed toward the warm shade, so it warms with Warmth.
     let outline: Color
+    /// Text selection: a yellow highlighter (warmer at high Warmth); muted amber in dark mode.
+    let highlight: Color
 
     static let warmthRange: ClosedRange<Double> = 0...24
 
@@ -228,7 +240,9 @@ struct Palette {
                        card: bg.mix(tones.lift, darkMode ? 0.04 : 0.25).color,
                        cardHover: lifted.color,
                        cardSelected: lifted.color,
-                       outline: outlineRGB(darkMode: darkMode, warmth: warmth).color)
+                       outline: outlineRGB(darkMode: darkMode, warmth: warmth).color,
+                       highlight: (darkMode ? RGB(0x6E5A1F).mix(RGB(0x765617), t)
+                                            : RGB(0xF6E38A).mix(RGB(0xF2D774), t)).color)
     }
 
     /// The selected-card outline, exposed as RGB so it can be logged.
@@ -580,17 +594,67 @@ private struct RevealRow: ViewModifier {
 /// The top band of a column: same background as the column, drags the window, trailing controls centered
 /// vertically with the traffic lights.
 struct ChromeBar<Trailing: View>: View {
+    var trailingInset: CGFloat = Theme.chromeTrailingInset
     @ViewBuilder let trailing: Trailing
+    @Environment(\.trafficLightCenterY) private var centerY
 
     var body: some View {
         HStack(spacing: 0) {
             Spacer(minLength: 0)
             trailing
+                .frame(height: Theme.chromeControlHeight)
         }
-        .padding(.trailing, Theme.chromeTrailingInset)
-        .padding(.top, 2)
-        .frame(height: Theme.chromeBarHeight)
+        .padding(.trailing, trailingInset)
+        .frame(height: Theme.chromeBarHeight, alignment: .top)
+        // Center the controls on the traffic lights' measured center.
+        .offset(y: centerY - Theme.chromeControlHeight / 2)
+        .frame(height: Theme.chromeBarHeight, alignment: .top)
         .background(WindowDragArea())
+    }
+}
+
+extension EnvironmentValues {
+    /// Vertical center of the window's traffic lights, measured from the top of the content (points).
+    @Entry var trafficLightCenterY: CGFloat = 20
+}
+
+/// Reads the close button's position once the view is in a window and reports its center (from the top).
+struct TrafficLightReader: NSViewRepresentable {
+    let onChange: (CGFloat) -> Void
+    private static let log = Logger(subsystem: "com.papertiger.loveletter", category: "Chrome")
+
+    func makeNSView(context: Context) -> NSView {
+        let view = ReaderView()
+        view.onWindow = { window in
+            guard let button = window.standardWindowButton(.closeButton),
+                  let content = window.contentView else { return }
+            let rect = button.convert(button.bounds, to: nil)
+            let fromTop = (content.bounds.height - rect.midY).rounded()
+            Self.log.notice("Traffic lights midY from top: \(fromTop) (button frame in window \(NSStringFromRect(rect), privacy: .public))")
+            onChange(fromTop)
+        }
+        return view
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class ReaderView: NSView {
+        var onWindow: ((NSWindow) -> Void)?
+        private var observers: [NSObjectProtocol] = []
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers = []
+            guard let window else { return }
+            // The title bar buttons settle after the first layout pass; read now, shortly after, and on resize.
+            DispatchQueue.main.async { [weak self] in self?.onWindow?(window) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.onWindow?(window) }
+            for name in [NSWindow.didResizeNotification, NSWindow.didEndLiveResizeNotification] {
+                observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    self?.onWindow?(window)
+                })
+            }
+        }
     }
 }
 

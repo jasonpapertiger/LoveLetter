@@ -6,11 +6,12 @@ struct MailView: View {
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
+    @State private var trafficLightCenterY: CGFloat = 20
 
     var body: some View {
         HStack(spacing: Theme.paneGutter) {
             VStack(spacing: 0) {
-                ChromeBar { RefreshButton() }
+                ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) { RefreshButton() }
                 SidebarView()
             }
             .frame(width: Theme.sidebarWidth)
@@ -36,6 +37,8 @@ struct MailView: View {
             .background(palette.paper)
         }
         .background(palette.bg)
+        .background(TrafficLightReader { trafficLightCenterY = $0 })
+        .environment(\.trafficLightCenterY, trafficLightCenterY)
         .ignoresSafeArea(edges: .top)
     }
 }
@@ -43,6 +46,7 @@ struct MailView: View {
 /// Quiet refresh glyph for the sidebar's top row. Spins while syncing.
 struct RefreshButton: View {
     @Environment(AppModel.self) private var model
+    @State private var trafficLightCenterY: CGFloat = 20
 
     var body: some View {
         Button { Task { await model.refresh() } } label: {
