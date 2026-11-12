@@ -67,6 +67,10 @@ enum Theme {
     static let cardRadius: CGFloat = 12
     static let cardInset: CGFloat = 14
     static let cardGap: CGFloat = 12
+    static let liftShadowRadius: CGFloat = 14
+    static let liftShadowY: CGFloat = 4
+    static let restingScale: CGFloat = 0.99
+    static let pillRadius: CGFloat = 8
     /// Space between the three panes, which have no dividing lines.
     static let paneGutter: CGFloat = 10
 
@@ -184,9 +188,12 @@ struct Palette {
     let colorScheme: ColorScheme
     /// Thread list cards: bg lifted just enough to read as a separate surface.
     let card: Color
-    /// Card hover and selection tints (fg over card).
+    /// Hover tint over a card (fg, faint).
     let cardHover: Color
+    /// The active card / sidebar pill: a lifted sheet, clearly lighter than the other cards.
     let cardSelected: Color
+    /// Soft, warm shadow under the lifted card.
+    let shadow: Color
 
     static let warmthRange: ClosedRange<Double> = 0...24
 
@@ -208,7 +215,8 @@ struct Palette {
                        colorScheme: darkMode ? .dark : .light,
                        card: bgRGB.mix(RGB(0xFFFFFF), darkMode ? 0.04 : 0.25).color,
                        cardHover: fg.color.opacity(0.03),
-                       cardSelected: fg.color.opacity(0.06))
+                       cardSelected: bgRGB.mix(RGB(0xFFFFFF), darkMode ? 0.09 : 0.7).color,
+                       shadow: darkMode ? Color.black.opacity(0.45) : RGB(0x3A2A18).mix(fg, 0.3).color.opacity(0.08))
     }
 
     private struct Stop { let bg, fg, muted, line: RGB }
@@ -592,5 +600,25 @@ struct SpinningGlyph: View {
         spin = nil
         let rest = (angle / 360).rounded(.up) * 360
         withAnimation(.easeOut(duration: 0.5)) { angle = rest == angle ? angle : rest }
+    }
+}
+
+extension View {
+    /// The active-state "lifted sheet": lighter fill with a soft warm shadow, settling back when inactive.
+    /// `strength` scales the shadow (1 for thread cards, 0.5 for sidebar pills).
+    func liftedSurface(isLifted: Bool, isHovered: Bool, restingFill: Color, cornerRadius: CGFloat,
+                       palette: Palette, strength: Double = 1, scales: Bool = true) -> some View {
+        background(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(isLifted ? palette.cardSelected : restingFill)
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(!isLifted && isHovered ? palette.cardHover : .clear)
+                )
+                .shadow(color: isLifted ? palette.shadow.opacity(strength) : .clear,
+                        radius: Theme.liftShadowRadius * strength,
+                        y: Theme.liftShadowY * strength)
+        )
+        .scaleEffect(scales && !isLifted ? Theme.restingScale : 1)
     }
 }

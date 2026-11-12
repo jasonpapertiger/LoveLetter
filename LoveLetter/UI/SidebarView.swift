@@ -107,7 +107,7 @@ struct SidebarRow: View {
             HStack {
                 Text(title)
                     .font(Theme.body)
-                    .foregroundStyle(isSelected ? palette.fg : palette.fg.opacity(0.78))
+                    .foregroundStyle(isSelected ? palette.fg : palette.fg.opacity(0.7))
                     .lineLimit(1)
                 Spacer()
                 if count > 0 {
@@ -118,12 +118,10 @@ struct SidebarRow: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(isSelected || hovering ? palette.hover : .clear)
-            )
+            .liftedSurface(isLifted: isSelected, isHovered: hovering, restingFill: .clear,
+                           cornerRadius: Theme.pillRadius, palette: palette, strength: 0.5, scales: false)
             .animation(Motion.hover, value: hovering)
-            .animation(Motion.gentle(reduceMotion), value: isSelected)
+            .animation(Motion.flow(reduceMotion), value: isSelected)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

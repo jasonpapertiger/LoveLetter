@@ -30,6 +30,7 @@ struct ThreadListView: View {
                 }
             }
             .padding(.horizontal, Theme.cardInset)
+            .padding(.top, 4)
             .padding(.bottom, Theme.cardInset)
             .animation(Motion.gentle(reduceMotion), value: threads.map(\.key))
         }
@@ -59,7 +60,7 @@ struct ThreadRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(thread.participants.isEmpty ? " " : thread.participants)
                         .font(thread.isUnread ? Theme.listSenderUnread : Theme.listSender)
-                        .foregroundStyle(thread.isUnread ? palette.fg : palette.fg.opacity(0.7))
+                        .foregroundStyle(thread.isUnread || isSelected ? palette.fg : palette.fg.opacity(0.7))
                         .lineLimit(1)
                     if thread.messageCount > 1 {
                         Text("\(thread.messageCount)")
@@ -78,27 +79,21 @@ struct ThreadRow: View {
                 }
                 Text(thread.subject)
                     .font(thread.isUnread ? Theme.listSubjectUnread : Theme.listSubject)
-                    .foregroundStyle(thread.isUnread ? palette.fg : palette.fg.opacity(0.7))
+                    .foregroundStyle(thread.isUnread || isSelected ? palette.fg : palette.fg.opacity(0.7))
                     .lineLimit(1)
                     .padding(.bottom, Theme.listSubjectBottomSpacing)
                 Text(thread.snippet)
                     .font(Theme.caption)
-                    .foregroundStyle(palette.muted)
+                    .foregroundStyle(isSelected ? palette.fg : palette.muted)
                     .lineLimit(1)
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                    .fill(palette.card)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                            .fill(isSelected ? palette.cardSelected : hovering ? palette.cardHover : .clear)
-                    )
-            )
+            .liftedSurface(isLifted: isSelected, isHovered: hovering, restingFill: palette.card,
+                           cornerRadius: Theme.cardRadius, palette: palette, scales: !reduceMotion)
             .animation(Motion.hover, value: hovering)
-            .animation(Motion.gentle(reduceMotion), value: isSelected)
+            .animation(Motion.flow(reduceMotion), value: isSelected)
             .animation(Motion.gentle(reduceMotion), value: thread.isUnread)
             .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         }
