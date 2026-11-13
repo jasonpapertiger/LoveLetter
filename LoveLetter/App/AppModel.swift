@@ -593,6 +593,12 @@ final class AppModel {
         }
     }
 
+    /// Whether a thread is starred (re-read whenever the store saves, so views follow it).
+    func isStarred(_ key: String) -> Bool {
+        _ = dataVersion
+        return cachedThread(key)?.isStarred ?? false
+    }
+
     func toggleStar(_ key: String) {
         guard let thread = cachedThread(key) else { return }
         let starred = !thread.isStarred

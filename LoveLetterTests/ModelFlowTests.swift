@@ -217,6 +217,17 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertNil(model.listCueKey)
     }
 
+    func testStarringFollowsTheStarredMailbox() {
+        let k = key("demo-1")
+        XCTAssertFalse(model.isStarred(k))
+        model.toggleStar(k)
+        XCTAssertTrue(model.isStarred(k))
+        XCTAssertTrue(thread(k)?.labelIds.contains("STARRED") ?? false, "shows in Starred")
+        model.toggleStar(k)
+        XCTAssertFalse(model.isStarred(k))
+        XCTAssertFalse(thread(k)?.labelIds.contains("STARRED") ?? true, "leaves Starred")
+    }
+
     func testReplyWaitsForMessages() {
         model.showThread(key("demo-1"))
         model.closeThread()

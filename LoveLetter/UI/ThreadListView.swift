@@ -281,7 +281,7 @@ struct ThreadRow: View {
 
     /// List layout: one line — sender, subject — snippet, marks, date — no card; hover and selection a soft fill.
     private var row: some View {
-        Button(action: { if !swipe.isSwiping(thread.key) { action() } }) {
+        Group {
             HStack(alignment: .firstTextBaseline, spacing: 14) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(thread.participants.isEmpty ? " " : thread.participants)
@@ -309,8 +309,7 @@ struct ThreadRow: View {
                         .accessibilityLabel("You replied")
                 }
                 // Star and date in fixed columns, so every row's marks line up.
-                Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(palette.star)
-                    .opacity(thread.isStarred ? 1 : 0)
+                StarToggle(threadKey: thread.key, starred: thread.isStarred, rowHovered: hovering)
                     .frame(width: Theme.listStarColumn)
                 Text(MailDateText.short(thread.lastDate))
                     .font(Theme.caption.monospacedDigit())
@@ -329,12 +328,15 @@ struct ThreadRow: View {
             .animation(Motion.gentle(reduceMotion), value: isSelected)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .focusable(false)
+        // A tap, not a Button: the star inside is its own button and must not open the thread.
+        .contentShape(Rectangle())
+        .onTapGesture { if !swipe.isSwiping(thread.key) { action() } }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { action() }
     }
 
     private var card: some View {
-        Button(action: { if !swipe.isSwiping(thread.key) { action() } }) {
+        Group {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(thread.participants.isEmpty ? " " : thread.participants)
@@ -360,11 +362,8 @@ struct ThreadRow: View {
                             .help("You replied")
                             .accessibilityLabel("You replied")
                     }
-                    if thread.isStarred {
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 9))
-                            .foregroundStyle(palette.star)
-                    }
+                    StarToggle(threadKey: thread.key, starred: thread.isStarred, rowHovered: hovering)
+                        .frame(width: Theme.listStarColumn)
                     Text(MailDateText.short(thread.lastDate))
                         .font(Theme.caption.monospacedDigit())
                         .foregroundStyle(palette.muted)
@@ -392,8 +391,11 @@ struct ThreadRow: View {
             .animation(Motion.gentle(reduceMotion), value: thread.hasDraft)
             .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .focusable(false)
+        // A tap, not a Button: the star inside is its own button and must not open the thread.
+        .contentShape(Rectangle())
+        .onTapGesture { if !swipe.isSwiping(thread.key) { action() } }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { action() }
     }
 }
 
@@ -419,5 +421,44 @@ struct SwipeBackdrop: View {
         .background(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(palette.hover))
         .opacity(min(1, abs(offset) / 40))
         .animation(Motion.hover, value: committed)
+    }
+}
+
+/// The star beside a thread's date: filled honey when starred; an outline only while the row is hovered otherwise.
+/// Clicking it stars or unstars (it doesn't open the thread), with a small pop.
+struct StarToggle: View {
+    let threadKey: String
+    let starred: Bool
+    let rowHovered: Bool
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovering = false
+    @State private var pop = false
+
+    var body: some View {
+        Button {
+            withAnimation(Motion.gentle(reduceMotion)) { model.toggleStar(threadKey) }
+            guard !reduceMotion else { return }
+            pop = true
+            withAnimation(Motion.flow(reduceMotion).delay(0.12)) { pop = false }
+        } label: {
+            Image(systemName: starred ? "star.fill" : "star")
+                .font(.system(size: Theme.listStarSize))
+                .foregroundStyle(starred ? palette.star : (hovering ? palette.fg : palette.muted))
+                .scaleEffect(pop ? Theme.starPopScale : 1)
+                .frame(width: Theme.listStarColumn + 8, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .opacity(starred || rowHovered ? 1 : 0)
+        .allowsHitTesting(starred || rowHovered)
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: rowHovered)
+        .animation(Motion.hover, value: hovering)
+        .animation(Motion.flow(reduceMotion), value: pop)
+        .help(starred ? "Unstar (S)" : "Star (S)")
+        .accessibilityLabel(starred ? "Unstar" : "Star")
     }
 }

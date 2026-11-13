@@ -19,7 +19,7 @@ kill "$pid" 2>/dev/null || true
 defaults write "$PREFS" Layout "$layout"
 
 mkdir -p "$ROOT/build/screens"
-find "$ROOT/build/screens" -maxdepth 1 -name "*.png" -delete
+find "$ROOT/build/screens" -maxdepth 1 -name "*.png" ! -name "app-icon.png" -delete
 find "$TMP" -maxdepth 1 -name "*.png" ! -name "*-4x.png" ! -name "*-web[0-9]*" -exec cp {} "$ROOT/build/screens/" \;
 find "$TMP" -maxdepth 1 -name "*.png" -delete
 echo "render-screens: $(ls "$ROOT/build/screens" | wc -l | tr -d ' ') screenshots in build/screens"

@@ -368,12 +368,15 @@ enum Theme {
     static let flatRowInset: CGFloat = 14
     static let flatRowHeight: CGFloat = 48
     static let flatSenderWidth: CGFloat = 200
-    /// Thread list: the date in a fixed right-aligned column (fits "12:47 PM"), the star in its own slot beside it.
-    static let listDateColumn: CGFloat = 64
+    /// Thread list: the date in a fixed right-aligned column (fits "10:28 AM", ~54pt), the star in its own slot beside it.
+    static let listDateColumn: CGFloat = 56
     static let listStarColumn: CGFloat = 12
+    static let listStarSize: CGFloat = 10
+    /// A star being toggled grows this much, then settles.
+    static let starPopScale: CGFloat = 1.35
     static let stackedListRecede: CGFloat = 0.985
     /// Archive + trash on the subject line, and a little air before them.
-    static let subjectTriageReserve: CGFloat = 2 * chromeIconBox + 12
+    static let subjectTriageReserve: CGFloat = 3 * chromeIconBox + 12
     /// Icon rows in the reading column start this far left, so the first glyph sits on the text edge.
     static let iconRowLeadingInset: CGFloat = -7
     // In-window panels
@@ -871,17 +874,20 @@ struct ChromeIcon: View {
 
 /// The chrome's square hit box: muted glyph, darker with a soft fill on hover.
 struct ChromeIconButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { IconBody(configuration: configuration) }
+    /// A fixed glyph colour (a filled star), instead of muted → ink on hover.
+    var tint: Color? = nil
+    func makeBody(configuration: Configuration) -> some View { IconBody(configuration: configuration, tint: tint) }
 
     private struct IconBody: View {
         let configuration: Configuration
+        let tint: Color?
         @State private var hovering = false
         @Environment(\.palette) private var palette
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
             configuration.label
-                .foregroundStyle(hovering && isEnabled ? palette.fg : palette.muted)
+                .foregroundStyle(tint ?? (hovering && isEnabled ? palette.fg : palette.muted))
                 .opacity(isEnabled ? 1 : 0.4)
                 .frame(width: Theme.chromeIconBox, height: Theme.chromeIconBox)
                 .background(

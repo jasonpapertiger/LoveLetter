@@ -490,10 +490,21 @@ struct ReadingChrome: View {
 /// Archive and delete for the open thread, beside "Aa". Same undo as e / # in the list.
 struct ThreadTriageButtons: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: Theme.chromeIconSpacing) {
+            if let key = model.openThread?.key {
+                let starred = model.isStarred(key)
+                Button { withAnimation(Motion.gentle(reduceMotion)) { model.toggleStar(key) } } label: {
+                    ChromeIcon(systemName: starred ? "star.fill" : "star")
+                }
+                .buttonStyle(ChromeIconButtonStyle(tint: starred ? palette.star : nil))
+                .focusable(false)
+                .help(starred ? "Unstar (S)" : "Star (S)")
+                .accessibilityLabel(starred ? "Unstar" : "Star")
+            }
             QuietIconButton(systemName: "archivebox", label: "Archive", shortcut: "E") {
                 model.requestTriageOfOpenThread(.archive)
             }
