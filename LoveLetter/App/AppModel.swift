@@ -54,7 +54,8 @@ final class AppModel {
     var isConfigured: Bool { OAuthConfig.isConfigured }
 
     private let context: ModelContext
-    private let sync: SyncEngine
+    /// Syncing (internal so tests can give it a fake Gmail).
+    let sync: SyncEngine
     private var signInTask: Task<Void, Never>?
     private var autoRefreshTask: Task<Void, Never>?
     private var threadLoadTask: Task<Void, Never>?
@@ -180,9 +181,10 @@ final class AppModel {
                 try await sync.syncLabels(for: email)
                 if checkedSenderNames.insert(email).inserted { await syncSenderName(for: email) }
                 if target.labelId == LabelCatalog.archive {
-                    try await sync.syncThreads(for: email, labelId: nil, query: LabelCatalog.archiveQuery)
+                    try await sync.syncThreads(for: email, labelId: nil, query: LabelCatalog.archiveQuery,
+                                               maxResults: syncMaxResults)
                 } else {
-                    try await sync.syncThreads(for: email, labelId: target.labelId)
+                    try await sync.syncThreads(for: email, labelId: target.labelId, maxResults: syncMaxResults)
                 }
                 setNeedsReauth(false, for: email)
             } catch AuthError.signedOut {
@@ -578,8 +580,9 @@ final class AppModel {
             var keys = Set<String>()
             for email in accounts {
                 do {
-                    let ids = try await sync.syncThreads(for: email, labelId: nil, query: query)
+                    let ids = try await sync.syncThreads(for: email, labelId: nil, query: query, maxResults: syncMaxResults)
                     keys.formUnion(ids.map { MailThread.key(email, $0) })
+                    if let limit = syncLimit, ids.count >= limit { showListNote("Showing the first \(limit) from Gmail") }
                 } catch {
                     lastError = "Search failed: \(error.localizedDescription)"
                 }
@@ -1179,6 +1182,32 @@ final class AppModel {
             }
         }
         if context.hasChanges { try? context.save() }
+    }
+
+    // MARK: - Sync limit
+
+    /// How many threads to pull per mailbox from real Gmail accounts (while testing with a real inbox).
+    /// nil is Everything (Gmail's largest page, 500). Demo mail isn't affected. Persisted.
+    static let syncLimitChoices: [Int?] = [10, 25, 100, nil]
+    private(set) var syncLimit: Int? = {
+        guard let stored = UserDefaults.standard.object(forKey: "SyncLimit") as? Int else { return 25 }
+        return stored > 0 ? stored : nil
+    }()
+
+    var syncMaxResults: Int { syncLimit ?? 500 }
+
+    /// Raising it fetches more on the next refresh; lowering it trims the local cache to the newest N per mailbox
+    /// (Gmail itself is untouched).
+    func setSyncLimit(_ limit: Int?) {
+        let lowered = (limit ?? .max) < (syncLimit ?? .max)
+        syncLimit = limit
+        if !LaunchMode.current.inMemory { UserDefaults.standard.set(limit ?? 0, forKey: "SyncLimit") }
+        if lowered, let limit {
+            let accounts = ((try? context.fetch(FetchDescriptor<MailAccount>())) ?? []).map(\.email)
+            for email in accounts where !DemoData.isDemo(email) { try? sync.trimCache(for: email, limit: limit) }
+        } else {
+            Task { await refresh() }
+        }
     }
 
     // MARK: - Scheduled send

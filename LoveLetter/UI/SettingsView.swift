@@ -105,6 +105,8 @@ struct AccountsSettings: View {
                 .buttonStyle(QuietTextButtonStyle())
                 .disabled(model.isSigningIn)
                 .padding(.top, 16)
+            SyncLimitPicker()
+                .padding(.top, 28)
         }
         .confirmationDialog("Remove \(pendingRemoval ?? "")?",
                             isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } })) {
@@ -418,6 +420,40 @@ struct LayoutIllustration: View {
                     .padding(.leading, inset + sidebar + 5).padding(.top, inset)
                 }
             }
+        }
+    }
+}
+
+/// How much mail to pull from real Gmail accounts: 10 / 25 / 100 / Everything per mailbox.
+struct SyncLimitPicker: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Sync limit").font(Theme.font(13, .medium)).foregroundStyle(palette.fg)
+            HStack(spacing: 6) {
+                ForEach(AppModel.syncLimitChoices, id: \.self) { choice in
+                    let selected = model.syncLimit == choice
+                    Button(choice.map(String.init) ?? "Everything") {
+                        withAnimation(Motion.gentle(reduceMotion)) { model.setSyncLimit(choice) }
+                    }
+                    .buttonStyle(.plain)
+                    .font(Theme.font(13))
+                    .foregroundStyle(selected ? palette.fg : palette.muted)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(Capsule().fill(selected ? palette.cardSelected : .clear))
+                    .contentShape(Capsule())
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            Text("The newest emails per mailbox to bring in from Gmail. Lowering it only clears them from this Mac; "
+                 + "nothing is deleted in Gmail. Demo mail isn't affected.")
+                .font(Theme.caption)
+                .foregroundStyle(palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

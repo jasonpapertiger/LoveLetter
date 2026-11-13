@@ -42,12 +42,15 @@ final class SyncEngine {
 
     /// Threads to leave alone during a sync (an archive/delete waiting out its undo window).
     var protectedKeys: Set<String> = []
+    /// Where thread lists and threads come from (Gmail; tests use a fake).
+    var makeSource: (String) -> any GmailThreadSource = { GmailClient(email: $0) }
 
     /// Fetches the newest page of threads for a label (and/or Gmail query) and upserts them.
     @discardableResult
     func syncThreads(for email: String, labelId: String?, query: String? = nil, maxResults: Int = 50) async throws -> [String] {
-        let client = GmailClient(email: email)
-        let list = try await client.listThreads(labelIds: labelId.map { [$0] } ?? [], query: query, maxResults: maxResults)
+        let client = makeSource(email)
+        let list = try await client.listThreads(labelIds: labelId.map { [$0] } ?? [], query: query, pageToken: nil,
+                                                maxResults: maxResults)
         let refs = list.threads ?? []
         // Only fetch threads that changed since we cached them (their historyId moves with every change).
         let cachedThreads = try context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.accountEmail == email }))
@@ -84,6 +87,29 @@ final class SyncEngine {
         return refs.map(\.id)
     }
 
+    /// Keeps only the newest `limit` threads of each mailbox for an account (a thread stays if it's among the newest
+    /// of any of its mailboxes, Archive included). Local only: nothing in Gmail changes. Drafts, scheduled
+    /// messages and threads waiting out an undo are kept.
+    func trimCache(for email: String, limit: Int) throws {
+        let threads = try context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.accountEmail == email },
+                                                                    sortBy: [SortDescriptor(\.lastDate, order: .reverse)]))
+        var keep = Set<String>()
+        var counts: [String: Int] = [:]
+        for thread in threads {
+            let labels = thread.labelIds
+            let archived = !labels.contains("INBOX") && !labels.contains("TRASH") && !labels.contains("SPAM")
+            for label in labels + (archived ? [LabelCatalog.archive] : []) {
+                let count = counts[label, default: 0]
+                if count < limit { keep.insert(thread.key) }
+                counts[label] = count + 1
+            }
+            if thread.hasDraft || labels.contains("DRAFT") || labels.contains(ScheduleBook.label)
+                || protectedKeys.contains(thread.key) { keep.insert(thread.key) }
+        }
+        for thread in threads where !keep.contains(thread.key) { context.delete(thread) }
+        if context.hasChanges { try context.save() }
+    }
+
     func deleteCache(for email: String) throws {
         try context.delete(model: MailThread.self, where: #Predicate { $0.accountEmail == email })
         try context.delete(model: MailLabel.self, where: #Predicate { $0.accountEmail == email })
@@ -92,19 +118,19 @@ final class SyncEngine {
 
     // MARK: - Private
 
-    private func fetchThreads(_ ids: [String], client: GmailClient) async throws -> [GmailThread] {
+    private func fetchThreads(_ ids: [String], client: any GmailThreadSource) async throws -> [GmailThread] {
         let limit = concurrency
         return try await withThrowingTaskGroup(of: GmailThread.self) { group in
             var results: [GmailThread] = []
             var iterator = ids.makeIterator()
             for _ in 0..<limit {
                 guard let id = iterator.next() else { break }
-                group.addTask { try await client.thread(id: id) }
+                group.addTask { try await client.thread(id: id, format: "metadata") }
             }
             while let thread = try await group.next() {
                 results.append(thread)
                 if let id = iterator.next() {
-                    group.addTask { try await client.thread(id: id) }
+                    group.addTask { try await client.thread(id: id, format: "metadata") }
                 }
             }
             return results

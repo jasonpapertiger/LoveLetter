@@ -126,3 +126,11 @@ struct GmailClient: Sendable {
         }
     }
 }
+
+/// What syncing reads from Gmail (so tests can stand in a fake). Reading only: nothing here writes to Gmail.
+protocol GmailThreadSource: Sendable {
+    func listThreads(labelIds: [String], query: String?, pageToken: String?, maxResults: Int) async throws -> GmailThreadList
+    func thread(id: String, format: String) async throws -> GmailThread
+}
+
+extension GmailClient: GmailThreadSource {}
