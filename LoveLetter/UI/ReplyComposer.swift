@@ -466,6 +466,8 @@ struct ComposerEditor: NSViewRepresentable {
     /// Measures a copy of the editor's text on a throwaway layout (see SelectableText), once per edit and width;
     /// at least one line tall so the placeholder fits.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: ComposerTextView, context: Context) -> CGSize? {
+        // Asked for its minimum (a zero width): it can be as narrow as the window needs; it just wraps.
+        if proposal.width == 0 { return CGSize(width: 0, height: 0) }
         var width = proposal.width ?? Theme.readingColumnWidth
         if !width.isFinite || width <= 0 { width = Theme.readingColumnWidth }
         if let cached = context.coordinator.measured, cached.width == width,

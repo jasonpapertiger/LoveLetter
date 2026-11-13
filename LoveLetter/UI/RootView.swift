@@ -14,7 +14,7 @@ struct RootView: View {
                 MailView()
             }
         }
-        .frame(minWidth: 900, minHeight: 560)
+        .frame(minWidth: PaneLayout.windowMin, minHeight: 560)
         .background(palette.bg)
         .foregroundStyle(palette.fg)
         .font(Theme.body)

@@ -121,6 +121,16 @@ enum LayoutProbe {
             shot("layout-list-open")
             model.backToList()
             model.layout = savedLayout
+            // The same email at three window widths (the list narrows, then the sidebar steps aside).
+            for width: CGFloat in [1440, 1000, PaneLayout.windowMin] {
+                window.setContentSize(NSSize(width: width, height: size.height))
+                host.frame = NSRect(origin: .zero, size: NSSize(width: width, height: size.height))
+                model.showThread(MailThread.key(DemoData.personal, "demo-4"))
+                model.showThread(MailThread.key(DemoData.personal, "demo-1"))
+                shot("width-\(Int(width))")
+            }
+            window.setContentSize(size)
+            host.frame = NSRect(origin: .zero, size: size)
             model.showThread(MailThread.key(DemoData.personal, "demo-15"))
             shot("conversation-long")
             if let messages = model.openThread?.messages {

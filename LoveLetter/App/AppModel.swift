@@ -230,6 +230,12 @@ final class AppModel {
         UserDefaults.standard.set(isSidebarCollapsed, forKey: "SidebarCollapsed")
     }
 
+    /// The window is too narrow for the sidebar: it steps aside (without changing your choice) and comes back when
+    /// there's room.
+    private(set) var sidebarAutoHidden = false
+    func setSidebarAutoHidden(_ hidden: Bool) { if sidebarAutoHidden != hidden { sidebarAutoHidden = hidden } }
+    var sidebarHidden: Bool { isSidebarCollapsed || sidebarAutoHidden }
+
     func toggleSection(_ section: String) {
         if collapsedSections.remove(section) == nil { collapsedSections.insert(section) }
         UserDefaults.standard.set(collapsedSections.sorted(), forKey: "CollapsedSidebarSections")

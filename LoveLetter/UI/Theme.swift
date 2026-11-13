@@ -1154,6 +1154,8 @@ struct ChromeBar<Trailing: View>: View {
 }
 
 extension EnvironmentValues {
+    /// The reading column's side margins (narrower in a small window).
+    @Entry var readingMargin: CGFloat = Theme.readingHorizontalMargin
     /// Vertical center of the window's traffic lights, measured from the top of the content (points).
     @Entry var trafficLightCenterY: CGFloat = 20
     /// Right edge of the traffic lights (zoom button), from the window's left edge (points).
@@ -1337,5 +1339,43 @@ extension AppModel.TriageAction {
         case .trash, .deleteForever: "trash"
         case .restore: "arrow.uturn.backward"
         }
+    }
+}
+
+/// How the window's width is shared out (Side by side): the email keeps at least `readingMin` plus margins; the card
+/// list gives up width first (down to `listMin`), then the sidebar steps aside. The reading pane reaches back under
+/// the cards' right inset and the gutter so the email sits centred between the cards and the window edge.
+struct PaneLayout: Equatable {
+    static let readingMin: CGFloat = 450
+    static let marginMin: CGFloat = 32
+    static let marginMax: CGFloat = Theme.readingHorizontalMargin
+    static let listMin: CGFloat = 280
+    static let listMax: CGFloat = Theme.listWidth
+    /// The cards' right inset and the gutter: empty space the reading pane may use.
+    static let overlap: CGFloat = Theme.cardInset + Theme.paneGutter
+    static let sidebarSpace: CGFloat = Theme.sidebarWidth + Theme.paneGutter
+    /// The narrowest pane that still fits the minimum email width with its margins.
+    static let paneMin: CGFloat = readingMin + 2 * marginMin - overlap
+    /// Sidebar hidden, list at its narrowest, email at its narrowest.
+    static let windowMin: CGFloat = listMin + Theme.paneGutter + paneMin
+
+    var sidebarAutoHidden: Bool
+    var listWidth: CGFloat
+    /// The reading pane's width, including the space it reaches back into.
+    var paneWidth: CGFloat
+    var readingMargin: CGFloat
+
+    static func compute(width: CGFloat, sidebarWanted: Bool) -> PaneLayout {
+        let autoHide = sidebarWanted && width - sidebarSpace - Theme.paneGutter - listMin < paneMin
+        let available = width - (sidebarWanted && !autoHide ? sidebarSpace : 0)
+        let list = min(max(available - Theme.paneGutter - paneMin, listMin), listMax)
+        let pane = available - list - Theme.paneGutter + overlap
+        let margin = min(max((pane - readingMin) / 2, marginMin), marginMax)
+        return PaneLayout(sidebarAutoHidden: autoHide, listWidth: list.rounded(), paneWidth: pane, readingMargin: margin.rounded())
+    }
+
+    /// List layout: just the margins (the email has the whole area).
+    static func margin(forArea width: CGFloat) -> CGFloat {
+        min(max((width - readingMin) / 2, marginMin), marginMax).rounded()
     }
 }

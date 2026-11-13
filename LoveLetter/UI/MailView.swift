@@ -10,10 +10,13 @@ struct MailView: View {
     @State private var trafficLightMaxX: CGFloat = 62
     /// How many threads the list has loaded; grows a page at a time as you scroll, resets per mailbox.
     @State private var listLimit = Theme.listPageSize
+    /// The window's width, which decides the list's width, the email's margins and whether the sidebar fits.
+    @State private var windowWidth: CGFloat = 1440
     @Namespace private var chrome
 
     var body: some View {
-        let collapsed = model.isSidebarCollapsed
+        let layout = PaneLayout.compute(width: windowWidth, sidebarWanted: !model.isSidebarCollapsed)
+        let collapsed = model.isSidebarCollapsed || layout.sidebarAutoHidden
         HStack(spacing: 0) {
             // Sidebar: one animated width (0 <-> sidebar + gutter) drives the collapse; the content keeps its
             // own width and is clipped, so nothing squeezes and the columns to the right move in lockstep.
@@ -36,16 +39,26 @@ struct MailView: View {
 
             if model.layout == .list {
                 stackedArea
+                    .environment(\.readingMargin, PaneLayout.margin(forArea: windowWidth - (collapsed ? 0 : PaneLayout.sidebarSpace)))
             } else {
                 listColumn
-                    .frame(width: Theme.listWidth)
+                    .frame(width: layout.listWidth)
                     #if DEBUG
                     .modifier(LayoutProbe.FrameLogger(name: "list"))
                     #endif
                     .padding(.trailing, Theme.paneGutter)
+                // Reaches back under the cards' inset and the gutter, so the email is centred between the cards and
+                // the window's edge.
                 readingColumn
+                    .padding(.leading, -PaneLayout.overlap)
+                    .environment(\.readingMargin, layout.readingMargin)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+        .onChange(of: layout.sidebarAutoHidden, initial: true) { _, hidden in
+            withAnimation(Motion.flow(reduceMotion)) { model.setSidebarAutoHidden(hidden) }
+        }
+        .animation(Motion.flow(reduceMotion), value: layout.sidebarAutoHidden)
         .background(palette.bg)
         .blur(radius: model.openPanel == .settings && !reduceMotion ? Theme.settingsBlur : 0)
         .animation(Motion.palette(reduceMotion), value: model.openPanel == .settings)
@@ -127,7 +140,7 @@ struct MailView: View {
 
     /// The cards, with the compose icon and search line above them.
     private var listColumn: some View {
-        let collapsed = model.isSidebarCollapsed
+        let collapsed = model.sidebarHidden
         return VStack(spacing: 0) {
             ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) {
                 HStack(spacing: Theme.chromeIconSpacing) {
@@ -216,8 +229,8 @@ struct SidebarToggleButton: View {
             ChromeIcon(systemName: "sidebar.left")
         }
         .buttonStyle(ChromeIconButtonStyle())
-        .help(model.isSidebarCollapsed ? "Show Sidebar (\u{2303}\u{2318}S)" : "Hide Sidebar (\u{2303}\u{2318}S)")
-        .accessibilityLabel(model.isSidebarCollapsed ? "Show Sidebar" : "Hide Sidebar")
+        .help(model.sidebarHidden ? "Show Sidebar (\u{2303}\u{2318}S)" : "Hide Sidebar (\u{2303}\u{2318}S)")
+        .accessibilityLabel(model.sidebarHidden ? "Show Sidebar" : "Hide Sidebar")
     }
 }
 

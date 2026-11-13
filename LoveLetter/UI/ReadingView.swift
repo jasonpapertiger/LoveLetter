@@ -73,6 +73,7 @@ struct ReadingPane: View {
 struct ReadingColumn: View {
     let thread: OpenThread
     let bodySize: Double
+    @Environment(\.readingMargin) private var readingMargin
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -109,7 +110,7 @@ struct ReadingColumn: View {
                 }
             }
             .frame(maxWidth: Theme.readingColumnWidth, alignment: .leading)
-            .padding(.horizontal, Theme.readingHorizontalMargin)
+            .padding(.horizontal, readingMargin)
             .padding(.top, Theme.readingTopMargin)
             .padding(.bottom, Theme.subjectHeaderBottomSpacing)
             .frame(maxWidth: .infinity)
@@ -146,7 +147,7 @@ struct ReadingColumn: View {
                 }
             }
             .frame(maxWidth: Theme.readingColumnWidth, alignment: .leading)
-            .padding(.horizontal, Theme.readingHorizontalMargin)
+            .padding(.horizontal, readingMargin)
             .padding(.top, Theme.readingMessageSpacing - Theme.subjectHeaderBottomSpacing)
             // With a composer open, the scroll anchor below it supplies the bottom room instead.
             .padding(.bottom, model.composer?.threadKey == thread.key ? 0 : Theme.readingBottomMargin)
@@ -644,6 +645,8 @@ struct SelectableText: NSViewRepresentable {
     /// live text container for a probe would leave the visible text wrapped at the wrong width. Cached per width
     /// until the text's layout changes.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: ReadingTextView, context: Context) -> CGSize? {
+        // Asked for its minimum (a zero width): it can be as narrow as the window needs; it just wraps.
+        if proposal.width == 0 { return CGSize(width: 0, height: 0) }
         var width = proposal.width ?? Theme.readingColumnWidth
         if !width.isFinite || width <= 0 { width = Theme.readingColumnWidth }
         let key = Self.layoutKey(text)
@@ -759,6 +762,7 @@ final class HighlighterLayoutManager: NSLayoutManager {
 struct NewMessageColumn: View {
     let composer: Composer
     let bodySize: Double
+    @Environment(\.readingMargin) private var readingMargin
 
     var body: some View {
         ScrollView {
@@ -767,7 +771,7 @@ struct NewMessageColumn: View {
                 .modifier(LayoutProbe.FrameLogger(name: "newMessage"))
                 #endif
                 .frame(maxWidth: Theme.readingColumnWidth, alignment: .leading)
-                .padding(.horizontal, Theme.readingHorizontalMargin)
+                .padding(.horizontal, readingMargin)
                 .padding(.top, Theme.readingTopMargin + 8)
                 .padding(.bottom, Theme.readingBottomMargin)
                 .frame(maxWidth: .infinity)
