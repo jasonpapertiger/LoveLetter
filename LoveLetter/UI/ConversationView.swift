@@ -47,16 +47,17 @@ struct ConversationMessages: View {
     @ViewBuilder
     private func row(_ item: ConversationLayout.Item) -> some View {
         switch item {
-        case .expanded(let index), .collapsed(let index) where thread.messages.indices.contains(index):
-            let message = thread.messages[index]
-            MessageSlot(message: message, threadKey: thread.key, expanded: !item.isLine, bodySize: bodySize,
-                        canCollapse: thread.messages.count > 1)
-                .id(message.id)
-                #if DEBUG
-                .modifier(LayoutProbe.FrameLogger(name: "message-\(index)"))
-                #endif
-        case .expanded, .collapsed:
-            EmptyView()
+        case .expanded(let index), .collapsed(let index):
+            // A thread crossfading out can briefly have a layout longer than its messages.
+            if thread.messages.indices.contains(index) {
+                let message = thread.messages[index]
+                MessageSlot(message: message, threadKey: thread.key, expanded: !item.isLine, bodySize: bodySize,
+                            canCollapse: thread.messages.count > 1)
+                    .id(message.id)
+                    #if DEBUG
+                    .modifier(LayoutProbe.FrameLogger(name: "message-\(index)"))
+                    #endif
+            }
         case .earlier(let id, let indices):
             EarlierLine(count: indices.count) {
                 withAnimation(Motion.reveal(reduceMotion)) { model.revealEarlier(id) }

@@ -29,10 +29,6 @@ actor TokenProvider {
         if let tokens { await GoogleOAuth.revoke(tokens.refreshToken) }
     }
 
-    func hasTokens(for email: String) -> Bool {
-        cache[email] != nil || KeychainStore.load(for: email) != nil
-    }
-
     func accessToken(for email: String, forceRefresh: Bool = false) async throws -> String {
         guard let current = cache[email] ?? (usesKeychain ? KeychainStore.load(for: email) : nil) else {
             throw AuthError.signedOut(email)

@@ -123,7 +123,7 @@ struct SidebarRow: View {
             .padding(.horizontal, 10)
             .frame(height: 28)
             .cardSurface(isSelected: isSelected, isHovered: hovering, restingFill: .clear,
-                         cornerRadius: Theme.pillRadius, palette: palette, outlined: false)
+                         cornerRadius: Theme.pillRadius, palette: palette)
             .animation(Motion.hover, value: hovering)
             .animation(Motion.gentle(reduceMotion), value: isSelected)
             .contentShape(Rectangle())
@@ -149,40 +149,3 @@ struct AccountsButton: View {
     }
 }
 
-struct AccountRow: View {
-    let email: String
-    var isDemo = false
-    var inset: CGFloat = 12
-    let onRemove: () -> Void
-    @Environment(\.palette) private var palette
-    @State private var hovering = false
-
-    var body: some View {
-        HStack {
-            Text(email)
-                .font(Theme.font(13))
-                .foregroundStyle(palette.fg)
-                .lineLimit(1)
-            if isDemo {
-                Text("Demo")
-                    .font(Theme.font(10, .medium))
-                    .foregroundStyle(palette.muted)
-                    .padding(.horizontal, 6)
-                    .frame(height: 16)
-                    .background(Capsule().fill(palette.navTint))
-            }
-            Spacer(minLength: 8)
-            Button("Remove", action: onRemove)
-                .buttonStyle(.plain)
-                .font(Theme.caption)
-                .foregroundStyle(palette.muted)
-                .opacity(hovering ? 1 : 0)
-                .accessibilityLabel("Remove \(email)")
-        }
-        .padding(.horizontal, inset)
-        .frame(height: 30)
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .animation(Motion.hover, value: hovering)
-    }
-}

@@ -12,7 +12,6 @@ enum Theme {
     }
     static let title = font(18, .medium)
     static let primary = font(14)
-    static let primaryStrong = font(14, .medium)
     static let body = font(13)
     static let bodyStrong = font(13, .medium)
     static let caption = font(12)
@@ -33,7 +32,6 @@ enum Theme {
     static let readingSender = font(13, .medium)
     static let readingDate = font(12)
     /// Message bodies: Baskervville at weight 450 (variable axis), New York if it isn't available.
-    static func readingBody(_ size: Double) -> Font { bodySerif(size: size) }
     /// Body line height as a multiple of the text size (baseline to baseline).
     static let readingLineHeight: Double = 1.4
     /// SwiftUI adds lineSpacing on top of the font's own line height, so subtract that to land on `readingLineHeight`.
@@ -390,7 +388,6 @@ enum Theme {
     static let settingsFadeHeight: CGFloat = 24
     static let layoutTileSize = CGSize(width: 200, height: 124)
     static let layoutTileGap: CGFloat = 24
-    static let settingsNameWidth: CGFloat = 150
     /// Text under a QuietCheck lines up with its label (circle plus gap).
     static let quietCheckTextInset: CGFloat = 19
     static let settingsBlur: CGFloat = 10
@@ -400,9 +397,6 @@ enum Theme {
     static let settingsNavWidth: CGFloat = 170
     static let settingsNavInset: CGFloat = 12
     static let settingsContentInset: CGFloat = 32
-    static let settingsPadding: CGFloat = 24
-    static let settingsHeading = font(18, .medium)
-    static let keyCapMinWidth: CGFloat = 52
     /// Gap between the traffic lights and the sidebar toggle.
     static let sidebarToggleGap: CGFloat = 10
 
@@ -1241,16 +1235,14 @@ struct SpinningGlyph: View {
 }
 
 extension View {
-    /// Card / pill states: resting fill, a slightly lighter fill on hover, a lighter one still when selected,
-    /// plus a hairline outline on selected cards (`outlined`; sidebar pills skip it so they don't read as fields).
-    /// No shadows.
+    /// Card / pill states: resting fill, a slightly lighter fill on hover, a lighter one still when selected.
+    /// No outlines, no shadows.
     func cardSurface(isSelected: Bool, isHovered: Bool, restingFill: Color, cornerRadius: CGFloat,
-                     palette: Palette, outlined: Bool = true) -> some View {
+                     palette: Palette) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return background(
             shape
                 .fill(isSelected ? palette.cardSelected : isHovered ? palette.cardHover : restingFill)
-                .overlay(shape.strokeBorder(isSelected && outlined ? palette.outline : .clear, lineWidth: 1))
         )
     }
 }

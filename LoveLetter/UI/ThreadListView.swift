@@ -372,7 +372,7 @@ struct ThreadRow: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface(isSelected: isSelected, isHovered: hovering, restingFill: palette.card,
-                         cornerRadius: Theme.cardRadius, palette: palette, outlined: false)
+                         cornerRadius: Theme.cardRadius, palette: palette)
             .animation(Motion.hover, value: hovering)
             .animation(Motion.gentle(reduceMotion), value: isSelected)
             .animation(Motion.gentle(reduceMotion), value: thread.isUnread)
