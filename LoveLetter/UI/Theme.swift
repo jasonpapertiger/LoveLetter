@@ -20,18 +20,21 @@ enum Theme {
     // Thread list: sender matches the reading pane's sender size; subject in the body serif, 1pt larger.
     static let listSender = font(13)
     static let listSenderUnread = font(13, .medium)
-    static let listSubject = bodySerif(size: 16, weight: 450)
-    static let listSubjectUnread = bodySerif(size: 16, weight: 550)
+    static let listSubject = bodySerif(size: 16, weight: BodySerif.headingWeight)
+    static let listSubjectUnread = bodySerif(size: 16, weight: BodySerif.unreadHeadingWeight)
     static let listSubjectBottomSpacing: CGFloat = 3
 
     // Reading pane
     /// Subject at the top of the reading pane: the body serif at weight 500, 1.5x the body size, 1.2x line height.
     static let readingSubjectScale: Double = 1.5
-    static let readingSubjectWeight: Double = 500
+    static let readingSubjectWeight: Double = BodySerif.headingWeight
+    /// How far the subject's capitals sit above the middle of its line box, as a fraction of its size (measured:
+    /// 2.25pt at 25.5pt). Icons on the subject line centre on the capitals.
+    static let subjectCapCentreLift: CGFloat = 0.088
     static let readingSubjectLineHeight: Double = 1.2
     static let readingSender = font(13, .medium)
     static let readingDate = font(12)
-    /// Message bodies: Baskervville at weight 450 (variable axis), New York if it isn't available.
+    /// Message bodies: Source Serif 4 at weight 375 (variable axis), New York if it isn't available.
     /// Body line height as a multiple of the text size (baseline to baseline).
     static let readingLineHeight: Double = 1.4
     /// SwiftUI adds lineSpacing on top of the font's own line height, so subtract that to land on `readingLineHeight`.
@@ -41,7 +44,7 @@ enum Theme {
     /// About one line of space between paragraphs.
     static func readingParagraphSpacing(_ size: Double) -> CGFloat { (size * readingLineHeight).rounded() }
 
-    /// A message body for the selectable text view: Baskervville 450, exact 1.4x line height, paragraph spacing.
+    /// A message body for the selectable text view: Source Serif 4 375, exact 1.4x line height, paragraph spacing.
     static func readingBodyText(_ paragraphs: [String], size: Double, palette: Palette) -> NSAttributedString {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = readingLineSpacing(size)
@@ -67,7 +70,7 @@ enum Theme {
     static let foldPillWidth: CGFloat = 30
     static let foldPillHeight: CGFloat = 14
 
-    /// The subject at the top of the reading pane: Baskervville 500 at 1.5x the body size, exact 1.2x line height.
+    /// The subject at the top of the reading pane: Source Serif 4 400 at 1.5x the body size, exact 1.2x line height.
     static func readingSubjectText(_ subject: String, bodySize: Double, palette: Palette) -> NSAttributedString {
         let size = bodySize * readingSubjectScale
         let font = BodySerif.nsFont(size: size, weight: readingSubjectWeight) ?? readingBodyNSFont(size)
@@ -90,9 +93,13 @@ enum Theme {
 
     /// The body serif as a data URL, so the (separate) web content process can use it.
     static let htmlFontFace: String = {
-        guard let url = Bundle.main.url(forResource: "Baskervville-Variable", withExtension: "ttf"),
-              let data = try? Data(contentsOf: url) else { return "" }
-        return "@font-face { font-family: 'LLSerif'; src: url(data:font/ttf;base64,\(data.base64EncodedString())) format('truetype'); font-weight: 400 700; }"
+        func face(_ file: String, style: String) -> String {
+            guard let url = Bundle.main.url(forResource: file, withExtension: "ttf"),
+                  let data = try? Data(contentsOf: url) else { return "" }
+            return "@font-face { font-family: 'LLSerif'; src: url(data:font/ttf;base64,\(data.base64EncodedString())) "
+                + "format('truetype'); font-weight: 200 900; font-style: \(style); }"
+        }
+        return face("SourceSerif4-Variable", style: "normal") + face("SourceSerif4-Italic-Variable", style: "italic")
     }()
 
     /// A full HTML document for a sanitized email. Reader view sets it in the app's typography and colors
@@ -144,16 +151,17 @@ enum Theme {
             :root { \(htmlVariablesCSS(variables)) }
             html, body { margin: 0; padding: 0; background: transparent !important; overflow: hidden; }
             html body { color: var(--ll-fg) !important; font-family: 'LLSerif', 'New York', Georgia, serif !important;
-                   font-size: var(--ll-size) !important; line-height: var(--ll-lh) !important; font-weight: 450 !important;
+                   font-size: var(--ll-size) !important; line-height: var(--ll-lh) !important; font-weight: \(Int(BodySerif.weight)) !important;
+                   font-optical-sizing: auto;
                    -webkit-font-smoothing: antialiased; word-wrap: break-word; margin: 0 !important; padding: 0 !important; }
             body * { background: transparent !important; background-color: transparent !important; color: inherit !important;
                      font-family: inherit !important; box-shadow: none !important; text-shadow: none !important;
                      border-color: var(--ll-line) !important; max-width: 100% !important; }
             p, li, div, span, td { font-size: inherit !important; line-height: var(--ll-lh) !important; }
             p { margin: 0 0 var(--ll-para); }
-            h1 { font-size: 1.5em !important; font-weight: 500 !important; line-height: 1.2 !important; margin: 0 0 0.5em; }
-            h2 { font-size: 1.25em !important; font-weight: 500 !important; line-height: 1.25 !important; margin: 1.2em 0 0.4em; }
-            h3, h4 { font-size: 1.1em !important; font-weight: 500 !important; margin: 1em 0 0.3em; }
+            h1 { font-size: 1.5em !important; font-weight: \(Int(BodySerif.headingWeight)) !important; line-height: 1.2 !important; margin: 0 0 0.5em; }
+            h2 { font-size: 1.25em !important; font-weight: \(Int(BodySerif.headingWeight)) !important; line-height: 1.25 !important; margin: 1.2em 0 0.4em; }
+            h3, h4 { font-size: 1.1em !important; font-weight: \(Int(BodySerif.headingWeight)) !important; margin: 1em 0 0.3em; }
             a { color: var(--ll-fg) !important; text-decoration: underline !important; text-decoration-color: var(--ll-muted) !important;
                 text-underline-offset: 0.18em; padding: 0 !important; border-radius: 0 !important; }
             img { max-width: 100% !important; height: auto !important; border-radius: 8px; }
@@ -192,7 +200,7 @@ enum Theme {
     // MARK: Composer
 
     static let composerPlaceholder = "Start writing\u{2026}"
-    static let composerBoldWeight: Double = 680
+    static let composerBoldWeight: Double = 650
     static let composerBulletIndent: CGFloat = 18
     static let composerActionsTopSpacing: CGFloat = 28
     /// Room kept below the composer's action row when the pane scrolls to it, and while typing.
@@ -209,7 +217,7 @@ enum Theme {
     static let formatBarHeight: CGFloat = 30
     static let undoLineFont = font(12)
 
-    /// New message subject: Baskervville 500 at 1.5x the body size, like a thread's title.
+    /// New message subject: Source Serif 4 400 at 1.5x the body size, like a thread's title.
     static func composerSubjectNSFont(_ bodySize: Double) -> NSFont {
         let size = bodySize * readingSubjectScale
         return BodySerif.nsFont(size: size, weight: readingSubjectWeight) ?? readingBodyNSFont(size)
@@ -318,6 +326,9 @@ enum Theme {
     static let trashNote = "Gmail empties Trash after 30 days."
     /// The list's heading ("Inbox"): the subject serif at 85%, a faded count after it, room below.
     static let mailboxHeadingScale: Double = 0.85
+    /// Smaller than the subject, the heading sits low when centred in the subject's line: lift it (measured
+    /// 1.5pt at 25.5pt) so the baselines match.
+    static let mailboxHeadingBaselineLift: CGFloat = 0.059
     static let headingCountGap: CGFloat = 8
     static let headingCountOpacity: Double = 0.75
     static let mailboxHeadingBottomSpacing: CGFloat = 12
@@ -404,7 +415,7 @@ enum Theme {
     /// Text under a QuietCheck lines up with its label (circle plus gap).
     static let quietCheckTextInset: CGFloat = 19
     static let settingsBlur: CGFloat = 10
-    static let settingsTitle = bodySerif(size: 22, weight: 500)
+    static let settingsTitle = bodySerif(size: 22, weight: BodySerif.headingWeight)
     static let settingsMinMargin: CGFloat = 40
     static let settingsRadius: CGFloat = 16
     static let settingsNavWidth: CGFloat = 170
@@ -522,14 +533,23 @@ enum Motion {
 
 // MARK: - Body serif
 
-/// Bundled Baskervville (SIL OFL, Resources/Fonts). Registered for this process at launch.
+/// Bundled Source Serif 4 (SIL OFL, Resources/Fonts; roman and italic variable fonts). Registered at launch.
+/// Weight comes from the wght axis; optical size (opsz) follows the point size, so titles get the display cut and
+/// body text the text cut.
 enum BodySerif {
-    static let family = "Baskervville"
-    static let weight: Double = 450
+    static let family = "Source Serif 4"
+    /// Email bodies (and reader-view HTML).
+    static let weight: Double = 375
+    /// Subject titles, card and list titles, the List heading, the icon's "Aa".
+    static let headingWeight: Double = 400
+    /// An unread thread's title in the list.
+    static let unreadHeadingWeight: Double = 600
     private static let wghtAxis = NSNumber(value: 0x77676874) // 'wght'
+    private static let opszAxis = NSNumber(value: 0x6F70737A) // 'opsz'
+    private static let opticalSizes: ClosedRange<Double> = 8...60
     private static let log = Logger(subsystem: "com.papertiger.loveletter", category: "Fonts")
 
-    /// Registers every bundled .ttf for this process, then logs whether Baskervville and its wght variation took.
+    /// Registers every bundled .ttf for this process, then logs whether the serif and its wght variation took.
     static func register() {
         let urls = Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: nil) ?? []
         for url in urls {
@@ -588,7 +608,8 @@ enum BodySerif {
     private static func makeFont(size: Double, weight: Double, italic: Bool) -> NSFont? {
         var attributes: [NSFontDescriptor.AttributeName: Any] = [
             .family: family,
-            .variation: [wghtAxis: NSNumber(value: weight)],
+            .variation: [wghtAxis: NSNumber(value: weight),
+                         opszAxis: NSNumber(value: min(max(size, opticalSizes.lowerBound), opticalSizes.upperBound))],
         ]
         if italic { attributes[.traits] = [NSFontDescriptor.TraitKey.symbolic: NSFontDescriptor.SymbolicTraits.italic.rawValue] }
         guard let font = NSFont(descriptor: NSFontDescriptor(fontAttributes: attributes), size: size),

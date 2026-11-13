@@ -75,7 +75,9 @@ struct ReadingColumn: View {
 
     /// Centre of the subject's first line, from its top: where the line's icons centre.
     private var subjectFirstLineOffset: CGFloat {
-        (bodySize * Theme.readingSubjectScale * Theme.readingSubjectLineHeight - Theme.chromeIconBox) / 2
+        let size = bodySize * Theme.readingSubjectScale
+        // Centred on the line box, then lifted to the capitals' centre (Source Serif sits low in its line).
+        return (size * Theme.readingSubjectLineHeight - Theme.chromeIconBox) / 2 - size * Theme.subjectCapCentreLift
     }
 
     /// The subject stays put while the messages scroll under it: back arrow (List layout) hanging in the left

@@ -1,18 +1,19 @@
 #!/usr/bin/env swift
-// Draws the app icon ("Aa" in Baskervville on warm tan) and writes every macOS size into the AppIcon set.
+// Draws the app icon ("Aa" in Source Serif 4 on warm tan) and writes every macOS size into the AppIcon set.
 // Run from the repo root: swift scripts/make-icon.swift [preview.png]
 import AppKit
 import CoreText
 
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let iconSet = root.appendingPathComponent("LoveLetter/Resources/Assets.xcassets/AppIcon.appiconset")
-let fontURL = root.appendingPathComponent("LoveLetter/Resources/Fonts/Baskervville-Variable.ttf")
+let fontURL = root.appendingPathComponent("LoveLetter/Resources/Fonts/SourceSerif4-Variable.ttf")
 
 // Look: tune here.
 let tanTop = NSColor(srgbRed: 0xDD / 255, green: 0xC9 / 255, blue: 0xA8 / 255, alpha: 1)
 let tanBottom = NSColor(srgbRed: 0xD2 / 255, green: 0xBC / 255, blue: 0x97 / 255, alpha: 1)   // around #D8C3A0
 let ink = NSColor(srgbRed: 0x3A / 255, green: 0x2E / 255, blue: 0x22 / 255, alpha: 1)
-let fontWeight: CGFloat = 520      // Baskervville's wght axis (400-700)
+let fontWeight: CGFloat = 400      // Source Serif 4's wght axis (200-900): the heading weight
+let opticalSize: CGFloat = 60      // opsz axis (8-60): the display cut, for letters this large
 let letterSize: CGFloat = 430      // on the 1024 canvas
 let opticalDrop: CGFloat = 8       // the pair sits a hair below centre
 
@@ -32,8 +33,9 @@ func drawIcon(_ side: Int) -> NSBitmapImageRep {
 
     let descriptors = CTFontManagerCreateFontDescriptorsFromURL(fontURL as CFURL) as! [CTFontDescriptor]
     let wght: UInt32 = 0x77676874 // 'wght'
+    let opsz: UInt32 = 0x6F70737A // 'opsz'
     let varied = CTFontDescriptorCreateCopyWithAttributes(descriptors[0], [
-        kCTFontVariationAttribute: [wght: fontWeight],
+        kCTFontVariationAttribute: [wght: fontWeight, opsz: opticalSize],
     ] as CFDictionary)
     let font = CTFontCreateWithFontDescriptor(varied, letterSize, nil) as NSFont
     let text = NSAttributedString(string: "Aa", attributes: [.font: font, .foregroundColor: ink])

@@ -534,8 +534,9 @@ struct MailboxHeading: View {
             }
             Spacer(minLength: 0)
         }
-        // The subject's first line box, so both centre on the same line.
+        // The subject's first line box, lifted so the heading's baseline lands on the subject's.
         .frame(height: size * Theme.readingSubjectLineHeight)
+        .offset(y: -size * Theme.mailboxHeadingBaselineLift)
         .padding(.top, Theme.readingTopMargin)
         .padding(.bottom, Theme.mailboxHeadingBottomSpacing)
         // Starts where the rows' text starts.
