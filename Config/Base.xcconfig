@@ -1,2 +1,5 @@
 // Shared build settings. Secrets.xcconfig is optional and gitignored.
 #include? "Secrets.xcconfig"
+
+// App icon (Resources/Assets.xcassets)
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
