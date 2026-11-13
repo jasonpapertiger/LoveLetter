@@ -490,6 +490,8 @@ enum Motion {
         reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 8)),
                                               removal: .opacity.combined(with: .offset(y: -8)))
     }
+    /// List layout: the row you came back from loses its highlight slowly.
+    static let listCueFade = Animation.easeOut(duration: 1.2)
     /// List layout: an email opening over the list grows in slightly from where the list was; back reverses it.
     static func stackedReader(_ reduceMotion: Bool) -> AnyTransition {
         reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97))

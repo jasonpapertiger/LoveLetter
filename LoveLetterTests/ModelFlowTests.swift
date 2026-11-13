@@ -199,6 +199,24 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertFalse(model.showsListReader)
     }
 
+    func testReturningRowGlowsBrieflyThenNothingStaysLit() async {
+        let saved = model.layout
+        defer { model.layout = saved }
+        model.layout = .list
+        model.openFromList(key("demo-1"))
+        XCTAssertNil(model.listCueKey)
+        model.backToList()
+        XCTAssertEqual(model.listCueKey, key("demo-1"), "the row you came from glows")
+        await wait(700)
+        XCTAssertNil(model.listCueKey, "then fades; selection alone doesn't light a row")
+        XCTAssertEqual(model.selectedThreadKey, key("demo-1"))
+        model.cueListRow(key("demo-1"))          // j/k: stays while moving by keyboard
+        await wait(700)
+        XCTAssertEqual(model.listCueKey, key("demo-1"))
+        model.cueListRow(nil)                    // the pointer takes over
+        XCTAssertNil(model.listCueKey)
+    }
+
     func testReplyWaitsForMessages() {
         model.showThread(key("demo-1"))
         model.closeThread()

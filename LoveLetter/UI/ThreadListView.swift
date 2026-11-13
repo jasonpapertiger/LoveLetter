@@ -147,10 +147,13 @@ struct ThreadListView: View {
             let next = min((current ?? -1) + 1, keys.count - 1)
             if next == keys.count - 1, search == nil, cached.count >= limit { onReachEnd() }
             model.showThread(keys[next])
+            if model.layout == .list, !model.showsListReader { model.cueListRow(keys[next]) }
         case (126, _), (_, "k"):
             guard !keys.isEmpty else { return true }
             swipe.suspendHover()
-            model.showThread(keys[max((current ?? keys.count) - 1, 0)])
+            let previous = keys[max((current ?? keys.count) - 1, 0)]
+            model.showThread(previous)
+            if model.layout == .list, !model.showsListReader { model.cueListRow(previous) }
         case (36, _), (76, _), (_, "o"):
             // Stacked list: Return opens the selected card over the list.
             if model.layout == .list, !model.showsListReader, let key = model.selectedThreadKey ?? keys.first {
@@ -243,6 +246,7 @@ struct ListToast: View {
 
 struct ThreadRow: View {
     @Environment(\.palette) private var palette
+    @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let thread: MailThread
     let isSelected: Bool
@@ -263,6 +267,8 @@ struct ThreadRow: View {
             .onHover { inside in
                 hovering = inside
                 swipe.hover(thread.key, inside)
+                // The pointer takes over from the keyboard's (or the return) highlight.
+                if inside, flat, model.listCueKey != nil { model.cueListRow(nil) }
             }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 10)
@@ -315,7 +321,10 @@ struct ThreadRow: View {
             .padding(.horizontal, Theme.flatRowInset)
             .frame(height: Theme.flatRowHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Rectangle().fill(isSelected || hovering ? palette.cardHover : palette.bg.opacity(0.001)))
+            .background(Rectangle().fill(hovering || model.listCueKey == thread.key ? palette.cardHover : palette.bg.opacity(0.001)))
+            // Comes on quickly, fades out slowly.
+            .animation(model.listCueKey == thread.key ? Motion.hover : Motion.listCueFade,
+                       value: model.listCueKey == thread.key)
             .animation(Motion.hover, value: hovering)
             .animation(Motion.gentle(reduceMotion), value: isSelected)
             .contentShape(Rectangle())

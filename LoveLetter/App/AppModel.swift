@@ -703,7 +703,25 @@ final class AppModel {
     /// A click or Return on a card: in the list layout this also opens the email over the list.
     func openFromList(_ key: String) {
         showThread(key)
+        cueListRow(nil)
         if layout == .list { listReaderOpen = true }
+    }
+
+    /// List layout: the row that shows the selection fill. Rows have no lasting selection fill; the one you came back
+    /// from glows briefly, and j/k show where you are while you move with them.
+    private(set) var listCueKey: String?
+    @ObservationIgnored private var listCueTask: Task<Void, Never>?
+
+    /// `fadeAfter` nil keeps the cue until something else clears it (the pointer, opening an email).
+    func cueListRow(_ key: String?, fadeAfter: Duration? = nil) {
+        listCueTask?.cancel()
+        if listCueKey != key { listCueKey = key }
+        guard key != nil, let fadeAfter else { return }
+        listCueTask = Task { [weak self] in
+            try? await Task.sleep(for: fadeAfter)
+            guard !Task.isCancelled, let self else { return }
+            self.listCueKey = nil   // the row animates the fade (Motion.listCueFade)
+        }
     }
 
     /// The back arrow (or Esc, ⌘[): the list again, where it was, the card still selected.
@@ -711,6 +729,7 @@ final class AppModel {
         if composer?.isNewMessage == true { collapseComposer() }
         detailsMessageId = nil
         listReaderOpen = false
+        cueListRow(selectedThreadKey, fadeAfter: .milliseconds(400))
     }
     /// A just-sent message still inside its undo window.
     private(set) var pendingSend: PendingSend?
