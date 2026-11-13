@@ -59,7 +59,8 @@ struct ReadingPane: View {
             } else if model.showsListReader {
                 withAnimation(Motion.flow(reduceMotion)) { model.backToList() }
             } else {
-                return false
+                // Side by side: close the email, leaving just the list.
+                withAnimation(Motion.gentle(reduceMotion)) { model.closeThread() }
             }
         case (_, "E"):
             withAnimation(Motion.reveal(reduceMotion)) { model.toggleExpandAll() }
