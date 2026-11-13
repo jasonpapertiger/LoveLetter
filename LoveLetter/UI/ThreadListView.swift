@@ -1,7 +1,13 @@
 import SwiftData
 import SwiftUI
 
+private struct ListScrollOffsetKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
 struct ThreadListView: View {
+    fileprivate static let scrollSpace = "threadListScroll"
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
@@ -66,6 +72,12 @@ struct ThreadListView: View {
         ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(spacing: flat ? 0 : Theme.cardGap) {
+                // How far the list has scrolled (the List heading's fade shows only once rows pass under it).
+                GeometryReader { geometry in
+                    Color.clear.preference(key: ListScrollOffsetKey.self,
+                                           value: geometry.frame(in: .named(Self.scrollSpace)).minY)
+                }
+                .frame(height: 0)
                 ForEach(threads, id: \.key) { thread in
                     ThreadRow(thread: thread,
                               isSelected: model.selectedThreadKey == thread.key,
@@ -90,12 +102,18 @@ struct ThreadListView: View {
                 }
             }
             .padding(.horizontal, flat ? Theme.flatListInset : Theme.cardInset)
-            .padding(.top, 4)
+            // List layout: the first row starts below the heading's fade, so nothing on it is faded.
+            .padding(.top, flat ? Theme.flatListTopSpacing : 4)
             .padding(.bottom, Theme.columnBottomInset)
             // Rows animate in and out for archive/delete/sync; search results just swap.
             .animation(search == nil ? Motion.flow(reduceMotion) : nil, value: Self.signature(threads))
         }
         .scrollIndicators(.never)
+        .coordinateSpace(name: Self.scrollSpace)
+        .onPreferenceChange(ListScrollOffsetKey.self) { offset in
+            // At rest the top sits at the list's top padding; any scroll moves it up.
+            model.reportListScrolled(offset < (model.layout == .list ? Theme.flatListTopSpacing : 4) - 1)
+        }
         // Keyboard selection (j/k) keeps the selected card in view.
         .onChange(of: model.selectedThreadKey) { _, key in
             guard let key, threads.contains(where: { $0.key == key }) else { return }
@@ -365,7 +383,12 @@ struct ThreadRow: View {
             .padding(.horizontal, Theme.flatRowInset)
             .frame(height: Theme.flatRowHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Rectangle().fill(hovering || model.listCueKey == thread.key ? palette.cardHover : palette.bg.opacity(0.001)))
+            .background(
+                RoundedRectangle(cornerRadius: Theme.flatRowHoverRadius, style: .continuous)
+                    .fill(hovering || model.listCueKey == thread.key
+                          ? palette.card.opacity(Theme.flatRowHoverOpacity) : palette.bg.opacity(0.001))
+                    .padding(.horizontal, Theme.flatRowHoverInset)
+            )
             // Comes on quickly, fades out slowly.
             .animation(model.listCueKey == thread.key ? Motion.hover : Motion.listCueFade,
                        value: model.listCueKey == thread.key)
@@ -428,7 +451,7 @@ struct ThreadRow: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .cardSurface(isSelected: isSelected, isHovered: hovering, restingFill: palette.card,
+            .cardSurface(isSelected: isSelected, isHovered: hovering, restingFill: palette.card.opacity(Theme.cardRestOpacity),
                          cornerRadius: Theme.cardRadius, palette: palette)
             .animation(Motion.hover, value: hovering)
             .animation(Motion.gentle(reduceMotion), value: isSelected)
@@ -544,9 +567,12 @@ struct MailboxHeading: View {
         .padding(.trailing, Theme.flatListInset)
         .background(palette.bg)
         .overlay(alignment: .bottom) {
+            // Only once rows have scrolled under the heading; never over the first row at rest.
             LinearGradient(colors: [palette.bg, palette.bg.opacity(0)], startPoint: .top, endPoint: .bottom)
                 .frame(height: Theme.subjectHeaderFade)
                 .offset(y: Theme.subjectHeaderFade)
+                .opacity(model.listScrolled ? 1 : 0)
+                .animation(Motion.hover, value: model.listScrolled)
                 .allowsHitTesting(false)
         }
         .zIndex(1)

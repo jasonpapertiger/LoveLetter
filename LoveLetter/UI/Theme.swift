@@ -331,7 +331,16 @@ enum Theme {
     static let mailboxHeadingBaselineLift: CGFloat = 0.059
     static let headingCountGap: CGFloat = 8
     static let headingCountOpacity: Double = 0.75
-    static let mailboxHeadingBottomSpacing: CGFloat = 12
+    static let mailboxHeadingBottomSpacing: CGFloat = 0
+    /// List layout: room between the heading and the first row (the fade fits inside it at rest).
+    static let flatListTopSpacing: CGFloat = 32
+    /// List row hover: inset from the row's edges, softly rounded.
+    static let flatRowHoverInset: CGFloat = 2
+    static let flatRowHoverRadius: CGFloat = 8
+    /// List rows: hover and the brief return glow are a soft fill (the resting card tone), not the bright one.
+    static let flatRowHoverOpacity = 0.85
+    /// Resting cards are a touch see-through over the paper.
+    static let cardRestOpacity = 0.9
     static let readingBottomMargin: CGFloat = 96
     static let readingMessageSpacing: CGFloat = 36
     // Conversation: closed messages as single lines
@@ -702,13 +711,13 @@ struct Palette {
 
     /// How far surfaces lift toward the warm-white (light) / warm-tan (dark) tone. Resting cards, then hover and
     /// selected (cards and sidebar pills) one step lighter. Light: +4% and +6.5% lightness; dark scaled to match.
-    private static let cardLiftLight = 0.40
-    private static let liftedLiftLight = 0.65
-    private static let cardLiftDark = 0.064
-    private static let liftedLiftDark = 0.099
+    private static let cardLiftLight = 0.30
+    private static let liftedLiftLight = 0.50
+    private static let cardLiftDark = 0.052
+    private static let liftedLiftDark = 0.082
     /// Selected sits one more step above hover (about +1% lightness).
-    private static let selectedLiftLight = 0.75
-    private static let selectedLiftDark = 0.115
+    private static let selectedLiftLight = 0.62
+    private static let selectedLiftDark = 0.10
 
     /// "#RRGGBB" of the resting card and the hover/selected fill, for logging.
     static func surfaceHexes(darkMode: Bool, warmth: Double) -> (card: String, lifted: String, selected: String) {

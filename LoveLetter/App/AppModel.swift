@@ -517,6 +517,10 @@ final class AppModel {
     private(set) var listCount = 0
     func reportListCount(_ count: Int) { if listCount != count { listCount = count } }
 
+    /// The list has scrolled (rows are passing under the List heading).
+    private(set) var listScrolled = false
+    func reportListScrolled(_ scrolled: Bool) { if listScrolled != scrolled { listScrolled = scrolled } }
+
     /// The list's heading: the mailbox's name ("Inbox", a label's name), or "Search".
     var mailboxTitle: String {
         if isSearchActive { return "Search" }
