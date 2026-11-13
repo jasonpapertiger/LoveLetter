@@ -469,6 +469,24 @@ final class AppModel {
     private(set) var searchQuery: String?
     /// The query the list filters by: follows `searchQuery` after a short pause in typing.
     private(set) var appliedSearch: String?
+
+    /// How many threads the list is showing (the heading's count), reported by the list.
+    private(set) var listCount = 0
+    func reportListCount(_ count: Int) { if listCount != count { listCount = count } }
+
+    /// The list's heading: the mailbox's name ("Inbox", a label's name), or "Search".
+    var mailboxTitle: String {
+        if isSearchActive { return "Search" }
+        guard let mailbox = selection else { return "" }
+        switch mailbox {
+        case .unified(let id):
+            return LabelCatalog.displayName(for: id, fallback: id)
+        case .account(let email, let id):
+            let key = MailLabel.key(email, id)
+            let name = (try? context.fetch(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == key })).first?.name)
+            return LabelCatalog.displayName(for: id, fallback: name ?? id)
+        }
+    }
     private var searchDebounce: Task<Void, Never>?
     /// Threads Gmail returned for the last submitted query (real accounts), shown alongside local matches.
     private(set) var remoteSearchKeys: Set<String> = []

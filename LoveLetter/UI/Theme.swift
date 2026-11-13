@@ -314,6 +314,11 @@ enum Theme {
     static let readingColumnWidth: CGFloat = 620
     static let readingHorizontalMargin: CGFloat = 56
     static let readingTopMargin: CGFloat = 12
+    /// The list's heading ("Inbox"): the subject serif at 85%, a faded count after it, room below.
+    static let mailboxHeadingScale: Double = 0.85
+    static let headingCountGap: CGFloat = 8
+    static let headingCountOpacity: Double = 0.75
+    static let mailboxHeadingBottomSpacing: CGFloat = 12
     static let readingBottomMargin: CGFloat = 96
     static let readingMessageSpacing: CGFloat = 36
     // Conversation: closed messages as single lines

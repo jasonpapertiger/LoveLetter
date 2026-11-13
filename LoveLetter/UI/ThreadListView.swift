@@ -107,6 +107,7 @@ struct ThreadListView: View {
             commitSwipe(request.threadKey, request.kind == .archive ? .trailing : .leading)
         }
         .onAppear { swipe.reduceMotion = reduceMotion }
+        .onChange(of: threads.count, initial: true) { _, count in model.reportListCount(count) }
         .onDisappear { swipe.onCommit = nil }
     }
 
@@ -460,5 +461,50 @@ struct StarToggle: View {
         .animation(Motion.flow(reduceMotion), value: pop)
         .help(starred ? "Unstar (S)" : "Star (S)")
         .accessibilityLabel(starred ? "Unstar" : "Star")
+    }
+}
+
+/// List layout: the mailbox's name in the subject serif (a little smaller), a faded count beside it, on the same
+/// line an opened email's subject uses, pinned above the rows with a soft fade under it.
+struct MailboxHeading: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let size = model.reader.bodySize * Theme.readingSubjectScale
+        HStack(alignment: .firstTextBaseline, spacing: Theme.headingCountGap) {
+            Text(model.mailboxTitle)
+                .font(Theme.bodySerif(size: size * Theme.mailboxHeadingScale, weight: Theme.readingSubjectWeight))
+                .foregroundStyle(palette.fg)
+                .lineLimit(1)
+            if model.listCount > 0 {
+                Text("\(model.listCount)")
+                    .font(Theme.caption.monospacedDigit())
+                    .foregroundStyle(palette.muted.opacity(Theme.headingCountOpacity))
+                    .contentTransition(.numericText())
+                    .transition(.opacity)
+            }
+            Spacer(minLength: 0)
+        }
+        // The subject's first line box, so both centre on the same line.
+        .frame(height: size * Theme.readingSubjectLineHeight)
+        .padding(.top, Theme.readingTopMargin)
+        .padding(.bottom, Theme.mailboxHeadingBottomSpacing)
+        // Starts where the rows' text starts.
+        .padding(.leading, Theme.flatListInset + Theme.flatRowInset)
+        .padding(.trailing, Theme.flatListInset)
+        .background(palette.bg)
+        .overlay(alignment: .bottom) {
+            LinearGradient(colors: [palette.bg, palette.bg.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(height: Theme.subjectHeaderFade)
+                .offset(y: Theme.subjectHeaderFade)
+                .allowsHitTesting(false)
+        }
+        .zIndex(1)
+        .animation(Motion.gentle(reduceMotion), value: model.listCount)
+        .animation(Motion.gentle(reduceMotion), value: model.mailboxTitle)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }

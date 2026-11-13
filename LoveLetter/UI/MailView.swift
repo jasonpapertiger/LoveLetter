@@ -137,6 +137,8 @@ struct MailView: View {
                     }
                 }
             }
+            // List layout only: the mailbox's name, pinned while the rows scroll under it.
+            if model.layout == .list { MailboxHeading() }
             if model.searchQuery != nil {
                 SearchLine()
                     .padding(.horizontal, Theme.cardInset + 4)
