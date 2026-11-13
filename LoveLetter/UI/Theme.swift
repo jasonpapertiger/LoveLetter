@@ -314,6 +314,8 @@ enum Theme {
     static let readingColumnWidth: CGFloat = 620
     static let readingHorizontalMargin: CGFloat = 56
     static let readingTopMargin: CGFloat = 12
+    /// Shown quietly in Trash.
+    static let trashNote = "Gmail empties Trash after 30 days."
     /// The list's heading ("Inbox"): the subject serif at 85%, a faded count after it, room below.
     static let mailboxHeadingScale: Double = 0.85
     static let headingCountGap: CGFloat = 8
@@ -1323,5 +1325,17 @@ extension Color {
         guard let c = NSColor(self).usingColorSpace(.sRGB) else { return "#000000" }
         return String(format: "#%02X%02X%02X", Int((c.redComponent * 255).rounded()),
                       Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
+    }
+}
+
+extension AppModel.TriageAction {
+    /// Its icon (swipes, the subject line).
+    var symbol: String {
+        switch self {
+        case .archive: "archivebox"
+        case .moveToInbox: "tray.and.arrow.down"
+        case .trash, .deleteForever: "trash"
+        case .restore: "arrow.uturn.backward"
+        }
     }
 }

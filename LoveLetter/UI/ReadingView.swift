@@ -505,10 +505,15 @@ struct ThreadTriageButtons: View {
                 .help(starred ? "Unstar (S)" : "Star (S)")
                 .accessibilityLabel(starred ? "Unstar" : "Star")
             }
-            QuietIconButton(systemName: "archivebox", label: "Archive", shortcut: "E") {
+            // In Archive the first becomes Move to Inbox; in Trash, Restore and Delete forever.
+            let key = model.openThread?.key ?? ""
+            let archive = model.triageAction(.archive, for: key), delete = model.triageAction(.delete, for: key)
+            QuietIconButton(systemName: archive.symbol,
+                            label: AppModel.TriageAction.title(.archive, labels: model.openThreadLabels), shortcut: "E") {
                 model.requestTriageOfOpenThread(.archive)
             }
-            QuietIconButton(systemName: "trash", label: "Delete", shortcut: "#") {
+            QuietIconButton(systemName: delete.symbol,
+                            label: AppModel.TriageAction.title(.delete, labels: model.openThreadLabels), shortcut: "#") {
                 model.requestTriageOfOpenThread(.delete)
             }
         }

@@ -35,7 +35,8 @@ final class SyncEngine {
                                          isSystem: label.type == "system", unreadCount: label.threadsUnread ?? 0))
             }
         }
-        byId.values.forEach { context.delete($0) }
+        // Archive is LoveLetter's own (Gmail has no such label): keep it.
+        byId.values.filter { $0.labelId != LabelCatalog.archive }.forEach { context.delete($0) }
         if context.hasChanges { try context.save() }
     }
 

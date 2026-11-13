@@ -69,6 +69,13 @@ struct GmailClient: Sendable {
         _ = try await sendRaw(request)
     }
 
+    /// Out of Trash (it goes back to its other labels; the caller adds INBOX).
+    func untrashThread(id: String) async throws {
+        var request = URLRequest(url: Self.base.appendingPathComponent("threads/\(id)/untrash"))
+        request.httpMethod = "POST"
+        _ = try await sendRaw(request)
+    }
+
     /// Sends a complete RFC 5322 message (already base64url encoded) into a thread.
     @discardableResult
     func send(raw: String, threadId: String?) async throws -> GmailMessageRef {

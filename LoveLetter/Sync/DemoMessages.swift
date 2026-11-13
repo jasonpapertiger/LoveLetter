@@ -55,7 +55,30 @@ extension DemoData {
         return size
     }
 
-    private static let scripts: [String: [Line]] = baseScripts.merging(htmlScripts) { a, _ in a }.merging(longScripts) { a, _ in a }
+    private static let scripts: [String: [Line]] = baseScripts.merging(htmlScripts) { a, _ in a }
+        .merging(longScripts) { a, _ in a }.merging(archivedScripts) { a, _ in a }
+
+    /// Already archived or deleted, so Archive and Trash have something in them.
+    private static let archivedScripts: [String: [Line]] = [
+        "demo-18": [
+            Line(from: "Sam Okafor", to: "me", hoursBefore: 2, body: """
+            Tickets are booked: the 9:40 train on the 14th, back on the 17th. I put the confirmation in your inbox.
+            """),
+            Line(from: "me", to: "Sam Okafor", hoursBefore: 0, body: """
+            Perfect. I'll bring the good thermos.
+            """),
+        ],
+        "demo-19": [
+            Line(from: "Ana Ruiz", to: "me", hoursBefore: 0, body: """
+            Offsite agenda, final: one morning, three questions, no slides. Lunch at the long table.
+            """),
+        ],
+        "demo-20": [
+            Line(from: "Weekly Digest", to: "me", hoursBefore: 0, body: """
+            Your week in numbers: 42 emails, 9 replies, 3 starred. Most-read hour: 8am.
+            """),
+        ],
+    ]
 
     /// A long conversation (12 messages, three people, one unread in the middle) for the conversation view.
     private static let longScripts: [String: [Line]] = [

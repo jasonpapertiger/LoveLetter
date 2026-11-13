@@ -74,6 +74,7 @@ final class AppModel {
         // Scheduled messages: cards for the waiting ones; anything that came due while closed goes now.
         reconcileScheduledCards()
         startScheduleClock()
+        ensureArchiveMailboxes()
         // Signatures can change in Gmail: fetch them again at launch.
         let signed = ((try? context.fetch(FetchDescriptor<MailAccount>())) ?? []).filter(\.includesSignature).map(\.email)
         if !signed.isEmpty { Task { for email in signed { await refreshSignature(for: email) } } }
@@ -99,6 +100,7 @@ final class AppModel {
                     context.insert(MailAccount(email: email))
                 }
                 try context.save()
+                ensureArchiveMailboxes()
                 await refresh()
             } catch is CancellationError {
                 // User cancelled.
@@ -177,7 +179,11 @@ final class AppModel {
             do {
                 try await sync.syncLabels(for: email)
                 if checkedSenderNames.insert(email).inserted { await syncSenderName(for: email) }
-                try await sync.syncThreads(for: email, labelId: target.labelId)
+                if target.labelId == LabelCatalog.archive {
+                    try await sync.syncThreads(for: email, labelId: nil, query: LabelCatalog.archiveQuery)
+                } else {
+                    try await sync.syncThreads(for: email, labelId: target.labelId)
+                }
                 setNeedsReauth(false, for: email)
             } catch AuthError.signedOut {
                 setNeedsReauth(true, for: email)
@@ -543,11 +549,91 @@ final class AppModel {
 
     // MARK: - Triage
 
+    /// What the gesture asked for: E / swipe right, or # / swipe left.
     enum TriageKind: Equatable { case archive, delete }
+
+    /// What that means for this thread: in the Inbox E archives; out of it (Archive) E brings it back; in Trash
+    /// E restores and # deletes it for good (after a confirmation).
+    enum TriageAction: Equatable {
+        case archive, moveToInbox, trash, restore, deleteForever
+
+        static func resolve(_ kind: TriageKind, labels: [String]) -> TriageAction {
+            let trashed = labels.contains("TRASH")
+            switch kind {
+            case .archive: return trashed ? .restore : (labels.contains("INBOX") ? .archive : .moveToInbox)
+            case .delete: return trashed ? .deleteForever : .trash
+            }
+        }
+
+        /// The labels after the action.
+        func labels(from previous: [String]) -> [String] {
+            switch self {
+            case .archive: previous.filter { $0 != "INBOX" }
+            case .moveToInbox: previous.contains("INBOX") ? previous : previous + ["INBOX"]
+            case .trash: previous.filter { $0 != "INBOX" && $0 != "STARRED" } + ["TRASH"]
+            case .restore: previous.filter { $0 != "TRASH" } + (previous.contains("INBOX") ? [] : ["INBOX"])
+            case .deleteForever: []
+            }
+        }
+
+        var pastTense: String {
+            switch self {
+            case .archive: "Archived"
+            case .moveToInbox: "Moved to Inbox"
+            case .trash: "Deleted"
+            case .restore: "Restored"
+            case .deleteForever: "Deleted forever"
+            }
+        }
+
+        /// The swipe / icon words for a gesture on a thread with these labels.
+        static func title(_ kind: TriageKind, labels: [String]) -> String {
+            switch resolve(kind, labels: labels) {
+            case .archive: "Archive"
+            case .moveToInbox: "Move to Inbox"
+            case .trash: "Delete"
+            case .restore: "Restore"
+            case .deleteForever: "Delete forever"
+            }
+        }
+    }
+
+    /// The action E / # (or a swipe) would take on a thread.
+    func triageAction(_ kind: TriageKind, for key: String) -> TriageAction {
+        _ = dataVersion
+        return TriageAction.resolve(kind, labels: cachedThread(key)?.labelIds ?? ["INBOX"])
+    }
+
+    /// The open thread's labels (followed as the store changes).
+    var openThreadLabels: [String] {
+        _ = dataVersion
+        return openThread.flatMap { cachedThread($0.key)?.labelIds } ?? ["INBOX"]
+    }
+
+    /// Trash: deleting for good waits for a yes.
+    private(set) var deleteForeverRequest: String?
+
+    func confirmDeleteForever() {
+        guard let key = deleteForeverRequest else { return }
+        deleteForeverRequest = nil
+        guard let thread = cachedThread(key) else { return }
+        if selectedThreadKey == key { closeThread() }
+        if DemoData.isDemo(thread.accountEmail) {
+            context.delete(thread)
+            try? context.save()
+            showListNote("Deleted forever")
+        } else {
+            // Gmail's permanent delete needs full mail access, which LoveLetter doesn't ask for; Gmail empties
+            // Trash on its own after 30 days.
+            showListNote("Gmail deletes it from Trash after 30 days")
+        }
+    }
+
+    func cancelDeleteForever() { deleteForeverRequest = nil }
 
     /// An archive/delete still inside its undo window. Gmail is told when the window ends.
     struct PendingTriage: Equatable {
-        let kind: TriageKind
+        let action: TriageAction
         let threadKey: String
         let previousLabels: [String]
         let wasOpen: Bool
@@ -564,18 +650,26 @@ final class AppModel {
     /// Archive (remove from Inbox) or delete (to Trash) right away in the cache; Gmail follows after the undo window.
     /// `next` is the thread to select if this one was open.
     func triage(_ kind: TriageKind, _ key: String, next: String?) {
+        guard let thread = cachedThread(key) else { return }
+        let previous = thread.labelIds
+        let action = TriageAction.resolve(kind, labels: previous)
         // Pressing e/# again on a thread that's already leaving does nothing.
-        guard pendingTriage?.threadKey != key, let thread = cachedThread(key) else { return }
+        if let pending = pendingTriage, pending.threadKey == key,
+           TriageAction.resolve(kind, labels: pending.previousLabels) == pending.action { return }
+        if action == .deleteForever {
+            deleteForeverRequest = key
+            return
+        }
         commitPendingTriage()
         syncedDuringTriage = false
-        let previous = thread.labelIds
         let wasOpen = selectedThreadKey == key
-        var labels = previous.filter { $0 != "INBOX" }
-        if kind == .delete { labels = labels.filter { $0 != "STARRED" } + ["TRASH"] }
-        adjustInboxUnread(thread, removing: previous.contains("INBOX") && thread.isUnread)
+        let labels = action.labels(from: previous)
+        let wasInInbox = previous.contains("INBOX"), inInbox = labels.contains("INBOX")
+        adjustInboxUnread(thread, adding: !wasInInbox && inInbox && thread.isUnread,
+                          removing: wasInInbox && !inInbox && thread.isUnread)
         thread.setLabels(labels)
         try? context.save()
-        pendingTriage = PendingTriage(kind: kind, threadKey: key, previousLabels: previous, wasOpen: wasOpen)
+        pendingTriage = PendingTriage(action: action, threadKey: key, previousLabels: previous, wasOpen: wasOpen)
         if wasOpen {
             if let next { showThread(next) } else { closeThread() }
         }
@@ -615,10 +709,12 @@ final class AppModel {
         guard let pending = pendingTriage, let thread = cachedThread(pending.threadKey) else { return }
         triageTask?.cancel()
         pendingTriage = nil
+        let wasInInbox = thread.labelIds.contains("INBOX"), backInInbox = pending.previousLabels.contains("INBOX")
         thread.setLabels(pending.previousLabels)
-        // A sync during the window already brought the server's count (which never saw the archive).
+        // A sync during the window already brought the server's count (which never saw the change).
         if !syncedDuringTriage {
-            adjustInboxUnread(thread, adding: pending.previousLabels.contains("INBOX") && thread.isUnread)
+            adjustInboxUnread(thread, adding: !wasInInbox && backInInbox && thread.isUnread,
+                              removing: wasInInbox && !backInInbox && thread.isUnread)
         }
         try? context.save()
         if pending.wasOpen { showThread(pending.threadKey) }
@@ -634,17 +730,24 @@ final class AppModel {
         let key = pending.threadKey
         Task {
             do {
-                switch pending.kind {
+                switch pending.action {
                 case .archive: try await client.modifyThread(id: id, remove: ["INBOX"])
-                case .delete: try await client.trashThread(id: id)
+                case .moveToInbox: try await client.modifyThread(id: id, add: ["INBOX"])
+                case .trash: try await client.trashThread(id: id)
+                case .restore:
+                    try await client.untrashThread(id: id)
+                    try await client.modifyThread(id: id, add: ["INBOX"])
+                case .deleteForever: break
                 }
             } catch {
                 // Put it back where it was (re-fetched: it may have been removed meanwhile).
                 guard let thread = cachedThread(key) else { return }
+                let wasInInbox = thread.labelIds.contains("INBOX"), backInInbox = pending.previousLabels.contains("INBOX")
                 thread.setLabels(pending.previousLabels)
-                adjustInboxUnread(thread, adding: pending.previousLabels.contains("INBOX") && thread.isUnread)
+                adjustInboxUnread(thread, adding: !wasInInbox && backInInbox && thread.isUnread,
+                                  removing: wasInInbox && !backInInbox && thread.isUnread)
                 try? context.save()
-                lastError = "Couldn't \(pending.kind == .archive ? "archive" : "delete") that conversation: \(error.localizedDescription)"
+                lastError = "Couldn't change that conversation (\(pending.action.pastTense.lowercased())): \(error.localizedDescription)"
             }
         }
     }
@@ -1021,6 +1124,20 @@ final class AppModel {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try data.write(to: file)
         return file
+    }
+
+    /// Each account gets an Archive mailbox in the sidebar (a local entry; Gmail has no Archive label).
+    func ensureArchiveMailboxes() {
+        let accounts = ((try? context.fetch(FetchDescriptor<MailAccount>())) ?? []).map(\.email)
+        for email in accounts {
+            let key = MailLabel.key(email, LabelCatalog.archive)
+            let exists = ((try? context.fetchCount(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == key }))) ?? 0) > 0
+            if !exists {
+                context.insert(MailLabel(accountEmail: email, labelId: LabelCatalog.archive, name: "Archive",
+                                         isSystem: true, unreadCount: 0))
+            }
+        }
+        if context.hasChanges { try? context.save() }
     }
 
     // MARK: - Scheduled send

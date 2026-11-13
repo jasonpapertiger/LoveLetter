@@ -175,6 +175,12 @@ enum DemoData {
              "20% off notebooks, pens and lamps through Sunday.", 160, ["INBOX", "UNREAD"]),
             ("demo-17", personal, "Ada Quill", "On keeping a commonplace book",
              "Notes from the Orchard, no. 18. On keeping a commonplace book.", 220, ["INBOX"]),
+            ("demo-18", personal, "Sam Okafor, me", "Train tickets",
+             "Perfect. I'll bring the good thermos.", 60 * 30, []),
+            ("demo-19", work, "Ana Ruiz", "Offsite agenda",
+             "Offsite agenda, final: one morning, three questions, no slides.", 60 * 52, []),
+            ("demo-20", personal, "Weekly Digest", "Your week in numbers",
+             "Your week in numbers: 42 emails, 9 replies, 3 starred.", 60 * 75, ["TRASH"]),
         ]
         let now = Date()
         var inserted = false

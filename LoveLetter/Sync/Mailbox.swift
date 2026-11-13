@@ -21,8 +21,11 @@ enum Mailbox: Hashable {
 
 /// Which Gmail labels appear in the sidebar, in what order, under what names.
 enum LabelCatalog {
-    static let systemOrder = ["INBOX", "STARRED", "IMPORTANT", "SENT", "DRAFT", "SPAM", "TRASH"]
-    static let unifiedLabels = ["INBOX", "STARRED", "SENT", "DRAFT", "SCHEDULED"]
+    static let systemOrder = ["INBOX", "STARRED", "IMPORTANT", "SENT", "DRAFT", "ARCHIVE", "SPAM", "TRASH"]
+    static let unifiedLabels = ["INBOX", "STARRED", "SENT", "DRAFT", "SCHEDULED", "ARCHIVE", "TRASH"]
+    /// Not a Gmail label: everything out of the Inbox that isn't in Trash or Spam (Gmail's archived mail).
+    static let archive = "ARCHIVE"
+    static let archiveQuery = "-in:inbox -in:trash -in:spam -in:drafts"
 
     static let hidden: Set<String> = ["UNREAD", "CHAT", "CATEGORY_PERSONAL", "CATEGORY_SOCIAL",
                                       "CATEGORY_PROMOTIONS", "CATEGORY_UPDATES", "CATEGORY_FORUMS"]
@@ -35,6 +38,7 @@ enum LabelCatalog {
         case "SENT": "Sent"
         case "DRAFT": "Drafts"
         case "SCHEDULED": "Scheduled"
+        case "ARCHIVE": "Archive"
         case "SPAM": "Spam"
         case "TRASH": "Trash"
         default: fallback

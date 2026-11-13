@@ -92,9 +92,46 @@ final class ModelFlowTests: XCTestCase {
         model.requestTriageOfOpenThread(.archive)
         await wait(50)
         XCTAssertFalse(thread(k)?.labelIds.contains("INBOX") ?? true)
-        XCTAssertEqual(model.pendingTriage?.kind, .archive)
+        XCTAssertEqual(model.pendingTriage?.action, .archive)
         model.undoTriage()
         XCTAssertTrue(thread(k)?.labelIds.contains("INBOX") ?? false)
+    }
+
+    func testArchiveMovesBackAndTrashRestoresOrDeletesForever() async {
+        let k = key("demo-1")
+        model.triage(.archive, k, next: nil)
+        XCTAssertFalse(thread(k)?.labelIds.contains("INBOX") ?? true, "archived: in Archive now")
+        XCTAssertEqual(model.triageAction(.archive, for: k), .moveToInbox)
+        model.triage(.archive, k, next: nil)            // E again at once: ignored (double press)
+        XCTAssertFalse(thread(k)?.labelIds.contains("INBOX") ?? true)
+        await wait(300)                                 // the undo window passes
+        model.triage(.archive, k, next: nil)            // E in Archive
+        XCTAssertTrue(thread(k)?.labelIds.contains("INBOX") ?? false, "back in the Inbox")
+        model.undoTriage()
+        XCTAssertFalse(thread(k)?.labelIds.contains("INBOX") ?? true, "undo puts it back in Archive")
+
+        let trashed = key("demo-20")
+        XCTAssertEqual(model.triageAction(.archive, for: trashed), .restore)
+        XCTAssertEqual(model.triageAction(.delete, for: trashed), .deleteForever)
+        model.triage(.delete, trashed, next: nil)       // # in Trash asks first
+        XCTAssertEqual(model.deleteForeverRequest, trashed)
+        XCTAssertNotNil(thread(trashed))
+        model.cancelDeleteForever()
+        model.triage(.archive, trashed, next: nil)      // E in Trash restores to the Inbox
+        XCTAssertEqual(thread(trashed)?.labelIds.contains("TRASH"), false)
+        XCTAssertEqual(thread(trashed)?.labelIds.contains("INBOX"), true)
+        model.undoTriage()
+        model.triage(.delete, trashed, next: nil)
+        model.confirmDeleteForever()
+        XCTAssertNil(thread(trashed), "gone for good (demo)")
+    }
+
+    func testArchiveMailboxesExistForEachAccount() {
+        for account in [DemoData.personal, DemoData.work] {
+            let labelKey = MailLabel.key(account, "ARCHIVE")
+            XCTAssertEqual((try? container.mainContext.fetchCount(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == labelKey }))) ?? 0, 1)
+        }
+        XCTAssertTrue(thread(key("demo-18")).map { !$0.labelIds.contains("INBOX") } ?? false, "a seeded archived thread")
     }
 
     func testStarAndUnreadToggles() {

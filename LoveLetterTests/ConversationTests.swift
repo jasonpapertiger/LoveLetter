@@ -106,7 +106,7 @@ final class ConversationStateTests: XCTestCase {
 
     func testRepliedMarker() throws {
         let replied = try container.mainContext.fetch(FetchDescriptor<MailThread>()).filter(\.lastFromMe).map(\.threadId).sorted()
-        XCTAssertEqual(replied, ["demo-10", "demo-11"])
+        XCTAssertEqual(replied, ["demo-10", "demo-11", "demo-18"])
     }
 }
 

@@ -8,6 +8,7 @@ struct ThreadListView: View {
     @Query private var cached: [MailThread]
     private let search: String?
     private let limit: Int
+    private let labelId: String
     private let onReachEnd: () -> Void
 
     /// A mailbox, newest first, `limit` at a time (scrolling to the end asks for more); or, when `search` is
@@ -15,11 +16,23 @@ struct ThreadListView: View {
     init(mailbox: Mailbox, search: String? = nil, limit: Int = .max, onReachEnd: @escaping () -> Void = {}) {
         self.search = search
         self.limit = limit
+        self.labelId = mailbox.labelId
         self.onReachEnd = onReachEnd
         let token = MailThread.token(mailbox.labelId)
         var descriptor: FetchDescriptor<MailThread>
         if search != nil {
             descriptor = FetchDescriptor(sortBy: [SortDescriptor(\.lastDate, order: .reverse)])
+        } else if mailbox.labelId == LabelCatalog.archive {
+            // Archive: out of the Inbox, not in Trash or Spam, not a local draft or scheduled card.
+            let inbox = MailThread.token("INBOX"), trash = MailThread.token("TRASH"), spam = MailThread.token("SPAM")
+            let draft = MailThread.token("DRAFT"), scheduled = MailThread.token(ScheduleBook.label)
+            let email = mailbox.accountEmail ?? ""
+            let anyAccount = mailbox.accountEmail == nil
+            descriptor = FetchDescriptor(predicate: #Predicate<MailThread> {
+                (anyAccount || $0.accountEmail == email) && !$0.labelTokens.contains(inbox)
+                    && !$0.labelTokens.contains(trash) && !$0.labelTokens.contains(spam)
+                    && !$0.labelTokens.contains(draft) && !$0.labelTokens.contains(scheduled)
+            }, sortBy: [SortDescriptor(\.lastDate, order: .reverse)])
         } else if let email = mailbox.accountEmail {
             descriptor = FetchDescriptor(predicate: #Predicate<MailThread> { $0.accountEmail == email && $0.labelTokens.contains(token) },
                                          sortBy: [SortDescriptor(\.lastDate, order: .reverse)])
@@ -64,6 +77,13 @@ struct ThreadListView: View {
                     }
                     .transition(swipe.transition(for: thread.key, reduceMotion: reduceMotion))
                 }
+                if labelId == "TRASH", !threads.isEmpty {
+                    Text(Theme.trashNote)
+                        .font(Theme.caption)
+                        .foregroundStyle(palette.muted)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 18)
+                }
                 if search == nil, cached.count >= limit {
                     // Reaching the end of what's loaded loads the next page.
                     Color.clear.frame(height: 1).onAppear(perform: onReachEnd)
@@ -89,7 +109,10 @@ struct ThreadListView: View {
                     if model.isSyncing {
                         Text("Loading\u{2026}").font(Theme.body)
                     } else {
-                        Text(Theme.emptyListText).font(Theme.emptyListFont)
+                        VStack(spacing: 10) {
+                            Text(Theme.emptyListText).font(Theme.emptyListFont)
+                            if labelId == "TRASH" { Text(Theme.trashNote).font(Theme.caption) }
+                        }
                     }
                 }
                 .foregroundStyle(palette.muted)
@@ -190,6 +213,13 @@ struct ThreadListView: View {
 
     /// Slides the card out (archive to the right, delete to the left), then archives/deletes it.
     private func commitSwipe(_ key: String, _ edge: HorizontalEdge) {
+        let kind: AppModel.TriageKind = edge == .trailing ? .archive : .delete
+        // In Trash, # asks before deleting for good: the card stays while it asks.
+        if model.triageAction(kind, for: key) == .deleteForever {
+            swipe.springBack(key)
+            withAnimation(Motion.flow(reduceMotion)) { model.triage(kind, key, next: nil) }
+            return
+        }
         let keys = threads.map(\.key)
         let index = keys.firstIndex(of: key)
         let next = index.flatMap { i in i + 1 < keys.count ? keys[i + 1] : (i > 0 ? keys[i - 1] : nil) }
@@ -209,9 +239,19 @@ struct ListToast: View {
 
     var body: some View {
         Group {
-            if let pending = model.pendingTriage {
+            if model.deleteForeverRequest != nil {
                 HStack(spacing: 6) {
-                    Text(pending.kind == .archive ? "Archived" : "Deleted").foregroundStyle(palette.muted)
+                    Text("Delete forever?").foregroundStyle(palette.muted)
+                    Button("Delete") { withAnimation(Motion.flow(reduceMotion)) { model.confirmDeleteForever() } }
+                        .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                        .foregroundStyle(palette.alert)
+                    Text("\u{00B7}").foregroundStyle(palette.muted)
+                    Button("Cancel") { withAnimation(Motion.flow(reduceMotion)) { model.cancelDeleteForever() } }
+                        .buttonStyle(QuietTextButtonStyle())
+                }
+            } else if let pending = model.pendingTriage {
+                HStack(spacing: 6) {
+                    Text(pending.action.pastTense).foregroundStyle(palette.muted)
                     Text("\u{00B7}").foregroundStyle(palette.muted)
                     Button("Undo") { withAnimation(Motion.flow(reduceMotion)) { model.undoTriage() } }
                         .buttonStyle(QuietTextButtonStyle(emphasized: true))
@@ -235,13 +275,16 @@ struct ListToast: View {
         .opacity(isEmpty ? 0 : 1)
         .offset(y: isEmpty ? 8 : 0)
         .animation(Motion.flow(reduceMotion), value: model.pendingTriage)
+        .animation(Motion.flow(reduceMotion), value: model.deleteForeverRequest)
         .animation(Motion.flow(reduceMotion), value: model.listNote)
         .animation(Motion.flow(reduceMotion), value: model.pendingSend)
         .allowsHitTesting(!isEmpty && model.listNote == nil)
     }
 
     private var sentNew: Bool { model.pendingSend?.threadKey == Composer.newMessageKey }
-    private var isEmpty: Bool { model.pendingTriage == nil && model.listNote == nil && !sentNew }
+    private var isEmpty: Bool {
+        model.pendingTriage == nil && model.listNote == nil && !sentNew && model.deleteForeverRequest == nil
+    }
 
 }
 
@@ -260,7 +303,7 @@ struct ThreadRow: View {
         let offset = swipe.offset(for: thread.key)
         Group { if flat { row } else { card } }
             .offset(x: offset)
-            .background(SwipeBackdrop(offset: offset, threshold: swipe.threshold))
+            .background(SwipeBackdrop(offset: offset, threshold: swipe.threshold, labels: thread.labelIds))
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
                 // Every row measures the same width; writing an unchanged value would re-render them all.
                 if swipe.width != width { swipe.width = width }
@@ -405,15 +448,18 @@ struct ThreadRow: View {
 struct SwipeBackdrop: View {
     let offset: CGFloat
     let threshold: CGFloat
+    /// The thread's labels: in Archive a right swipe moves to Inbox; in Trash it restores, and left deletes forever.
+    var labels: [String] = ["INBOX"]
     @Environment(\.palette) private var palette
 
     var body: some View {
         let archiving = offset > 0
         let committed = abs(offset) >= threshold
+        let action = AppModel.TriageAction.resolve(archiving ? .archive : .delete, labels: labels)
         HStack(spacing: 6) {
             if !archiving { Spacer(minLength: 0) }
-            Image(systemName: archiving ? "archivebox" : "trash").font(.system(size: 12))
-            Text(archiving ? "Archive" : "Delete").font(Theme.font(13))
+            Image(systemName: action.symbol).font(.system(size: 12))
+            Text(AppModel.TriageAction.title(archiving ? .archive : .delete, labels: labels)).font(Theme.font(13))
             if archiving { Spacer(minLength: 0) }
         }
         .foregroundStyle(committed ? (archiving ? palette.fg : palette.alert) : palette.muted)

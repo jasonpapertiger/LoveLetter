@@ -87,6 +87,17 @@ final class SwipeController {
         }
     }
 
+    /// Back to rest without leaving (a swipe that asks first).
+    func springBack(_ key: String) {
+        guard activeKey == key else { return }
+        travel = 0
+        withAnimation(Motion.flow(reduceMotion)) { activeOffset = 0 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, self.activeOffset == 0 else { return }
+            self.activeKey = nil
+        }
+    }
+
     func drag(_ key: String, translation: CGSize) {
         if dragIsHorizontal == nil {
             guard abs(translation.width) + abs(translation.height) > 6 else { return }
