@@ -302,13 +302,15 @@ struct ThreadRow: View {
                     Image(systemName: "arrowshape.turn.up.left").font(.system(size: 10)).foregroundStyle(palette.muted)
                         .accessibilityLabel("You replied")
                 }
-                if thread.isStarred {
-                    Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(palette.star)
-                }
+                // Star and date in fixed columns, so every row's marks line up.
+                Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(palette.star)
+                    .opacity(thread.isStarred ? 1 : 0)
+                    .frame(width: Theme.listStarColumn)
                 Text(MailDateText.short(thread.lastDate))
-                    .font(Theme.caption)
+                    .font(Theme.caption.monospacedDigit())
                     .foregroundStyle(palette.muted)
-                    .fixedSize()
+                    .lineLimit(1)
+                    .frame(width: Theme.listDateColumn, alignment: .trailing)
             }
             .padding(.horizontal, Theme.flatRowInset)
             .frame(height: Theme.flatRowHeight)
@@ -355,8 +357,10 @@ struct ThreadRow: View {
                             .foregroundStyle(palette.star)
                     }
                     Text(MailDateText.short(thread.lastDate))
-                        .font(Theme.caption)
+                        .font(Theme.caption.monospacedDigit())
                         .foregroundStyle(palette.muted)
+                        .lineLimit(1)
+                        .frame(width: Theme.listDateColumn, alignment: .trailing)
                 }
                 Text(thread.subject)
                     .font(thread.isUnread ? Theme.listSubjectUnread : Theme.listSubject)

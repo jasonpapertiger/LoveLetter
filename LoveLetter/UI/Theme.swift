@@ -357,7 +357,7 @@ enum Theme {
     /// chevron.left's ink starts this far inside its box (so the ink sits on the column's left edge).
     static let backChevronInkInset: CGFloat = 10
     /// The back arrow hangs this far left of the subject (ink to text).
-    static let backArrowGap: CGFloat = 12
+    static let backArrowGap: CGFloat = 38
     /// The pinned subject: room under it, and the fade the messages scroll into.
     static let subjectHeaderBottomSpacing: CGFloat = 12
     static let subjectHeaderFade: CGFloat = 18
@@ -368,6 +368,9 @@ enum Theme {
     static let flatRowInset: CGFloat = 14
     static let flatRowHeight: CGFloat = 48
     static let flatSenderWidth: CGFloat = 200
+    /// Thread list: the date in a fixed right-aligned column (fits "12:47 PM"), the star in its own slot beside it.
+    static let listDateColumn: CGFloat = 64
+    static let listStarColumn: CGFloat = 12
     static let stackedListRecede: CGFloat = 0.985
     /// Archive + trash on the subject line, and a little air before them.
     static let subjectTriageReserve: CGFloat = 2 * chromeIconBox + 12
