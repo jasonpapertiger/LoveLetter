@@ -297,6 +297,37 @@ final class AppModel {
     }
     #endif
 
+    /// The thread Esc last closed: j/k and Return carry on from it.
+    private(set) var lastClosedKey: String?
+
+    /// What Esc does now, in order: a panel, the delete-forever question, the sender details, then the email
+    /// (back to the list, or closed). The composer and text fields take Esc themselves before any of this.
+    enum EscapeAction: Equatable { case none, closePanel, cancelDeleteForever, closeDetails, backToList, closeThread }
+
+    var escapeAction: EscapeAction {
+        if openPanel != nil { return .closePanel }
+        if deleteForeverRequest != nil { return .cancelDeleteForever }
+        if detailsMessageId != nil { return .closeDetails }
+        if showsListReader { return .backToList }
+        if openThread != nil, layout == .sideBySide { return .closeThread }
+        return .none
+    }
+
+    @discardableResult
+    func handleEscape() -> Bool {
+        switch escapeAction {
+        case .none: return false
+        case .closePanel: closePanel()
+        case .cancelDeleteForever: cancelDeleteForever()
+        case .closeDetails: closeDetails()
+        case .backToList: backToList()
+        case .closeThread:
+            lastClosedKey = selectedThreadKey
+            closeThread()
+        }
+        return true
+    }
+
     func closeThread() {
         conversation = nil
         listReaderOpen = false

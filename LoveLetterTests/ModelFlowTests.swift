@@ -134,6 +134,34 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertTrue(thread(key("demo-18")).map { !$0.labelIds.contains("INBOX") } ?? false, "a seeded archived thread")
     }
 
+    func testEscapeOrder() {
+        let saved = model.layout
+        defer { model.layout = saved }
+        model.layout = .sideBySide
+        XCTAssertEqual(model.escapeAction, .none)
+        model.showThread(key("demo-20"))                // in Trash
+        model.toggleDetails(model.openThread!.messages[0].id)
+        model.triage(.delete, key("demo-20"), next: nil) // "Delete forever?"
+        model.openSettings()
+        XCTAssertEqual(model.escapeAction, .closePanel)
+        model.handleEscape()
+        XCTAssertEqual(model.escapeAction, .cancelDeleteForever)
+        model.handleEscape()
+        XCTAssertEqual(model.escapeAction, .closeDetails)
+        model.handleEscape()
+        XCTAssertEqual(model.escapeAction, .closeThread)
+        model.handleEscape()
+        XCTAssertNil(model.openThread, "closed, just the list")
+        XCTAssertEqual(model.lastClosedKey, key("demo-20"))
+        XCTAssertEqual(model.escapeAction, .none)
+        // List layout: back to the list instead.
+        model.layout = .list
+        model.openFromList(key("demo-1"))
+        XCTAssertEqual(model.escapeAction, .backToList)
+        model.handleEscape()
+        XCTAssertFalse(model.showsListReader)
+    }
+
     func testStarAndUnreadToggles() {
         let k = key("demo-3")
         let before = inboxUnread()

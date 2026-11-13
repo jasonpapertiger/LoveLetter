@@ -148,7 +148,8 @@ struct ThreadListView: View {
     private func handleKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .control, .option])
         let keys = threads.map(\.key)
-        let current = model.selectedThreadKey.flatMap { keys.firstIndex(of: $0) }
+        // After Esc closed an email, j/k and Return carry on from it.
+        let current = (model.selectedThreadKey ?? model.lastClosedKey).flatMap { keys.firstIndex(of: $0) }
         // E / # / S / U act on the card under the pointer, else the open one.
         let target = TriageTarget.resolve(hovered: swipe.effectiveHoveredKey, selected: model.selectedThreadKey, in: keys)
         if flags == .command {
@@ -185,8 +186,8 @@ struct ThreadListView: View {
                 return true
             }
             // With a thread open, Return belongs to the conversation (expand/collapse the focused message).
-            guard current == nil, let first = keys.first else { return false }
-            model.showThread(first)
+            guard model.selectedThreadKey == nil, let first = keys.first else { return false }
+            withAnimation(Motion.gentle(reduceMotion)) { model.showThread(current.map { keys[$0] } ?? first) }
         case (_, "e"):
             guard let target else { return true }
             commitSwipe(target, .trailing)

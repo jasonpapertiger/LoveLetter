@@ -54,14 +54,8 @@ struct ReadingPane: View {
             guard let id = model.focusedMessageId else { return false }
             ConversationMotion.toggle(id, model: model, reduceMotion: reduceMotion)
         case (53, _):
-            if model.detailsMessageId != nil {
-                withAnimation(Motion.reveal(reduceMotion)) { model.closeDetails() }
-            } else if model.showsListReader {
-                withAnimation(Motion.flow(reduceMotion)) { model.backToList() }
-            } else {
-                // Side by side: close the email, leaving just the list.
-                withAnimation(Motion.gentle(reduceMotion)) { model.closeThread() }
-            }
+            // Details, then the email: back to the list, or (side by side) closed.
+            return withAnimation(Motion.flow(reduceMotion)) { model.handleEscape() }
         case (_, "E"):
             withAnimation(Motion.reveal(reduceMotion)) { model.toggleExpandAll() }
         default:
