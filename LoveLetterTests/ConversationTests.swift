@@ -85,11 +85,11 @@ final class ConversationStateTests: XCTestCase {
         XCTAssertFalse(model.isExpanded(messages[0].id))
         XCTAssertTrue(model.isExpanded(messages[11].id))
 
-        // Reopening starts from the defaults.
+        // Reopening keeps what you opened.
         model.setExpanded(messages[2].id, true)
         model.showThread(MailThread.key(DemoData.personal, "demo-1"))
         model.showThread(key)
-        XCTAssertFalse(model.isExpanded(messages[2].id))
+        XCTAssertTrue(model.isExpanded(messages[2].id))
     }
 
     func testSentReplyOpensOnArrival() {
@@ -157,6 +157,44 @@ final class SwipeTests: XCTestCase {
 }
 
 /// E / # / S / U: the hovered card wins, then the selection; keys outside the list don't count.
+/// A message you closed stays closed when you come back, after a refresh, and an unread one opens only once.
+@MainActor
+final class ConversationMemoryTests: XCTestCase {
+    func testClosedStaysClosedAndReadDoesNotReopen() async throws {
+        let container = try ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self, ReplyDraft.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let model = AppModel(container: container)
+        let book = MailThread.key(DemoData.personal, "demo-15")
+        model.showThread(book)
+        guard let messages = model.openThread?.messages,
+              let unread = messages.first(where: \.isUnread) else { return XCTFail("an unread message in the book club") }
+        XCTAssertTrue(model.isExpanded(unread.id), "unread opens on the first visit")
+
+        // Come back: it's been read, so it no longer opens by itself.
+        model.showThread(MailThread.key(DemoData.personal, "demo-1"))
+        model.showThread(book)
+        XCTAssertFalse(model.isExpanded(unread.id), "read now, so closed by default")
+        XCTAssertEqual(model.openThread?.messages.first { $0.id == unread.id }?.isUnread, false)
+
+        // Open the oldest, leave, come back: still open. Close it, come back: still closed.
+        let oldest = messages[0].id
+        model.setExpanded(oldest, true)
+        model.showThread(MailThread.key(DemoData.personal, "demo-1"))
+        model.showThread(book)
+        XCTAssertTrue(model.isExpanded(oldest))
+        model.setExpanded(oldest, false)
+        model.showThread(MailThread.key(DemoData.personal, "demo-1"))
+        model.showThread(book)
+        XCTAssertFalse(model.isExpanded(oldest))
+
+        // A refresh doesn't reset it.
+        await model.refresh()
+        model.syncConversation()
+        XCTAssertFalse(model.isExpanded(oldest))
+        XCTAssertTrue(model.isExpanded(messages.last!.id), "the newest stays open")
+    }
+}
+
 final class TriageTargetTests: XCTestCase {
     func testResolve() {
         let keys = ["a", "b", "c"]

@@ -836,19 +836,24 @@ enum ChromeGlyph {
         "sidebar.left": (16, 13, 0),
         "arrow.clockwise": (12.75, 15, 0),
         "square.and.pencil": (14.75, 13.75, 0.62),
-        "archivebox": (13, 13, 0),
+        // Its lid makes the box read high when centred: sit it ~0.5pt lower (bottom level with trash and star,
+        // centres within 0.5pt).
+        "archivebox": (13, 13, -0.55),
         "trash": (14, 16, 0),
         "arrowshape.turn.up.left": (15, 12.75, 0.12),
         // Two arrows: as wide as it needs, sized like its single sibling.
         "arrowshape.turn.up.left.2": (15, 12.75, 0.12),
         "arrowshape.turn.up.right": (15, 12.75, 0.12),
         "clock": (14, 14, 0),
+        "star": (16.75, 15, 0),
+        "star.fill": (16.75, 15, 0),
         "paperclip": (13, 15.25, -0.12),
     ]
 
     /// Rendered in the app at 2x, the first pass still came out 11.5-12.5: these are corrected from that measurement.
     private static let measuredTrim: [String: CGFloat] = [
         "archivebox": 12 / 12.49, "trash": 12 / 11.46, "square.and.pencil": 12 / 11.5, "arrow.clockwise": 12 / 11.68,
+        "star": 12 / 11.25, "star.fill": 12 / 11.25,
     ]
 
     static func pointSize(_ name: String) -> CGFloat {

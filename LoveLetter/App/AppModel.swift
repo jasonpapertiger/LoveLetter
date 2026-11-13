@@ -340,6 +340,32 @@ final class AppModel {
 
     private(set) var conversation: ConversationState?
 
+    /// What each thread should look like next time: messages you opened or closed (by thread), and messages that
+    /// have been read here (demo mail has no server to remember it). Kept across launches.
+    @ObservationIgnored private var conversationChoices: [String: [String: Bool]] =
+        LaunchMode.current.inMemory ? [:]
+            : (UserDefaults.standard.dictionary(forKey: "ConversationChoices") as? [String: [String: Bool]] ?? [:])
+    @ObservationIgnored private var readMessages: Set<String> =
+        LaunchMode.current.inMemory ? [] : Set(UserDefaults.standard.stringArray(forKey: "ReadMessages") ?? [])
+
+    private func rememberChoice(_ expanded: Bool, for ids: [String]) {
+        guard let key = conversation?.threadKey else { return }
+        var choices = conversationChoices[key] ?? [:]
+        for id in ids { choices[id] = expanded }
+        conversationChoices[key] = choices
+        if !LaunchMode.current.inMemory { UserDefaults.standard.set(conversationChoices, forKey: "ConversationChoices") }
+    }
+
+    private func markRead(_ ids: [String]) {
+        let new = Set(ids).subtracting(readMessages)
+        guard !new.isEmpty else { return }
+        readMessages.formUnion(new)
+        if !LaunchMode.current.inMemory { UserDefaults.standard.set(Array(readMessages), forKey: "ReadMessages") }
+    }
+
+    /// Unread for layout purposes: not yet read here either.
+    private func isUnreadHere(_ message: ThreadMessage) -> Bool { message.isUnread && !readMessages.contains(message.id) }
+
     /// The rows to show for the open thread.
     var conversationItems: [ConversationLayout.Item] {
         openThread.map(conversationItems(for:)) ?? []
@@ -361,9 +387,15 @@ final class AppModel {
         guard let thread = openThread, !thread.messages.isEmpty else { return }
         let ids = thread.messages.map(\.id)
         if conversation?.threadKey != thread.key {
-            let open = ConversationLayout.defaultExpanded(thread.messages.map { ($0.id, $0.isUnread) })
+            // The newest and the unread open; then whatever you opened or closed here before.
+            var open = ConversationLayout.defaultExpanded(thread.messages.map { ($0.id, isUnreadHere($0)) })
+            for (id, expanded) in conversationChoices[thread.key] ?? [:] where ids.contains(id) {
+                if expanded { open.insert(id) } else { open.remove(id) }
+            }
             conversation = ConversationState(threadKey: thread.key, expanded: open, materialized: open,
                                              focused: ids.last, known: Set(ids))
+            // Shown now, so read: they won't open on their own next time.
+            markRead(thread.messages.filter(\.isUnread).map(\.id))
             return
         }
         let new = ids.filter { !(conversation?.known.contains($0) ?? true) }
@@ -388,6 +420,7 @@ final class AppModel {
             conversation?.expanded.remove(id)
         }
         conversation?.focused = id
+        rememberChoice(expanded, for: [id])
     }
 
     func revealEarlier(_ groupId: String) { conversation?.revealedGroups.insert(groupId) }
@@ -397,11 +430,16 @@ final class AppModel {
         guard let thread = openThread, conversation != nil else { return }
         let ids = Set(thread.messages.map(\.id))
         if conversation?.expanded == ids {
-            conversation?.expanded = ConversationLayout.defaultExpanded(thread.messages.map { ($0.id, $0.isUnread) })
+            let defaults = ConversationLayout.defaultExpanded(thread.messages.map { ($0.id, isUnreadHere($0)) })
+            conversation?.expanded = defaults
+            // Back to the defaults: forget this thread's choices.
+            if let key = conversation?.threadKey { conversationChoices[key] = nil }
+            rememberChoice(true, for: [])
         } else {
             conversation?.expanded = ids
             conversation?.materialized.formUnion(ids)
             conversation?.revealedGroups = Set(ids)
+            rememberChoice(true, for: Array(ids))
         }
     }
 
@@ -1486,8 +1524,14 @@ final class AppModel {
     }
 
     private func demoMessages(_ thread: MailThread) -> [ThreadMessage] {
-        DemoData.messages(threadId: thread.threadId, lastDate: demoOutbox.anchors[thread.key] ?? thread.lastDate)
-            + demoOutbox.messages(for: thread.key)
+        (DemoData.messages(threadId: thread.threadId, lastDate: demoOutbox.anchors[thread.key] ?? thread.lastDate)
+            + demoOutbox.messages(for: thread.key))
+            .map { message in
+                // Demo scripts mark some messages unread forever; once read here, they stay read.
+                var message = message
+                if readMessages.contains(message.id) { message.isUnread = false }
+                return message
+            }
     }
 
     // MARK: - Reader settings
