@@ -788,15 +788,20 @@ struct QuotedFold: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            FoldPill(expanded: expanded, label: "quoted text") {
+            FoldPill(expanded: expanded) {
                 withAnimation(Motion.reveal(reduceMotion)) { expanded.toggle() }
             }
 
             Collapsible(isExpanded: expanded) {
-                SelectableText(text: Theme.readingQuotedText(text, size: bodySize, palette: palette),
-                               highlight: palette.highlight)
-                    .padding(.top, Theme.readingParagraphSpacing(bodySize))
-                    .revealRow(index: 0)
+                VStack(alignment: .leading, spacing: 0) {
+                    SelectableText(text: Theme.readingQuotedText(text, size: bodySize, palette: palette),
+                                   highlight: palette.highlight)
+                        .padding(.top, Theme.readingParagraphSpacing(bodySize))
+                    // A second pill at the end: a long quote closes without scrolling back up.
+                    FoldPill(expanded: true) { withAnimation(Motion.reveal(reduceMotion)) { expanded = false } }
+                        .padding(.top, Theme.readingParagraphSpacing(bodySize))
+                }
+                .revealRow(index: 0)
             }
         }
     }
@@ -931,7 +936,6 @@ struct SendLaterRow: View {
 /// The small "…" that shows or hides what's folded away (quoted replies, a signature).
 struct FoldPill: View {
     let expanded: Bool
-    let label: String
     let toggle: () -> Void
     @Environment(\.palette) private var palette
     @State private var hovering = false
@@ -940,16 +944,18 @@ struct FoldPill: View {
         Button(action: toggle) {
             Image(systemName: "ellipsis")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(hovering ? palette.fg : palette.muted)
+                .foregroundStyle(hovering || expanded ? palette.fg : palette.muted)
                 .frame(width: Theme.foldPillWidth, height: Theme.foldPillHeight)
-                .background(Capsule().fill(palette.card))
+                // Open: a slightly darker fill, so it reads as the thing that closes it.
+                .background(Capsule().fill(expanded ? palette.hover : palette.card))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .focusable(false)
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
-        .help(expanded ? "Hide \(label)" : "Show \(label)")
-        .accessibilityLabel(expanded ? "Hide \(label)" : "Show \(label)")
+        .animation(Motion.hover, value: expanded)
+        .help(expanded ? "Hide" : "Show more")
+        .accessibilityLabel(expanded ? "Hide" : "Show more")
     }
 }

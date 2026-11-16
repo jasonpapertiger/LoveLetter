@@ -23,6 +23,7 @@ struct HTMLMessageView: View {
     @State private var readerOverride: Bool?
     /// The signature and quoted history behind "…".
     @State private var foldOpen = false
+    @State private var foldedHeight: CGFloat = 0
 
     var body: some View {
         let prepared = HTMLSanitizer.prepared(html)
@@ -30,13 +31,11 @@ struct HTMLMessageView: View {
         let reader = readerOverride ?? (Self.forceReader || !prepared.isDesigned(bulk: bulk))
         // Reader view shows what's new; the signature and earlier replies fold away behind "…".
         let split = reader ? HTMLSanitizer.split(prepared.html) : nil
-        let source = split.map { split in
-            split.main + (split.folded.map { "<div id=\"ll-folded\">\($0)</div>" } ?? "")
-        } ?? prepared.html
+        let source = split?.main ?? prepared.html
         let variables = Theme.htmlVariables(palette: palette, size: bodySize)
         VStack(alignment: .leading, spacing: 12) {
             HTMLWebView(source: source, reader: reader, imagesAllowed: loadImages, variables: variables,
-                        foldedOpen: foldOpen, height: $height)
+                        height: $height)
                 .frame(height: max(height, 1))
                 // A sheet keeps the email's natural width (scaled down only when the column is narrower).
                 .frame(maxWidth: reader ? .infinity : Theme.htmlSheetMaxWidth)
@@ -51,9 +50,19 @@ struct HTMLMessageView: View {
                 .modifier(LayoutProbe.FrameLogger(name: "html-\(html.hashValue)"))
                 #endif
 
-            if split?.folded != nil {
-                FoldPill(expanded: foldOpen, label: "signature and earlier messages") {
-                    withAnimation(Motion.reveal(reduceMotion)) { foldOpen.toggle() }
+            // "…" under the message; open, the signature and earlier messages follow it (muted), with a matching
+            // pill at their end so a long history closes without scrolling back up.
+            if let folded = split?.folded {
+                FoldPill(expanded: foldOpen) { withAnimation(Motion.reveal(reduceMotion)) { foldOpen.toggle() } }
+                if foldOpen {
+                    HTMLWebView(source: "<div id=\"ll-folded\">\(folded)</div>", reader: true, imagesAllowed: loadImages,
+                                variables: variables, foldedOpen: true, height: $foldedHeight)
+                        .frame(height: max(foldedHeight, 1))
+                        .opacity(foldedHeight > 0 ? 1 : 0)
+                        .animation(Motion.gentle(reduceMotion), value: foldedHeight)
+                        .transition(.opacity)
+                    FoldPill(expanded: true) { withAnimation(Motion.reveal(reduceMotion)) { foldOpen = false } }
+                        .transition(.opacity)
                 }
             }
 
