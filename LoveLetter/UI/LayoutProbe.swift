@@ -209,6 +209,34 @@ enum LayoutProbe {
     @MainActor
     static func runIfRequested() {
         if UserDefaults.standard.bool(forKey: "RenderScreens") { renderSettingsScreens() }
+        if UserDefaults.standard.bool(forKey: "ProbeImages") { probeImages() }
+    }
+
+    /// Loads a made-up email with one https and one http image, images allowed, through the same rules and document
+    /// as the app, and logs whether each image actually loaded (natural size).
+    @MainActor
+    private static func probeImages() {
+        let configuration = WKWebViewConfiguration()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        configuration.websiteDataStore = HTMLWebView.dataStore
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 600, height: 400), configuration: configuration)
+        let html = """
+        <p>Probe</p><img id="https" src="https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png" width="272" height="92">
+        <img id="http" src="http://www.google.com/images/branding/googlelogo/1x/googlelogo_color_272x92dp.png" width="16" height="16">
+        """
+        let document = Theme.htmlDocument(HTMLSanitizer.sanitize(html), reader: false, imagesAllowed: true,
+                                          variables: Theme.htmlVariables(palette: .make(darkMode: false, warmth: 8), size: 17))
+        Task { @MainActor in
+            let rules = await HTMLRules.shared.lists(imagesAllowed: true)
+            log.notice("images probe: \(rules.count) rule lists")
+            rules.forEach(web.configuration.userContentController.add)
+            web.loadHTMLString(document, baseURL: nil)
+            try? await Task.sleep(for: .seconds(6))
+            web.evaluateJavaScript("[document.getElementById('https').naturalWidth, document.getElementById('http').naturalWidth, document.images.length]") { value, error in
+                log.notice("images probe: https/http natural widths, count = \(String(describing: value), privacy: .public) \(String(describing: error), privacy: .public)")
+            }
+        }
+        objc_setAssociatedObject(NSApp as Any, "probeWeb", web, .OBJC_ASSOCIATION_RETAIN)
     }
 }
 #endif

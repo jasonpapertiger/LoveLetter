@@ -214,11 +214,31 @@ struct HTMLWebView: NSViewRepresentable {
                 self.measure(webView)
             }
             measure(webView)
-            // Allowed images arrive after the document; measure again once they've had a moment.
-            for delay in [0.3, 1.0, 2.5] {
+            // Allowed images arrive after the document: keep measuring until every image has finished (or 20s),
+            // so a sheet doesn't stay at its image-less height with the pictures clipped away.
+            for delay in [0.3, 1.0] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak webView] in
                     guard let self, let webView else { return }
                     self.measure(webView)
+                }
+            }
+            if images { followImages(webView, generation: generation, attempts: 40) }
+        }
+
+        /// Re-measures every half second while images are still loading (stops when all are complete, the view
+        /// reloads, or after `attempts`).
+        func followImages(_ webView: WKWebView, generation: Int, attempts: Int) {
+            guard attempts > 0 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self, weak webView] in
+                guard let self, let webView, self.generation == generation else { return }
+                self.measure(webView)
+                webView.evaluateJavaScript("Array.prototype.every.call(document.images, function(i){ return i.complete; })") {
+                    [weak self, weak webView] value, _ in
+                    guard let self, let webView, (value as? Bool) != true else {
+                        if let self, let webView { self.measure(webView) }
+                        return
+                    }
+                    self.followImages(webView, generation: generation, attempts: attempts - 1)
                 }
             }
         }
@@ -264,7 +284,7 @@ struct HTMLWebView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(height: $height) }
 
     /// One ephemeral data store for every message, so the web views can share a web content process.
-    @MainActor private static let dataStore = WKWebsiteDataStore.nonPersistent()
+    @MainActor static let dataStore = WKWebsiteDataStore.nonPersistent()
 
     func makeNSView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
