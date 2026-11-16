@@ -90,11 +90,16 @@ struct ThreadListView: View {
                     .transition(swipe.transition(for: thread.key, reduceMotion: reduceMotion))
                 }
                 if labelId == "TRASH", !threads.isEmpty {
-                    Text(Theme.trashNote)
-                        .font(Theme.caption)
-                        .foregroundStyle(palette.muted)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 18)
+                    HStack(spacing: 6) {
+                        Text(Theme.trashNote).foregroundStyle(palette.muted)
+                        Text("\u{00B7}").foregroundStyle(palette.muted)
+                        Button("Empty Trash") { withAnimation(Motion.flow(reduceMotion)) { model.requestEmptyTrash() } }
+                            .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                            .disabled(model.emptyTrashProgress != nil)
+                    }
+                    .font(Theme.caption)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 18)
                 }
                 if search == nil, cached.count >= limit {
                     // Reaching the end of what's loaded loads the next page.
@@ -258,7 +263,20 @@ struct ListToast: View {
 
     var body: some View {
         Group {
-            if model.deleteForeverRequest != nil {
+            if let total = model.emptyTrashRequest {
+                HStack(spacing: 6) {
+                    Text("Permanently delete \(total) email\(total == 1 ? "" : "s")? This can\u{2019}t be undone.")
+                        .foregroundStyle(palette.muted)
+                    Button("Delete") { withAnimation(Motion.flow(reduceMotion)) { model.confirmEmptyTrash() } }
+                        .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                        .foregroundStyle(palette.alert)
+                    Text("\u{00B7}").foregroundStyle(palette.muted)
+                    Button("Cancel") { withAnimation(Motion.flow(reduceMotion)) { model.cancelEmptyTrash() } }
+                        .buttonStyle(QuietTextButtonStyle())
+                }
+            } else if let progress = model.emptyTrashProgress {
+                Text("Deleting \(progress.done) of \(progress.total)\u{2026}").foregroundStyle(palette.muted)
+            } else if model.deleteForeverRequest != nil {
                 HStack(spacing: 6) {
                     Text("Delete forever?").foregroundStyle(palette.muted)
                     Button("Delete") { withAnimation(Motion.flow(reduceMotion)) { model.confirmDeleteForever() } }
@@ -305,6 +323,7 @@ struct ListToast: View {
         .animation(Motion.flow(reduceMotion), value: model.pendingTriage)
         .animation(Motion.flow(reduceMotion), value: model.deleteForeverRequest)
         .animation(Motion.flow(reduceMotion), value: model.lastError)
+        .animation(Motion.flow(reduceMotion), value: model.emptyTrashRequest)
         .animation(Motion.flow(reduceMotion), value: model.listNote)
         .animation(Motion.flow(reduceMotion), value: model.pendingSend)
         .allowsHitTesting(!isEmpty && (model.listNote == nil || model.lastError != nil))
@@ -313,7 +332,7 @@ struct ListToast: View {
     private var sentNew: Bool { model.pendingSend?.threadKey == Composer.newMessageKey }
     private var isEmpty: Bool {
         model.pendingTriage == nil && model.listNote == nil && !sentNew && model.deleteForeverRequest == nil
-            && model.lastError == nil
+            && model.lastError == nil && model.emptyTrashRequest == nil && model.emptyTrashProgress == nil
     }
 
 }

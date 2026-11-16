@@ -11,6 +11,9 @@ enum OAuthConfig {
         "email",
         "https://www.googleapis.com/auth/gmail.modify",
     ]
+    /// Only asked for when you first delete something for good (Empty Trash, Delete forever): Gmail's permanent
+    /// delete needs full mail access.
+    static let fullMailScope = "https://mail.google.com/"
 
     static var clientID: String { infoValue("GoogleClientID") }
     static var clientSecret: String { infoValue("GoogleClientSecret") }

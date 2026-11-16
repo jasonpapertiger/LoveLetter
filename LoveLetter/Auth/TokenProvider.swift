@@ -22,6 +22,12 @@ actor TokenProvider {
         cache[email] = tokens
     }
 
+    /// Whether the saved sign-in for this account includes a scope.
+    func grants(_ scope: String, for email: String) -> Bool {
+        let tokens = cache[email] ?? (usesKeychain ? KeychainStore.load(for: email) : nil)
+        return tokens?.grants(scope) ?? false
+    }
+
     func remove(_ email: String) async {
         let tokens = cache[email] ?? KeychainStore.load(for: email)
         KeychainStore.delete(for: email)

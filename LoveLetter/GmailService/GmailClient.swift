@@ -69,6 +69,29 @@ struct GmailClient: Sendable {
         _ = try await sendRaw(request)
     }
 
+    /// Message ids matching a search, a page at a time.
+    func listMessageIds(query: String, pageToken: String? = nil) async throws -> GmailMessageIdList {
+        var items = [URLQueryItem(name: "q", value: query), URLQueryItem(name: "maxResults", value: "500")]
+        if let pageToken { items.append(URLQueryItem(name: "pageToken", value: pageToken)) }
+        return try await get("messages", query: items)
+    }
+
+    /// Deletes messages for good (up to 1000 per call). Needs the full mail scope.
+    func batchDelete(messageIds: [String]) async throws {
+        var request = URLRequest(url: Self.base.appendingPathComponent("messages/batchDelete"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["ids": messageIds])
+        _ = try await sendRaw(request)
+    }
+
+    /// Deletes a whole conversation for good. Needs the full mail scope.
+    func deleteThread(id: String) async throws {
+        var request = URLRequest(url: Self.base.appendingPathComponent("threads/\(id)"))
+        request.httpMethod = "DELETE"
+        _ = try await sendRaw(request)
+    }
+
     /// Out of Trash (it goes back to its other labels; the caller adds INBOX).
     func untrashThread(id: String) async throws {
         var request = URLRequest(url: Self.base.appendingPathComponent("threads/\(id)/untrash"))

@@ -16,6 +16,13 @@ struct GmailLabel: Decodable, Sendable {
     let name: String
     let type: String?
     let threadsUnread: Int?
+    var messagesTotal: Int? = nil
+}
+
+struct GmailMessageIdList: Decodable, Sendable {
+    struct Ref: Decodable, Sendable { let id: String }
+    let messages: [Ref]?
+    let nextPageToken: String?
 }
 
 struct GmailThreadList: Decodable, Sendable {

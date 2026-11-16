@@ -232,9 +232,9 @@ enum LayoutProbe {
             rules.forEach(web.configuration.userContentController.add)
             web.loadHTMLString(document, baseURL: nil)
             try? await Task.sleep(for: .seconds(6))
-            web.evaluateJavaScript("[document.getElementById('https').naturalWidth, document.getElementById('http').naturalWidth, document.images.length]") { value, error in
-                log.notice("images probe: https/http natural widths, count = \(String(describing: value), privacy: .public) \(String(describing: error), privacy: .public)")
-            }
+            let value = try? await web.evaluateJavaScript(
+                "[document.getElementById('https').naturalWidth, document.getElementById('http').naturalWidth, document.images.length]")
+            log.notice("images probe: https/http natural widths, count = \(String(describing: value), privacy: .public)")
         }
         objc_setAssociatedObject(NSApp as Any, "probeWeb", web, .OBJC_ASSOCIATION_RETAIN)
     }

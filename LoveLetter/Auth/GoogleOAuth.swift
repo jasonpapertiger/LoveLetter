@@ -5,6 +5,10 @@ struct OAuthTokens: Codable, Sendable {
     var accessToken: String
     var refreshToken: String
     var expiresAt: Date
+    /// What Google granted (space-separated in its response); nil for tokens saved before this was kept.
+    var scopes: [String]? = nil
+
+    func grants(_ scope: String) -> Bool { scopes?.contains(scope) ?? false }
 }
 
 struct SignInResult: Sendable {
@@ -15,7 +19,8 @@ struct SignInResult: Sendable {
 /// Google OAuth 2.0 for installed apps: authorization code + PKCE, loopback redirect.
 enum GoogleOAuth {
     /// Opens the system browser, waits for consent, exchanges the code for tokens.
-    static func signIn(loginHint: String? = nil) async throws -> SignInResult {
+    /// `extraScopes` asks for more than the base scopes, on top of what's already granted (incremental consent).
+    static func signIn(loginHint: String? = nil, extraScopes: [String] = []) async throws -> SignInResult {
         guard OAuthConfig.isConfigured else { throw AuthError.notConfigured }
 
         let server = try LoopbackServer()
@@ -30,7 +35,8 @@ enum GoogleOAuth {
             URLQueryItem(name: "client_id", value: OAuthConfig.clientID),
             URLQueryItem(name: "redirect_uri", value: redirectURI),
             URLQueryItem(name: "response_type", value: "code"),
-            URLQueryItem(name: "scope", value: OAuthConfig.scopes.joined(separator: " ")),
+            URLQueryItem(name: "scope", value: (OAuthConfig.scopes + extraScopes).joined(separator: " ")),
+            URLQueryItem(name: "include_granted_scopes", value: "true"),
             URLQueryItem(name: "code_challenge", value: pkce.challenge),
             URLQueryItem(name: "code_challenge_method", value: "S256"),
             URLQueryItem(name: "state", value: state),
@@ -61,7 +67,8 @@ enum GoogleOAuth {
         let tokens = OAuthTokens(
             accessToken: response.access_token,
             refreshToken: refreshToken,
-            expiresAt: Date().addingTimeInterval(TimeInterval(response.expires_in))
+            expiresAt: Date().addingTimeInterval(TimeInterval(response.expires_in)),
+            scopes: response.scope?.split(separator: " ").map(String.init)
         )
         return SignInResult(email: email.lowercased(), tokens: tokens)
     }
@@ -87,7 +94,8 @@ enum GoogleOAuth {
         return OAuthTokens(
             accessToken: response.access_token,
             refreshToken: response.refresh_token ?? tokens.refreshToken,
-            expiresAt: Date().addingTimeInterval(TimeInterval(response.expires_in))
+            expiresAt: Date().addingTimeInterval(TimeInterval(response.expires_in)),
+            scopes: response.scope?.split(separator: " ").map(String.init) ?? tokens.scopes
         )
     }
 
@@ -107,6 +115,7 @@ enum GoogleOAuth {
         let expires_in: Int
         let refresh_token: String?
         let id_token: String?
+        let scope: String?
     }
 
     private struct ErrorResponse: Decodable {

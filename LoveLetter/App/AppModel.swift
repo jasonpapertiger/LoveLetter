@@ -696,14 +696,115 @@ final class AppModel {
             context.delete(thread)
             try? context.save()
             showListNote("Deleted forever")
-        } else {
-            // Gmail's permanent delete needs full mail access, which LoveLetter doesn't ask for; Gmail empties
-            // Trash on its own after 30 days.
-            showListNote("Gmail deletes it from Trash after 30 days")
+            return
+        }
+        let email = thread.accountEmail, threadId = thread.threadId
+        Task {
+            guard await ensureFullMailAccess(email) else { return }
+            do {
+                try await GmailClient(email: email).deleteThread(id: threadId)
+                if let thread = cachedThread(key) { context.delete(thread); try? context.save() }
+                showListNote("Deleted forever")
+            } catch {
+                report("Couldn\u{2019}t delete that conversation for good", error)
+            }
         }
     }
 
     func cancelDeleteForever() { deleteForeverRequest = nil }
+
+    // MARK: Empty Trash
+
+    /// "Permanently delete N emails?" waiting for a yes: the count (Gmail's whole Trash, not just what's synced).
+    private(set) var emptyTrashRequest: Int?
+    /// While emptying: "Deleting 300 of 1,200".
+    private(set) var emptyTrashProgress: (done: Int, total: Int)?
+
+    /// The accounts the open Trash covers (one, or all of them in All accounts).
+    private var trashAccounts: [String] {
+        if let email = selection?.accountEmail { return [email] }
+        return ((try? context.fetch(FetchDescriptor<MailAccount>())) ?? []).map(\.email)
+    }
+
+    /// Counts what's in Trash (from Gmail for real accounts), then asks.
+    func requestEmptyTrash() {
+        Task {
+            var total = 0
+            for email in trashAccounts {
+                if DemoData.isDemo(email) {
+                    let token = MailThread.token("TRASH")
+                    total += (try? context.fetchCount(FetchDescriptor<MailThread>(predicate: #Predicate {
+                        $0.accountEmail == email && $0.labelTokens.contains(token) }))) ?? 0
+                } else if let label = try? await GmailClient(email: email).label(id: "TRASH") {
+                    total += label.messagesTotal ?? 0
+                }
+            }
+            if total == 0 { showListNote("Trash is already empty") } else { emptyTrashRequest = total }
+        }
+    }
+
+    func cancelEmptyTrash() { emptyTrashRequest = nil }
+
+    /// Deletes everything in Trash for good: Gmail in batches of up to 1000 (asking once for full mail access),
+    /// then the local copies. Demo accounts just clear locally.
+    func confirmEmptyTrash() {
+        guard let total = emptyTrashRequest else { return }
+        emptyTrashRequest = nil
+        Task {
+            var done = 0
+            emptyTrashProgress = (0, total)
+            defer { emptyTrashProgress = nil }
+            for email in trashAccounts {
+                if !DemoData.isDemo(email) {
+                    guard await ensureFullMailAccess(email) else { return }
+                    let client = GmailClient(email: email)
+                    do {
+                        var ids: [String] = []
+                        var page: String?
+                        repeat {
+                            let list = try await client.listMessageIds(query: "in:trash", pageToken: page)
+                            ids += (list.messages ?? []).map(\.id)
+                            page = list.nextPageToken
+                        } while page != nil
+                        for start in stride(from: 0, to: ids.count, by: 1000) {
+                            let batch = Array(ids[start..<min(start + 1000, ids.count)])
+                            try await client.batchDelete(messageIds: batch)
+                            done += batch.count
+                            emptyTrashProgress = (min(done, total), total)
+                        }
+                    } catch {
+                        report("Couldn\u{2019}t empty Trash", error, retry: false)
+                        return
+                    }
+                }
+                let token = MailThread.token("TRASH")
+                let trashed = (try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate {
+                    $0.accountEmail == email && $0.labelTokens.contains(token) }))) ?? []
+                if let key = selectedThreadKey, trashed.contains(where: { $0.key == key }) { closeThread() }
+                trashed.forEach(context.delete)
+                try? context.save()
+            }
+            showListNote("Trash emptied")
+        }
+    }
+
+    /// Permanent delete needs Gmail's full mail scope. The first time, ask Google for it (on top of what's
+    /// granted) in the browser; if it's declined, say so and do nothing.
+    private func ensureFullMailAccess(_ email: String) async -> Bool {
+        if await TokenProvider.shared.grants(OAuthConfig.fullMailScope, for: email) { return true }
+        do {
+            let result = try await GoogleOAuth.signIn(loginHint: email, extraScopes: [OAuthConfig.fullMailScope])
+            guard result.email == email, result.tokens.grants(OAuthConfig.fullMailScope) else {
+                showListNote("Deleting for good needs full Gmail access, which wasn\u{2019}t given")
+                return false
+            }
+            try await TokenProvider.shared.store(result.tokens, for: email)
+            return true
+        } catch {
+            report("Deleting for good needs full Gmail access", error)
+            return false
+        }
+    }
 
     /// An archive/delete still inside its undo window. Gmail is told when the window ends.
     struct PendingTriage: Equatable {

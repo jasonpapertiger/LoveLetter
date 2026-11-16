@@ -57,6 +57,7 @@ struct LoveLetterApp: App {
                 .keyboardShortcut("s", modifiers: [.control, .command])
             }
             CommandGroup(after: .toolbar) {
+                Button("Empty Trash\u{2026}") { model.requestEmptyTrash() }
                 Button("Refresh") { Task { await model.refresh() } }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                 Divider()

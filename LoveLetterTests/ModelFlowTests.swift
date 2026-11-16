@@ -185,6 +185,25 @@ final class ModelFlowTests: XCTestCase {
                       "the fixture keeps the height:100% that used to collapse the sheet")
     }
 
+    func testEmptyTrashCountsAsksThenDeletes() async {
+        model.select(.unified(labelId: "TRASH"))
+        model.triage(.delete, key("demo-1"), next: nil)   // a second thread in Trash
+        await wait(300)                                   // its undo window passes
+        model.requestEmptyTrash()
+        await wait(200)
+        XCTAssertEqual(model.emptyTrashRequest, 2, "demo-20 and demo-1")
+        model.cancelEmptyTrash()
+        XCTAssertNil(model.emptyTrashRequest)
+        XCTAssertNotNil(thread(key("demo-1")), "nothing deleted on cancel")
+        model.requestEmptyTrash()
+        await wait(200)
+        model.confirmEmptyTrash()
+        await wait(300)
+        XCTAssertNil(thread(key("demo-1")))
+        XCTAssertNil(thread(key("demo-20")))
+        XCTAssertNotNil(thread(key("demo-2", DemoData.work)), "only Trash is emptied")
+    }
+
     func testStarAndUnreadToggles() {
         let k = key("demo-3")
         let before = inboxUnread()
