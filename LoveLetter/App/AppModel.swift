@@ -22,12 +22,13 @@ final class AppModel {
     private(set) var openPanel: FloatingPanel?
 
     enum SettingsSection: String, CaseIterable, Identifiable {
-        case accounts, layout, shortcuts, about
+        case accounts, layout, privacy, shortcuts, about
         var id: String { rawValue }
         var title: String {
             switch self {
             case .accounts: "Accounts"
             case .layout: "Layout"
+            case .privacy: "Privacy"
             case .shortcuts: "Keyboard shortcuts"
             case .about: "About"
             }
@@ -1184,6 +1185,43 @@ final class AppModel {
             }
         }
         if context.hasChanges { try? context.save() }
+    }
+
+    // MARK: - Remote images
+
+    /// Load images in email: ask each time (default), always, or never. Senders listed in `alwaysImageDomains`
+    /// always load. Persisted.
+    enum ImagePolicy: String, CaseIterable { case ask, always, never }
+
+    private(set) var imagePolicy = ImagePolicy(rawValue: UserDefaults.standard.string(forKey: "ImagePolicy") ?? "") ?? .ask
+    private(set) var alwaysImageDomains = Set(UserDefaults.standard.stringArray(forKey: "AlwaysImageDomains") ?? [])
+
+    func setImagePolicy(_ policy: ImagePolicy) {
+        imagePolicy = policy
+        if !LaunchMode.current.inMemory { UserDefaults.standard.set(policy.rawValue, forKey: "ImagePolicy") }
+    }
+
+    func alwaysLoadImages(from domain: String) {
+        alwaysImageDomains.insert(domain.lowercased())
+        saveImageDomains()
+    }
+
+    func stopAlwaysLoadingImages(from domain: String) {
+        alwaysImageDomains.remove(domain.lowercased())
+        saveImageDomains()
+    }
+
+    private func saveImageDomains() {
+        if !LaunchMode.current.inMemory { UserDefaults.standard.set(alwaysImageDomains.sorted(), forKey: "AlwaysImageDomains") }
+    }
+
+    /// Whether a message from this sender opens with its images loaded.
+    func loadsImages(from domain: String?) -> Bool {
+        switch imagePolicy {
+        case .always: true
+        case .never: false
+        case .ask: domain.map { alwaysImageDomains.contains($0.lowercased()) } ?? false
+        }
     }
 
     // MARK: - Demo accounts

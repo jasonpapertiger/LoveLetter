@@ -155,7 +155,8 @@ enum Theme {
             css = """
             \(htmlFontFace)
             :root { \(htmlVariablesCSS(variables)) }
-            html, body { margin: 0; padding: 0; background: transparent !important; overflow: hidden; }
+            html, body { margin: 0; padding: 0; background: transparent !important; overflow: hidden;
+                         height: auto !important; min-height: 0 !important; }
             html body { color: var(--ll-fg) !important; font-family: 'LLSerif', 'New York', Georgia, serif !important;
                    font-size: var(--ll-size) !important; line-height: var(--ll-lh) !important; font-weight: \(Int(BodySerif.weight)) !important;
                    font-optical-sizing: auto;
@@ -186,7 +187,9 @@ enum Theme {
             table table { width: 100% !important; }
             td, th { padding: 6px 12px 6px 0 !important; border: 0 !important; vertical-align: top; }
             /* Rules between rows only, so single-row layout tables stay invisible. */
-            tr:not(:last-child) > td, tr:not(:last-child) > th { border-bottom: 1px solid var(--ll-line) !important; }
+            /* Rules between rows only in data tables (with headers), not in an email's layout tables. */
+            table:has(th) tr:not(:last-child) > td, table:has(th) tr:not(:last-child) > th { border-bottom: 1px solid var(--ll-line) !important; }
+            .ll-alt { color: var(--ll-muted) !important; font-style: italic; }
             th { font-weight: 500 !important; color: var(--ll-muted) !important; }
             small, .footer, [style*="font-size:11px"], [style*="font-size:12px"] { color: var(--ll-muted) !important; }
             hr { border: 0; border-top: 1px solid var(--ll-line); }
@@ -196,6 +199,12 @@ enum Theme {
         } else {
             css = """
             :root { \(htmlVariablesCSS(variables)) }
+            /* An email that sets height:100% shouldn't take the view's (initially tiny) height. */
+            html, body { height: auto !important; min-height: 0 !important; }
+            /* A blocked image: a quiet box at its size, its alt text in the middle. */
+            .ll-img { display: inline-flex; align-items: center; justify-content: center; max-width: 100%;
+                      box-sizing: border-box; padding: 6px; vertical-align: middle; overflow: hidden;
+                      background: #efe9df; color: #8c8273; font: 12px -apple-system, sans-serif; text-align: center; }
             html { background: #ffffff; filter: brightness(var(--ll-dim)); overflow: hidden;
                    padding: \(Int(htmlSheetPadding))px !important; }
             body { margin: 0 !important; overflow: hidden; border-radius: \(Int(htmlSheetInnerRadius))px;
@@ -333,6 +342,10 @@ enum Theme {
     static let readingColumnWidth: CGFloat = 620
     static let readingHorizontalMargin: CGFloat = 56
     static let readingTopMargin: CGFloat = 12
+    /// A sheet that's more than this share blocked images says "This email is mostly images".
+    static let mostlyImagesShare = 0.7
+    /// Reader view with less text than this: "There isn't much text in this email".
+    static let readerMinimumText = 40
     /// Shown quietly in Trash.
     static let trashNote = "Gmail empties Trash after 30 days."
     /// The list's heading ("Inbox"): the subject serif at 85%, a faded count after it, room below.

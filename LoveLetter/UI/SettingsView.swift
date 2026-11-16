@@ -37,6 +37,7 @@ struct SettingsPanel: View {
                     switch model.settingsSection {
                     case .accounts: AccountsSettings()
                     case .layout: LayoutSettings()
+                    case .privacy: PrivacySettings()
                     case .shortcuts: ShortcutsLegend()
                     case .about: AboutSettings()
                     }
@@ -458,6 +459,71 @@ struct SyncLimitPicker: View {
                 .font(Theme.caption)
                 .foregroundStyle(palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Privacy: when emails may load remote images (which can tell the sender you opened them), and the senders that
+/// always may.
+struct PrivacySettings: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsHeading(text: "Privacy")
+            Text("Remote images can tell a sender that you opened their email, and when.")
+                .font(Theme.font(13))
+                .foregroundStyle(palette.muted)
+                .padding(.top, -8)
+                .padding(.bottom, 20)
+            Text("Load remote images").font(Theme.font(13, .medium)).foregroundStyle(palette.fg)
+                .padding(.bottom, 8)
+            HStack(spacing: 6) {
+                ForEach(AppModel.ImagePolicy.allCases, id: \.self) { policy in
+                    let selected = model.imagePolicy == policy
+                    Button(policy.title) { withAnimation(Motion.gentle(reduceMotion)) { model.setImagePolicy(policy) } }
+                        .buttonStyle(.plain)
+                        .font(Theme.font(13))
+                        .foregroundStyle(selected ? palette.fg : palette.muted)
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .background(Capsule().fill(selected ? palette.cardSelected : .clear))
+                        .contentShape(Capsule())
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            if model.imagePolicy == .ask {
+                Text("Always load images from").font(Theme.font(13, .medium)).foregroundStyle(palette.fg)
+                    .padding(.top, 24).padding(.bottom, 6)
+                if model.alwaysImageDomains.isEmpty {
+                    Text("No senders yet. Choose \u{201C}Always for\u{2026}\u{201D} on an email that\u{2019}s mostly images.")
+                        .font(Theme.caption).foregroundStyle(palette.muted)
+                } else {
+                    ForEach(model.alwaysImageDomains.sorted(), id: \.self) { domain in
+                        HStack {
+                            Text(domain).font(Theme.font(13)).foregroundStyle(palette.fg)
+                            Spacer(minLength: 8)
+                            Button("Remove") {
+                                withAnimation(Motion.gentle(reduceMotion)) { model.stopAlwaysLoadingImages(from: domain) }
+                            }
+                            .buttonStyle(QuietTextButtonStyle())
+                        }
+                        .frame(height: 26)
+                    }
+                }
+            }
+        }
+    }
+}
+
+extension AppModel.ImagePolicy {
+    var title: String {
+        switch self {
+        case .ask: "Ask"
+        case .always: "Always"
+        case .never: "Never"
         }
     }
 }

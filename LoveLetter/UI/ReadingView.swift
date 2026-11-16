@@ -231,8 +231,16 @@ struct MessageView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
+    /// HTML mail: Load images / Reader view, shared by the header and the body.
+    @State private var htmlState = HTMLMessageState(loadImages: false)
+    @State private var htmlStateReady = false
+    /// Width of the controls on the sender line's right (reserved so the name and date never run under them).
+    @State private var headerControlsWidth: CGFloat = 0
 
     private var showsDetails: Bool { model.detailsMessageId == message.id }
+    private var senderDomain: String? {
+        message.fromContact?.address.split(separator: "@").last.map(String.init)
+    }
 
     private func toggleDetails() {
         withAnimation(Motion.reveal(reduceMotion)) { model.toggleDetails(message.id) }
@@ -244,7 +252,7 @@ struct MessageView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Button { toggleDetails() } label: {
-                        Text(message.from).font(Theme.readingSender)
+                        Text(message.from).font(Theme.readingSender).lineLimit(1)
                     }
                     .buttonStyle(SenderNameButtonStyle())
                     .help(showsDetails ? "Hide details" : "Show addresses")
@@ -257,8 +265,11 @@ struct MessageView: View {
                     Text(MailDateText.reading(message.date))
                         .font(Theme.readingDate)
                         .foregroundStyle(palette.muted)
+                        .lineLimit(1)
                     Spacer(minLength: 0)
                 }
+                // Leave room for the controls on the right of this line (they float over it).
+                .padding(.trailing, headerControlsWidth > 0 ? headerControlsWidth + Theme.messageActionTextGap : 0)
                 if message.hasSeveralRecipients {
                     Button { toggleDetails() } label: {
                         Text(message.recipientsLine).font(Theme.readingDate).lineLimit(1)
@@ -284,15 +295,26 @@ struct MessageView: View {
                         .opacity((hovering || focused) && !message.id.hasPrefix(ScheduleBook.cardPrefix) ? 1 : 0)
                         .allowsHitTesting(hovering || focused)
                         .animation(Motion.hover, value: hovering)
+                    if let html = message.bodyHTML {
+                        HTMLHeaderControls(html: html, bulk: message.unsubscribe != nil, state: htmlState)
+                    }
                     if message.unsubscribe != nil { UnsubscribeControl(message: message) }
                 }
                 .frame(height: Theme.chromeControlHeight)
+                .fixedSize()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { headerControlsWidth = $0 }
                 .offset(y: Theme.messageHeaderControlOffset)
             }
             .padding(.bottom, Theme.readingParagraphSpacing(bodySize))
 
             if let html = message.bodyHTML {
-                HTMLMessageView(bulk: message.unsubscribe != nil, html: html, bodySize: bodySize)
+                HTMLMessageView(html: html, bodySize: bodySize, bulk: message.unsubscribe != nil,
+                                senderDomain: senderDomain, state: htmlState)
+                    .onAppear {
+                        guard !htmlStateReady else { return }
+                        htmlStateReady = true
+                        htmlState.loadImages = model.loadsImages(from: senderDomain)
+                    }
             } else {
                 SelectableText(text: Theme.readingBodyText(message.paragraphs, size: bodySize, palette: palette),
                                highlight: palette.highlight)

@@ -162,6 +162,29 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertFalse(model.showsListReader)
     }
 
+    func testRemoteImagePolicyAndAlwaysSenders() {
+        XCTAssertEqual(model.imagePolicy, .ask)
+        XCTAssertFalse(model.loadsImages(from: "example.com"))
+        model.alwaysLoadImages(from: "Example.com")
+        XCTAssertTrue(model.loadsImages(from: "example.com"), "listed senders load (case-insensitive)")
+        model.setImagePolicy(.never)
+        XCTAssertFalse(model.loadsImages(from: "example.com"), "never wins")
+        model.setImagePolicy(.always)
+        XCTAssertTrue(model.loadsImages(from: "other.example"))
+        model.setImagePolicy(.ask)
+        model.stopAlwaysLoadingImages(from: "example.com")
+        XCTAssertFalse(model.loadsImages(from: "example.com"))
+    }
+
+    func testImageOnlyMarketingIsDesigned() {
+        let html = DemoData.messages(threadId: "demo-22", lastDate: Date()).first?.bodyHTML ?? ""
+        let prepared = HTMLSanitizer.prepared(html)
+        XCTAssertTrue(prepared.isDesigned(bulk: true))
+        XCTAssertTrue(prepared.hasRemoteImages)
+        XCTAssertTrue(prepared.html.contains("height:100%") || prepared.html.contains("height=\"100%\""),
+                      "the fixture keeps the height:100% that used to collapse the sheet")
+    }
+
     func testStarAndUnreadToggles() {
         let k = key("demo-3")
         let before = inboxUnread()

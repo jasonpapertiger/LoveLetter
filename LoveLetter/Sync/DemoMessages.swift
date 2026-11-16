@@ -87,6 +87,23 @@ extension DemoData {
             <div dir="ltr">Could you send the spring list when you have it?</div></blockquote></div>
             """),
         ],
+        // Marketing that's nearly all remote images, with a sliver of text: the case that collapsed to nothing.
+        "demo-22": [
+            Line(from: "Paperleaf Rewards", to: "me", hoursBefore: 0, body: """
+            You've earned a reward. Member since 2024. Rewards balance: $10.00.
+            """, html: """
+            <html><body style="margin:0;height:100%;background:#f4f4f4"><center><table width="100%" height="100%" cellpadding="0" cellspacing="0" bgcolor="#f4f4f4" style="height:100%"><tr><td align="center">\
+            <table width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:600px;background-color:#ffffff !important">\
+            <tr><td><img src="https://images.example.com/header.png" width="600" height="90" alt="Paperleaf"></td></tr>\
+            <tr><td><img src="https://images.example.com/hero.jpg" width="600" height="320" alt="You've earned a reward"></td></tr>\
+            <tr><td style="padding:16px 24px;font:14px Arial;color:#555">Member since 2024<br>Rewards balance: $10.00</td></tr>\
+            <tr><td height="24" style="font-size:0;line-height:0">&nbsp;</td></tr>\
+            <tr><td><img src="https://images.example.com/spacer.gif" width="1" height="1"></td></tr>\
+            <tr><td><a href="https://example.com/shop"><img src="https://images.example.com/cta.png" width="600" height="140" alt="Shop now"></a></td></tr>\
+            <tr><td><img src="https://images.example.com/footer.png" width="600" height="160" alt=""></td></tr>\
+            </table></td></tr></table></center></body></html>
+            """, unsubscribe: list("<https://example.com/unsubscribe>", oneClick: true)),
+        ],
         "demo-20": [
             Line(from: "Weekly Digest", to: "me", hoursBefore: 0, body: """
             Your week in numbers: 42 emails, 9 replies, 3 starred. Most-read hour: 8am.
