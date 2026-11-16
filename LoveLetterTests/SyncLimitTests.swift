@@ -70,4 +70,19 @@ final class SyncLimitTests: XCTestCase {
     func testDefaultLimitIsTwentyFive() {
         XCTAssertEqual(AppModel.syncLimitChoices, [10, 25, 100, nil])
     }
+
+    /// Every sidebar mailbox asks Gmail for something valid; Scheduled asks for nothing (it's local).
+    func testEachMailboxMapsToAValidGmailRequest() {
+        XCTAssertEqual(LabelCatalog.gmailRequest(for: "INBOX"), .label("INBOX"))
+        XCTAssertEqual(LabelCatalog.gmailRequest(for: "STARRED"), .label("STARRED"))
+        XCTAssertEqual(LabelCatalog.gmailRequest(for: "SENT"), .label("SENT"))
+        XCTAssertEqual(LabelCatalog.gmailRequest(for: "DRAFT"), .label("DRAFT"))
+        XCTAssertEqual(LabelCatalog.gmailRequest(for: "TRASH"), .label("TRASH"))
+        XCTAssertEqual(LabelCatalog.gmailRequest(for: "Label_7"), .label("Label_7"))
+        XCTAssertEqual(LabelCatalog.gmailRequest(for: "ARCHIVE"), .query("-in:inbox -in:trash -in:spam -in:drafts"))
+        XCTAssertNil(LabelCatalog.gmailRequest(for: "SCHEDULED"))
+        for id in LabelCatalog.unifiedLabels where LabelCatalog.gmailRequest(for: id) != nil {
+            XCTAssertNotEqual(id, "SCHEDULED")
+        }
+    }
 }

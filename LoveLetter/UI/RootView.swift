@@ -25,17 +25,9 @@ struct RootView: View {
         .tint(palette.fg)
         .animation(Motion.palette(reduceMotion), value: model.reader.darkMode)
         .animation(Motion.palette(reduceMotion), value: model.reader.warmth)
-        .alert("Something went wrong", isPresented: errorShown) {
-            Button("OK") {}
-        } message: {
-            Text(model.lastError ?? "")
-        }
         .task { model.start() }
     }
 
     private var palette: Palette { model.reader.palette }
 
-    private var errorShown: Binding<Bool> {
-        Binding(get: { model.lastError != nil }, set: { if !$0 { model.lastError = nil } })
-    }
 }

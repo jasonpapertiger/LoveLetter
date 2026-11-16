@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import OSLog
 import Observation
 import SwiftData
 
@@ -11,7 +12,31 @@ final class AppModel {
     var selectedThreadKey: String?
     var isSyncing = false
     var isSigningIn = false
-    var lastError: String?
+    /// A short, human note for something that went wrong (shown quietly under the list, then it fades). Details
+    /// go to the console, never email content.
+    var lastError: String? {
+        didSet {
+            errorTask?.cancel()
+            guard lastError != nil else { return }
+            errorTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(6))
+                guard !Task.isCancelled else { return }
+                self?.lastError = nil
+                self?.lastErrorRetry = false
+            }
+        }
+    }
+    /// The note offers "Retry" (a refresh).
+    var lastErrorRetry = false
+    @ObservationIgnored private var errorTask: Task<Void, Never>?
+    private static let errorLog = Logger(subsystem: "com.papertiger.loveletter", category: "Errors")
+
+    /// Records an error: a plain sentence for the person, the details for the console.
+    func report(_ message: String, _ error: Error, retry: Bool = false) {
+        Self.errorLog.error("\(message, privacy: .public): \(String(describing: error), privacy: .public)")
+        lastErrorRetry = retry
+        lastError = message
+    }
     /// The conversation in the reading pane, once a thread is selected.
     var openThread: OpenThread? {
         didSet { syncConversation() }
@@ -183,11 +208,13 @@ final class AppModel {
             do {
                 try await sync.syncLabels(for: email)
                 if checkedSenderNames.insert(email).inserted { await syncSenderName(for: email) }
-                if target.labelId == LabelCatalog.archive {
-                    try await sync.syncThreads(for: email, labelId: nil, query: LabelCatalog.archiveQuery,
-                                               maxResults: syncMaxResults)
-                } else {
-                    try await sync.syncThreads(for: email, labelId: target.labelId, maxResults: syncMaxResults)
+                switch LabelCatalog.gmailRequest(for: target.labelId) {
+                case .label(let label)?:
+                    try await sync.syncThreads(for: email, labelId: label, maxResults: syncMaxResults)
+                case .query(let query)?:
+                    try await sync.syncThreads(for: email, labelId: nil, query: query, maxResults: syncMaxResults)
+                case nil:
+                    break   // local only (Scheduled)
                 }
                 setNeedsReauth(false, for: email)
             } catch AuthError.signedOut {
@@ -197,7 +224,7 @@ final class AppModel {
             } catch let error as URLError where Self.quietNetworkErrors.contains(error.code) {
                 // Offline, waking from sleep, or cancelled: keep showing the cache.
             } catch {
-                lastError = error.localizedDescription
+                report("Couldn\u{2019}t refresh your mail", error, retry: true)
             }
         }
         if context.hasChanges { try? context.save() }
@@ -366,7 +393,7 @@ final class AppModel {
             setNeedsReauth(true, for: account)
             return []
         } catch {
-            if !Task.isCancelled { lastError = error.localizedDescription }
+            if !Task.isCancelled { report("Couldn\u{2019}t open that conversation", error) }
             return []
         }
     }
@@ -587,7 +614,7 @@ final class AppModel {
                     keys.formUnion(ids.map { MailThread.key(email, $0) })
                     if let limit = syncLimit, ids.count >= limit { showListNote("Showing the first \(limit) from Gmail") }
                 } catch {
-                    lastError = "Search failed: \(error.localizedDescription)"
+                    report("Gmail search didn\u{2019}t work this time", error)
                 }
             }
             if searchQuery?.trimmingCharacters(in: .whitespaces) == query { remoteSearchKeys = keys }
@@ -794,7 +821,7 @@ final class AppModel {
                 adjustInboxUnread(thread, adding: !wasInInbox && backInInbox && thread.isUnread,
                                   removing: wasInInbox && !backInInbox && thread.isUnread)
                 try? context.save()
-                lastError = "Couldn't change that conversation (\(pending.action.pastTense.lowercased())): \(error.localizedDescription)"
+                report("Couldn\u{2019}t update that conversation in Gmail, so it\u{2019}s back where it was", error)
             }
         }
     }
@@ -847,7 +874,7 @@ final class AppModel {
                     adjustInboxUnread(thread, adding: thread.isUnread, removing: !thread.isUnread)
                 }
                 try? context.save()
-                lastError = "Couldn't update that conversation: \(error.localizedDescription)"
+                report("Couldn\u{2019}t update that conversation in Gmail", error)
             }
         }
     }
@@ -1586,7 +1613,7 @@ final class AppModel {
             if openThread?.key == thread.key, !messages.isEmpty { openThread?.messages = messages }
             await refresh()
         } catch {
-            lastError = "Couldn't send: \(error.localizedDescription)"
+            report("Couldn\u{2019}t send, so it\u{2019}s saved as a draft", error)
             if openThread?.key == thread.key { openThread?.messages.removeAll { $0.id == optimistic.id } }
             // Bring the reply back unless something else is being written; either way it's kept as a draft.
             if self.composer == nil, openThread?.key == thread.key { self.composer = composer }
@@ -1617,7 +1644,7 @@ final class AppModel {
             try await GmailClient(email: composer.accountEmail).send(raw: message.raw, threadId: nil)
             await refresh()
         } catch {
-            lastError = "Couldn't send: \(error.localizedDescription)"
+            report("Couldn\u{2019}t send, so it\u{2019}s saved as a draft", error)
             if self.composer == nil { self.composer = composer }
             saveDraft(composer)
         }

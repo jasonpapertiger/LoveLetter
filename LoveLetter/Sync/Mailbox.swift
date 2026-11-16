@@ -27,6 +27,21 @@ enum LabelCatalog {
     static let archive = "ARCHIVE"
     static let archiveQuery = "-in:inbox -in:trash -in:spam -in:drafts"
 
+    /// What to ask Gmail for to fill a mailbox: a label, a search, or nothing (Scheduled is our own send-later
+    /// queue, kept on this Mac).
+    enum GmailRequest: Equatable {
+        case label(String)
+        case query(String)
+    }
+
+    static func gmailRequest(for labelId: String) -> GmailRequest? {
+        switch labelId {
+        case "SCHEDULED": nil
+        case archive: .query(archiveQuery)
+        default: .label(labelId)
+        }
+    }
+
     static let hidden: Set<String> = ["UNREAD", "CHAT", "CATEGORY_PERSONAL", "CATEGORY_SOCIAL",
                                       "CATEGORY_PROMOTIONS", "CATEGORY_UPDATES", "CATEGORY_FORUMS"]
 

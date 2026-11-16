@@ -283,6 +283,15 @@ struct ListToast: View {
                     Button("Undo") { withAnimation(Motion.flow(reduceMotion)) { model.undoSend() } }
                         .buttonStyle(QuietTextButtonStyle(emphasized: true))
                 }
+            } else if let error = model.lastError {
+                HStack(spacing: 6) {
+                    Text(error).foregroundStyle(palette.muted)
+                    if model.lastErrorRetry {
+                        Text("\u{00B7}").foregroundStyle(palette.muted)
+                        Button("Retry") { model.lastError = nil; Task { await model.refresh() } }
+                            .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                    }
+                }
             } else if let note = model.listNote {
                 Text(note).foregroundStyle(palette.muted)
             }
@@ -295,14 +304,16 @@ struct ListToast: View {
         .offset(y: isEmpty ? 8 : 0)
         .animation(Motion.flow(reduceMotion), value: model.pendingTriage)
         .animation(Motion.flow(reduceMotion), value: model.deleteForeverRequest)
+        .animation(Motion.flow(reduceMotion), value: model.lastError)
         .animation(Motion.flow(reduceMotion), value: model.listNote)
         .animation(Motion.flow(reduceMotion), value: model.pendingSend)
-        .allowsHitTesting(!isEmpty && model.listNote == nil)
+        .allowsHitTesting(!isEmpty && (model.listNote == nil || model.lastError != nil))
     }
 
     private var sentNew: Bool { model.pendingSend?.threadKey == Composer.newMessageKey }
     private var isEmpty: Bool {
         model.pendingTriage == nil && model.listNote == nil && !sentNew && model.deleteForeverRequest == nil
+            && model.lastError == nil
     }
 
 }
