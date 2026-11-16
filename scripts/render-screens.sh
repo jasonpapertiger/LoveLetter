@@ -13,7 +13,7 @@ layout="$(defaults read "$PREFS" Layout 2>/dev/null || echo sideBySide)"
 find "$TMP" -maxdepth 1 -name "*.png" -delete 2>/dev/null || true
 "$APP" -RenderScreens YES -Layout sideBySide >/dev/null 2>&1 &
 pid=$!
-for _ in $(seq 1 120); do sleep 2; [ -f "$TMP/html-demo-17-dark.png" ] && break; done
+for _ in $(seq 1 120); do sleep 2; [ -f "$TMP/html-demo-23-dark.png" ] && break; done
 sleep 2
 kill "$pid" 2>/dev/null || true
 defaults write "$PREFS" Layout "$layout"

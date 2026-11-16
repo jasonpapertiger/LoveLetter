@@ -201,6 +201,8 @@ enum DemoData {
              "Here's the reading list for the spring. I kept it short.", 20, ["INBOX"]),
             ("demo-22", personal, "Paperleaf Rewards", "You've earned a reward",
              "You've earned a reward. Member since 2024. Rewards balance: $10.00.", 400, ["INBOX"]),
+            ("demo-23", personal, "Lantern Transit", "Your trip receipt",
+             "Your trip receipt. Harbor St to Elm Park, $14.20.", 130, ["INBOX"]),
             ("demo-20", personal, "Weekly Digest", "Your week in numbers",
              "Your week in numbers: 42 emails, 9 replies, 3 starred.", 60 * 75, ["TRASH"]),
         ]

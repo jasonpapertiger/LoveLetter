@@ -104,6 +104,28 @@ extension DemoData {
             </table></td></tr></table></center></body></html>
             """, unsubscribe: list("<https://example.com/unsubscribe>", oneClick: true)),
         ],
+        // Transactional: a light-gray backdrop with padding, a white card with a dark top rule, and the footer on
+        // the gray outside the card (so the wrapper chain branches before the card).
+        "demo-23": [
+            Line(from: "Lantern Transit", to: "me", hoursBefore: 0, body: """
+            Your trip receipt. Harbor St to Elm Park, $14.20.
+            """, html: """
+            <html><body style="margin:0;padding:0;background-color:#eeeeee"><table width="100%" cellpadding="0" cellspacing="0" bgcolor="#eeeeee" style="background-color:#eeeeee;padding:32px 0"><tr><td align="center">\
+            <table width="100%" cellpadding="0" cellspacing="0"><tr><td height="24">&nbsp;</td></tr><tr><td align="center">\
+            <table width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:600px;background:#ffffff;border-top:4px solid #222222">\
+            <tr><td style="padding:28px 32px 8px;font:22px Helvetica,Arial;color:#222">Thanks for riding</td></tr>\
+            <tr><td style="padding:0 32px 20px;font:14px Helvetica,Arial;color:#666">Monday, November 16 &middot; 8:42 AM</td></tr>\
+            <tr><td style="padding:0 32px"><table width="100%" cellpadding="0" cellspacing="0" style="font:15px Helvetica,Arial;color:#222">\
+            <tr><td style="padding:8px 0">Harbor St to Elm Park</td><td align="right">$12.80</td></tr>\
+            <tr><td style="padding:8px 0">Booking fee</td><td align="right">$1.40</td></tr>\
+            <tr><td style="padding:12px 0;border-top:1px solid #ddd;font-weight:bold">Total</td><td align="right" style="border-top:1px solid #ddd;font-weight:bold">$14.20</td></tr>\
+            </table></td></tr>\
+            <tr><td style="padding:20px 32px 32px;font:13px Helvetica,Arial;color:#666">Charged to the card ending in 0000.</td></tr>\
+            </table></td></tr><tr><td height="24">&nbsp;</td></tr></table></td></tr>\
+            <tr><td align="center" style="padding:16px 0 40px;font:12px Helvetica,Arial;color:#999">Lantern Transit &middot; 1 Example Way &middot; <a href="https://example.com/help" style="color:#999">Help</a></td></tr>\
+            </table></body></html>
+            """),
+        ],
         "demo-20": [
             Line(from: "Weekly Digest", to: "me", hoursBefore: 0, body: """
             Your week in numbers: 42 emails, 9 replies, 3 starred. Most-read hour: 8am.

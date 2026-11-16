@@ -405,42 +405,50 @@ extension HTMLWebView {
     }
 
     /// Many designed emails wrap a white card in a full-width colored backdrop with padding, which would show as
-    /// bands inside the sheet. Walks the single-child chain from <body>; if a wrapper with a background holds a
-    /// deeper element with a different background (the card), the wrappers become transparent and lose their
-    /// vertical padding/margins and empty spacer rows. An email that is one background throughout is untouched.
+    /// bands (a second frame) inside the sheet. Finds the backdrop (the first background on the way in) and the card
+    /// (the first 300-720 wide box with its own, different background), then clears every backdrop-colored element
+    /// outside the card, and drops the padding, margins and empty spacer rows around it. Footers on the backdrop stay,
+    /// on clear ground. An email that is one background throughout is untouched.
     static let dropBackdropScript = """
     (function(){
       var body = document.body; if (!body) return 0;
       function bg(e){ var c = getComputedStyle(e).backgroundColor; return (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') ? c : null; }
-      function empty(e){ return !(e.innerText || '').trim() && !e.querySelector('img,svg,video,hr') && e.offsetHeight < 60; }
-      function visible(e){ return e.offsetHeight > 0 && ['STYLE','SCRIPT','META','TITLE'].indexOf(e.tagName) < 0; }
-      var chain = [body], e = body;
-      for (var i = 0; i < 16; i++) {
-        var kids = Array.prototype.filter.call(e.children, visible);
-        var spacers = [];
-        while (kids.length > 1 && empty(kids[0])) spacers.push(kids.shift());
-        while (kids.length > 1 && empty(kids[kids.length - 1])) spacers.push(kids.pop());
-        if (kids.length !== 1) break;
-        e.__spacers = spacers; e = kids[0]; chain.push(e);
+      // The backdrop: the first background on the way in (body or an outer wrapper).
+      var backdrop = bg(body), walker = body;
+      while (!backdrop && walker.firstElementChild) { walker = walker.firstElementChild; backdrop = bg(walker); }
+      if (!backdrop) return 0;
+      // The card: the first box between 300 and 720 wide with its own, different background.
+      var card = null, all = body.querySelectorAll('table,td,div,center');
+      for (var i = 0; i < all.length && !card; i++) {
+        var e = all[i], c = bg(e), w = e.getBoundingClientRect().width;
+        if (c && c !== backdrop && w >= 300 && w <= 720) card = e;
       }
-      var backdrop = null, card = -1;
-      for (var j = 0; j < chain.length; j++) {
-        var c = bg(chain[j]);
-        if (!c) continue;
-        if (backdrop === null) backdrop = c;
-        else if (c !== backdrop) { card = j; break; }
+      if (!card) return 0;
+      function clear(e){
+        e.style.setProperty('background', 'transparent', 'important');
+        e.removeAttribute('bgcolor'); e.removeAttribute('background');
       }
-      if (card < 0) return 0;
-      for (var k = 0; k < card; k++) {
-        var w = chain[k], st = w.style;
-        st.setProperty('background', 'transparent', 'important');
-        w.removeAttribute('bgcolor');
-        ['padding-top','padding-bottom','margin-top','margin-bottom'].forEach(function(p){ st.setProperty(p, '0', 'important'); });
-        if (w.tagName === 'TABLE') { w.setAttribute('cellpadding', '0'); w.setAttribute('cellspacing', '0'); }
-        (w.__spacers || []).forEach(function(s){ s.style.setProperty('display', 'none', 'important'); });
+      // Everything outside the card painted the backdrop colour (bands, side cells, the footer's ground) goes clear.
+      if (bg(body) === backdrop) clear(body);
+      Array.prototype.forEach.call(body.querySelectorAll('*'), function(e){
+        if (!card.contains(e) && !e.contains(card) && bg(e) === backdrop) clear(e);
+      });
+      // The card's ancestors: clear, and no padding/margins or spacing that made bands around it.
+      for (var a = card.parentElement; a && a !== body.parentElement; a = a.parentElement) {
+        if (bg(a) === backdrop || bg(a) === null || a === body) clear(a);
+        ['padding-top','padding-bottom','margin-top','margin-bottom'].forEach(function(p){ a.style.setProperty(p, '0', 'important'); });
+        if (a.tagName === 'TABLE') { a.setAttribute('cellpadding', '0'); a.setAttribute('cellspacing', '0'); }
       }
-      ['margin-top','margin-bottom'].forEach(function(p){ chain[card].style.setProperty(p, '0', 'important'); });
-      return card;
+      // Spacer rows/cells before and after the card's row (empty, just height).
+      var row = card.closest('tr');
+      while (row) {
+        [row.previousElementSibling, row.nextElementSibling].forEach(function(r){
+          if (r && !(r.textContent || '').trim() && !r.querySelector('img')) r.style.setProperty('display', 'none', 'important');
+        });
+        row = row.parentElement ? row.parentElement.closest('tr') : null;
+      }
+      card.style.setProperty('margin-top', '0', 'important'); card.style.setProperty('margin-bottom', '0', 'important');
+      return 1;
     })()
     """
 }

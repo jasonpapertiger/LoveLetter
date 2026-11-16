@@ -185,6 +185,13 @@ final class ModelFlowTests: XCTestCase {
                       "the fixture keeps the height:100% that used to collapse the sheet")
     }
 
+    func testGrayBackdropReceiptIsDesigned() {
+        let html = DemoData.messages(threadId: "demo-23", lastDate: Date()).first?.bodyHTML ?? ""
+        let prepared = HTMLSanitizer.prepared(html)
+        XCTAssertTrue(prepared.isDesigned(bulk: false), "a card on a backdrop gets the sheet, not the reader")
+        XCTAssertTrue(HTMLWebView.dropBackdropScript.contains("w <= 720"), "the card is found by width, not by the wrapper chain")
+    }
+
     func testEmptyTrashCountsAsksThenDeletes() async {
         model.select(.unified(labelId: "TRASH"))
         model.triage(.delete, key("demo-1"), next: nil)   // a second thread in Trash
