@@ -171,6 +171,12 @@ struct ThreadListView: View {
         let target = TriageTarget.resolve(hovered: swipe.effectiveHoveredKey, selected: model.selectedThreadKey, in: keys)
         if model.spamMenu != nil { return false }
         if flags == .command {
+            // ⌘! (⌘⇧1): Mark Spam on the card under the pointer, else the open one.
+            if SpamShortcut.matches(event) {
+                guard let target else { return true }
+                withAnimation(Motion.flow(reduceMotion)) { model.openSpamMenu(for: target) }
+                return true
+            }
             switch event.charactersIgnoringModifiers?.lowercased() {
             case "f":
                 withAnimation(Motion.flow(reduceMotion)) { model.openSearch() }
@@ -318,6 +324,8 @@ struct ThreadRow: View {
     var flat = false
     let action: () -> Void
     @State private var hovering = false
+    /// Hovered, or the email the Mark Spam menu is about (the pointer is over the menu by then).
+    private var lit: Bool { hovering || model.spamMenu?.threadKey == thread.key }
 
     var body: some View {
         let offset = swipe.offset(for: thread.key)
@@ -386,7 +394,7 @@ struct ThreadRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: Theme.flatRowHoverRadius, style: .continuous)
-                    .fill(hovering || model.listCueKey == thread.key
+                    .fill(lit || model.listCueKey == thread.key
                           ? palette.card.opacity(Theme.flatRowHoverOpacity) : palette.bg.opacity(0.001))
                     .padding(.horizontal, Theme.flatRowHoverInset)
             )
@@ -452,7 +460,7 @@ struct ThreadRow: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .cardSurface(isSelected: isSelected, isHovered: hovering, restingFill: palette.card.opacity(Theme.cardRestOpacity),
+            .cardSurface(isSelected: isSelected, isHovered: lit, restingFill: palette.card.opacity(Theme.cardRestOpacity),
                          cornerRadius: Theme.cardRadius, palette: palette)
             .animation(Motion.hover, value: hovering)
             .animation(Motion.gentle(reduceMotion), value: isSelected)
@@ -797,5 +805,14 @@ struct BlockedEnvelopeIcon: View {
                     .background(Circle().fill(palette.card).padding(-1))
                     .offset(x: 3, y: 3)
             }
+    }
+}
+
+/// ⌘! — reported as ⌘ with "!" (⇧1 on a US keyboard), or as the 1 key with ⇧ on layouts where ⇧1 isn't "!".
+enum SpamShortcut {
+    static func matches(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        guard flags.contains(.command), !flags.contains(.control), !flags.contains(.option) else { return false }
+        return event.charactersIgnoringModifiers == "!" || (event.keyCode == 18 && flags.contains(.shift))
     }
 }

@@ -234,6 +234,45 @@ final class ModelFlowTests: XCTestCase {
         await wait(300)                                   // let its undo window close inside this test
     }
 
+    func testSpamShortcutMatchesCommandBang() {
+        func key(_ chars: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+                             context: nil, characters: chars, charactersIgnoringModifiers: chars, isARepeat: false,
+                             keyCode: code)!
+        }
+        XCTAssertTrue(SpamShortcut.matches(key("!", 18, [.command, .shift])), "⌘⇧1 on a US keyboard arrives as \"!\"")
+        XCTAssertTrue(SpamShortcut.matches(key("1", 18, [.command, .shift])), "or as 1 with ⇧ elsewhere")
+        XCTAssertFalse(SpamShortcut.matches(key("1", 18, [.command])), "⌘1 alone isn't it")
+        XCTAssertFalse(SpamShortcut.matches(key("!", 18, [.shift])), "needs ⌘")
+    }
+
+    func testSpamMenuUsesTheHoveredEmailNotTheOpenOne() async {
+        model.showThread(key("demo-1"))                  // open
+        model.openSpamMenu(for: key("demo-14"))          // hovered
+        await wait(100)
+        XCTAssertEqual(model.spamMenu?.threadKey, key("demo-14"))
+        XCTAssertEqual(model.spamMenu?.address, "juniper@example.com", "names the hovered email's sender")
+        model.chooseSpam(.spam)
+        await wait(300)
+        XCTAssertTrue(thread(key("demo-14"))?.labelIds.contains("SPAM") ?? false)
+        XCTAssertFalse(thread(key("demo-1"))?.labelIds.contains("SPAM") ?? true, "the open one is untouched")
+    }
+
+    func testTriageInItsUndoWindowAtQuitIsSentNextLaunch() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "LoveLetterTests.quit"))
+        defaults.removePersistentDomain(forName: "LoveLetterTests.quit")
+        model.triage(.spam, key("demo-14"), next: nil, block: "@example.com")
+        model.saveTriageForQuit(defaults)
+        let saved = try XCTUnwrap(defaults.data(forKey: AppModel.savedTriageKey))
+        let pending = try JSONDecoder().decode(AppModel.PendingTriage.self, from: saved)
+        XCTAssertEqual(pending.action, .spam)
+        XCTAssertEqual(pending.block, "@example.com")
+        model.commitTriageSavedAtQuit(defaults)
+        XCTAssertNil(model.pendingTriage, "sent, not waiting again")
+        XCTAssertNil(defaults.data(forKey: AppModel.savedTriageKey), "sent once")
+        defaults.removePersistentDomain(forName: "LoveLetterTests.quit")
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)

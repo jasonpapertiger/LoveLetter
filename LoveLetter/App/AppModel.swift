@@ -104,6 +104,14 @@ final class AppModel {
         reconcileScheduledCards()
         startScheduleClock()
         ensureArchiveMailboxes()
+        // An archive/spam/delete still in its undo window when the app quit goes to Gmail now.
+        commitTriageSavedAtQuit()
+        if !LaunchMode.current.inMemory {
+            NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
+                                                   queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.saveTriageForQuit() }
+            }
+        }
         // Signatures can change in Gmail: fetch them again at launch.
         let signed = ((try? context.fetch(FetchDescriptor<MailAccount>())) ?? []).filter(\.includesSignature).map(\.email)
         if !signed.isEmpty { Task { for email in signed { await refreshSignature(for: email) } } }
@@ -632,7 +640,7 @@ final class AppModel {
 
     /// What that means for this thread: in the Inbox E archives; out of it (Archive) E brings it back; in Trash
     /// E restores and # deletes it for good (after a confirmation).
-    enum TriageAction: Equatable {
+    enum TriageAction: String, Codable, Equatable {
         case archive, moveToInbox, trash, restore, deleteForever, spam, notSpam
 
         static func resolve(_ kind: TriageKind, labels: [String]) -> TriageAction {
@@ -956,7 +964,7 @@ final class AppModel {
     }
 
     /// An archive/delete still inside its undo window. Gmail is told when the window ends.
-    struct PendingTriage: Equatable {
+    struct PendingTriage: Codable, Equatable {
         let action: TriageAction
         let threadKey: String
         let previousLabels: [String]
@@ -1051,6 +1059,23 @@ final class AppModel {
         }
         try? context.save()
         if pending.wasOpen { showThread(pending.threadKey) }
+    }
+
+    static let savedTriageKey = "PendingTriageAtQuit"
+
+    /// Quitting inside the undo window: there's no time to reach Gmail, so the change is kept for the next launch.
+    func saveTriageForQuit(_ defaults: UserDefaults = .standard) {
+        guard let pending = pendingTriage, let data = try? JSONEncoder().encode(pending) else { return }
+        defaults.set(data, forKey: Self.savedTriageKey)
+    }
+
+    /// Sends a change saved at quit (the cache already shows it).
+    func commitTriageSavedAtQuit(_ defaults: UserDefaults = .standard) {
+        guard let data = defaults.data(forKey: Self.savedTriageKey) else { return }
+        defaults.removeObject(forKey: Self.savedTriageKey)
+        guard let pending = try? JSONDecoder().decode(PendingTriage.self, from: data) else { return }
+        pendingTriage = pending
+        commitPendingTriage()
     }
 
     private func commitPendingTriage() {

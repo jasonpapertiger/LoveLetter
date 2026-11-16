@@ -60,7 +60,8 @@ struct LoveLetterApp: App {
                 Button("Mark Spam\u{2026}") {
                     withAnimation(Motion.flow(Motion.systemReduceMotion)) { model.openSpamMenu() }
                 }
-                .keyboardShortcut("1", modifiers: [.command, .shift])
+                // "!" with ⌘: macOS reports ⇧1 as "!", so a "1"+⇧ shortcut never matches.
+                .keyboardShortcut("!", modifiers: .command)
                 .disabled(model.openThread == nil && model.selectedThreadKey == nil)
             }
             CommandGroup(after: .toolbar) {
