@@ -28,7 +28,18 @@ enum KeychainStore {
         guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
               let data = item as? Data
         else { return nil }
-        return try? JSONDecoder().decode(OAuthTokens.self, from: data)
+        guard let tokens = try? JSONDecoder().decode(OAuthTokens.self, from: data) else { return nil }
+        reownIfNeeded(tokens, for: account)
+        return tokens
+    }
+
+    /// Items saved by an earlier, ad-hoc-signed build trust only that build, so macOS asked for the keychain on
+    /// every rebuild. Once the app has a stable signature, re-create each item once so it trusts this app from now on.
+    private static func reownIfNeeded(_ tokens: OAuthTokens, for account: String) {
+        let key = "KeychainOwned-" + account
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        SecItemDelete(baseQuery(account) as CFDictionary)
+        if (try? save(tokens, for: account)) != nil { UserDefaults.standard.set(true, forKey: key) }
     }
 
     static func delete(for account: String) {
