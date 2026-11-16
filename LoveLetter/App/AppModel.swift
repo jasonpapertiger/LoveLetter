@@ -71,6 +71,8 @@ final class AppModel {
             DemoData.seedIfNeeded(container.mainContext)
             DemoData.addExtrasIfNeeded(container.mainContext)
             DemoData.markRepliedThreads(container.mainContext)
+        } else {
+            DemoData.remove(container.mainContext)
         }
         // Scheduled messages: cards for the waiting ones; anything that came due while closed goes now.
         reconcileScheduledCards()
@@ -1182,6 +1184,27 @@ final class AppModel {
             }
         }
         if context.hasChanges { try? context.save() }
+    }
+
+    // MARK: - Demo accounts
+
+    private(set) var showsDemoAccounts = DemoData.isEnabled
+
+    /// Settings › Accounts: the placeholder accounts come and go (their mail is local only).
+    func setShowsDemoAccounts(_ on: Bool) {
+        if !LaunchMode.current.inMemory { UserDefaults.standard.set(on, forKey: "DemoMode") }
+        showsDemoAccounts = on
+        if on {
+            DemoData.seedIfNeeded(context)
+            DemoData.addExtrasIfNeeded(context)
+            DemoData.markRepliedThreads(context)
+            ensureArchiveMailboxes()
+        } else {
+            if let key = selectedThreadKey, DemoData.accountEmails.contains(where: { key.hasPrefix($0) }) { closeThread() }
+            if let email = selection?.accountEmail, DemoData.isDemo(email) { selection = .unifiedInbox }
+            DemoData.remove(context)
+        }
+        dataVersion += 1
     }
 
     // MARK: - Sync limit

@@ -73,6 +73,20 @@ extension DemoData {
             Offsite agenda, final: one morning, three questions, no slides. Lunch at the long table.
             """),
         ],
+        // A reply as Gmail sends it: HTML, a signature, the earlier message quoted underneath.
+        "demo-21": [
+            Line(from: "Rowan Hale", to: "me", hoursBefore: 0, body: """
+            Here's the reading list for the spring. I kept it short.
+            """, html: """
+            <div dir="ltr">Here's the reading list for the spring. I kept it short.<div><br></div><div><br></div><div><br></div>\
+            <div>The full list lives here: <a href="https://example.com/reading/spring-2027/the-full-list-with-notes?ref=mail">https://example.com/reading/spring-2027/the-full-list-with-notes?ref=mail</a></div>\
+            <div><br></div><div>See you Thursday.</div><div><br></div>-- <br><div dir="ltr" class="gmail_signature" data-smartmail="gmail_signature">\
+            <div><font face="arial, sans-serif">Rowan Hale</font></div><div><font face="arial, sans-serif" color="#666666">Editor, The Back Table</font></div></div></div><br>\
+            <div class="gmail_quote gmail_quote_container"><div dir="ltr" class="gmail_attr">On Mon, Nov 9, 2026 at 9:14 AM me &lt;me@example.com&gt; wrote:<br></div>\
+            <blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex">\
+            <div dir="ltr">Could you send the spring list when you have it?</div></blockquote></div>
+            """),
+        ],
         "demo-20": [
             Line(from: "Weekly Digest", to: "me", hoursBefore: 0, body: """
             Your week in numbers: 42 emails, 9 replies, 3 starred. Most-read hour: 8am.

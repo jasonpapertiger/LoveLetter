@@ -7,8 +7,17 @@ enum HTMLSanitizer {
     struct Prepared: Sendable {
         let html: String
         let hasRemoteImages: Bool
-        /// Laid out by the sender (shown as designed, on a sheet) rather than mostly text (shown in reader view).
-        let isDesigned: Bool
+        /// How strongly it looks laid out by the sender (newsletter, receipt, marketing): see `designScore`.
+        let designScore: Int
+        /// Written in a mail client (a reply, a signature, quoted history), however it's formatted.
+        let isConversational: Bool
+
+        /// Shown as designed, on the white sheet; otherwise in the app's reader view. Bulk mail (it has
+        /// List-Unsubscribe) needs less evidence; mail from a person needs more.
+        func isDesigned(bulk: Bool) -> Bool {
+            designScore + (bulk ? 1 : 0) >= (isConversational ? 3 : 2)
+        }
+        var isDesigned: Bool { isDesigned(bulk: false) }
     }
 
     private final class Box: NSObject {
@@ -25,7 +34,8 @@ enum HTMLSanitizer {
     static func prepared(_ html: String) -> Prepared {
         let key = html as NSString
         if let hit = cache.object(forKey: key) { return hit.value }
-        let value = Prepared(html: sanitize(html), hasRemoteImages: hasRemoteImages(html), isDesigned: isDesigned(html))
+        let value = Prepared(html: sanitize(html), hasRemoteImages: hasRemoteImages(html), designScore: designScore(html),
+                             isConversational: isConversational(html))
         cache.setObject(Box(value), forKey: key)
         return value
     }
@@ -61,19 +71,48 @@ enum HTMLSanitizer {
             || html.range(of: "url\\(\\s*[\"']?https?://", options: [.regularExpression, .caseInsensitive]) != nil
     }
 
-    /// Designed by the sender: layout tables, background colors, fixed widths or images. Headings, lists, links
-    /// and plain paragraphs (a mostly-text letter) aren't.
-    static func isDesigned(_ html: String) -> Bool {
-        let patterns = [
-            "<table\\b[^>]*\\b(width|bgcolor|cellpadding|align)\\s*=",
-            "\\bbgcolor\\s*=",
-            "background(-color)?\\s*:",
-            "\\b(max-)?width\\s*:\\s*[3-9][0-9]{2}px",
-            "<img\\b",
-            "<td\\b[^>]*style\\s*=",
-        ]
-        return patterns.contains { html.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }
+    /// Evidence that the sender laid the email out (one point each): an email service's markers, a wide layout
+    /// table or fixed-width wrapper, background colours, several tables. A logo in a signature or a single
+    /// table isn't enough on its own.
+    static func designScore(_ html: String) -> Int {
+        func has(_ pattern: String) -> Bool { html.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
+        func count(_ pattern: String) -> Int {
+            (try? NSRegularExpression(pattern: pattern, options: .caseInsensitive))?
+                .numberOfMatches(in: html, range: NSRange(html.startIndex..., in: html)) ?? 0
+        }
+        var score = 0
+        if has("mailchimp|mcusercontent|list-manage\\.com|klaviyo|substack|sendgrid|hubspot|hs-email|campaign-archive|mailjet|constantcontact|convertkit") { score += 2 }
+        if has("<table\\b[^>]*(width\\s*=\\s*[\"']?(100%|[4-9][0-9]{2})|max-width\\s*:\\s*[4-9][0-9]{2}px|width\\s*:\\s*[4-9][0-9]{2}px)")
+            || has("max-width\\s*:\\s*[5-7][0-9]{2}px") { score += 1 }
+        if has("\\bbgcolor\\s*=") || count("background(-color)?\\s*:\\s*#") >= 3 { score += 1 }
+        if count("<table\\b") >= 3 { score += 1 }
+        return score
     }
+
+    /// Written in a mail client: Gmail / Apple Mail / Outlook / Thunderbird reply, quote or signature markup.
+    static func isConversational(_ html: String) -> Bool {
+        html.range(of: "gmail_quote|gmail_signature|gmail_attr|type=[\"']cite[\"']|divRplyFwdMsg|appendonsend|moz-cite-prefix|moz-signature",
+                   options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// The new part of a conversational email, and what folds behind "…" (cached).
+    static func split(_ sanitized: String) -> MailSplitter.Split {
+        let key = sanitized as NSString
+        if let hit = splitCache.object(forKey: key) { return hit.value }
+        let value = MailSplitter.split(sanitized)
+        splitCache.setObject(SplitBox(value), forKey: key)
+        return value
+    }
+
+    private final class SplitBox: NSObject {
+        let value: MailSplitter.Split
+        init(_ value: MailSplitter.Split) { self.value = value }
+    }
+    nonisolated(unsafe) private static let splitCache: NSCache<NSString, SplitBox> = {
+        let cache = NSCache<NSString, SplitBox>()
+        cache.countLimit = 200
+        return cache
+    }()
 
     /// Tables, images or headings: worth showing as HTML rather than flattened text.
     static func isRich(_ html: String) -> Bool {

@@ -114,6 +114,11 @@ enum Theme {
     static let htmlSheetDarkBrightness = 0.9
     static let htmlSheetColor = Color.white
 
+    /// Shows or hides the folded part of a reader-view email in place.
+    static func htmlFoldScript(open: Bool) -> String {
+        "(function(){var f=document.getElementById('ll-folded'); if(f){f.style.display='\(open ? "block" : "none")';}})()"
+    }
+
     /// Shown instead of an email if the network-blocking rules couldn't be prepared.
     static let htmlUnavailableDocument = "<!doctype html><html><body style='font: 13px -apple-system; color: #8C8273'>"
         + "This email couldn't be shown safely.</body></html>"
@@ -142,7 +147,8 @@ enum Theme {
     /// A full HTML document for a sanitized email. Reader view sets it in the app's typography and colors
     /// (overriding the email's own); original keeps the email's styling on its own white page. Colors and size
     /// come from CSS variables (`htmlVariables`), so the document itself doesn't change with them.
-    static func htmlDocument(_ body: String, reader: Bool, imagesAllowed: Bool, variables: [String: String]) -> String {
+    static func htmlDocument(_ body: String, reader: Bool, imagesAllowed: Bool, variables: [String: String],
+                             foldedOpen: Bool = false) -> String {
         let hideRemote = imagesAllowed ? "" : "img[src^='http'], img[src^='//'] { display: none !important; }"
         let css: String
         if reader {
@@ -163,7 +169,12 @@ enum Theme {
             h2 { font-size: 1.25em !important; font-weight: \(Int(BodySerif.headingWeight)) !important; line-height: 1.25 !important; margin: 1.2em 0 0.4em; }
             h3, h4 { font-size: 1.1em !important; font-weight: \(Int(BodySerif.headingWeight)) !important; margin: 1em 0 0.3em; }
             a { color: var(--ll-fg) !important; text-decoration: underline !important; text-decoration-color: var(--ll-muted) !important;
-                text-underline-offset: 0.18em; padding: 0 !important; border-radius: 0 !important; }
+                text-underline-offset: 0.18em; padding: 0 !important; border-radius: 0 !important;
+                overflow-wrap: anywhere; word-break: break-word; }
+            /* The signature and earlier replies, behind "…": muted, a step down. */
+            #ll-folded { display: \(foldedOpen ? "block" : "none"); margin-top: var(--ll-para); color: var(--ll-muted) !important; }
+            #ll-folded blockquote { margin: 0 0 0 0.9em !important; padding-left: 0.9em !important;
+                border-left: 1px solid var(--ll-line) !important; }
             img { max-width: 100% !important; height: auto !important; border-radius: 8px; }
             img[width="1"], img[height="1"] { display: none !important; }
             table { width: auto !important; border: 0 !important; border-collapse: collapse !important; font-size: 0.92em !important;

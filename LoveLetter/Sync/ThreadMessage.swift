@@ -168,6 +168,8 @@ enum QuotedHistory {
         // "-----Original Message-----", or Outlook's "From: … / Sent: …" header block.
         for i in lines.indices {
             let line = trimmed(i)
+            // The "-- " signature delimiter (and what follows: the signature, then any quoted history).
+            if lines[i] == "-- " || line == "--", i > 0 { return i }
             if line.hasPrefix("On ") && line.hasSuffix("wrote:") { return i }
             if line.hasPrefix("On "), i + 1 < lines.count, trimmed(i + 1).hasSuffix("wrote:"),
                !trimmed(i + 1).hasPrefix(">") { return i }

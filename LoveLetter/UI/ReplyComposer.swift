@@ -788,17 +788,9 @@ struct QuotedFold: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { withAnimation(Motion.reveal(reduceMotion)) { expanded.toggle() } } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(palette.muted)
-                    .frame(width: Theme.foldPillWidth, height: Theme.foldPillHeight)
-                    .background(Capsule().fill(palette.card))
-                    .contentShape(Capsule())
+            FoldPill(expanded: expanded, label: "quoted text") {
+                withAnimation(Motion.reveal(reduceMotion)) { expanded.toggle() }
             }
-            .buttonStyle(.plain)
-            .help(expanded ? "Hide quoted text" : "Show quoted text")
-            .accessibilityLabel(expanded ? "Hide quoted text" : "Show quoted text")
 
             Collapsible(isExpanded: expanded) {
                 SelectableText(text: Theme.readingQuotedText(text, size: bodySize, palette: palette),
@@ -933,5 +925,31 @@ struct SendLaterRow: View {
                 .transition(.opacity)
             }
         }
+    }
+}
+
+/// The small "…" that shows or hides what's folded away (quoted replies, a signature).
+struct FoldPill: View {
+    let expanded: Bool
+    let label: String
+    let toggle: () -> Void
+    @Environment(\.palette) private var palette
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: toggle) {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(hovering ? palette.fg : palette.muted)
+                .frame(width: Theme.foldPillWidth, height: Theme.foldPillHeight)
+                .background(Capsule().fill(palette.card))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .help(expanded ? "Hide \(label)" : "Show \(label)")
+        .accessibilityLabel(expanded ? "Hide \(label)" : "Show \(label)")
     }
 }

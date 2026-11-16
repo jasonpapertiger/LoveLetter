@@ -7,13 +7,31 @@ enum DemoData {
     static let work = "me@work.example"
     static let accountEmails: Set<String> = [personal, work]
 
-    static var isEnabled: Bool { !OAuthConfig.isConfigured || UserDefaults.standard.bool(forKey: "DemoMode") }
+    /// Demo accounts show when you turn them on (Settings › Accounts), or by default when real sign-in isn't set
+    /// up. Tests, stress runs and screen renders always have them.
+    static var isEnabled: Bool {
+        if LaunchMode.current.inMemory || UserDefaults.standard.bool(forKey: "RenderScreens") { return true }
+        if let chosen = UserDefaults.standard.object(forKey: "DemoMode") as? Bool { return chosen }
+        return !OAuthConfig.isConfigured
+    }
+
+    /// Removes the demo accounts and everything of theirs (local only).
+    @MainActor
+    static func remove(_ context: ModelContext) {
+        for email in accountEmails {
+            try? context.delete(model: MailThread.self, where: #Predicate { $0.accountEmail == email })
+            try? context.delete(model: MailLabel.self, where: #Predicate { $0.accountEmail == email })
+            try? context.delete(model: MailAccount.self, where: #Predicate { $0.email == email })
+        }
+        try? context.save()
+    }
 
     static func isDemo(_ email: String) -> Bool { accountEmails.contains(email) }
 
     @MainActor
     static func seedIfNeeded(_ context: ModelContext) {
-        let existing = (try? context.fetchCount(FetchDescriptor<MailAccount>())) ?? 0
+        let personal = personal
+        let existing = (try? context.fetchCount(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == personal }))) ?? 0
         guard existing == 0 else { return }
 
         let now = Date()
@@ -179,6 +197,8 @@ enum DemoData {
              "Perfect. I'll bring the good thermos.", 60 * 30, []),
             ("demo-19", work, "Ana Ruiz", "Offsite agenda",
              "Offsite agenda, final: one morning, three questions, no slides.", 60 * 52, []),
+            ("demo-21", personal, "Rowan Hale", "Spring reading list",
+             "Here's the reading list for the spring. I kept it short.", 20, ["INBOX"]),
             ("demo-20", personal, "Weekly Digest", "Your week in numbers",
              "Your week in numbers: 42 emails, 9 replies, 3 starred.", 60 * 75, ["TRASH"]),
         ]

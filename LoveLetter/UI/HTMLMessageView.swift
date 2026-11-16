@@ -5,6 +5,8 @@ import WebKit
 /// An HTML email, read in the app's typography: sanitized, JavaScript off, no network loads (remote images
 /// only after "Load images"), links open in the browser. Sized to its content so it flows in the thread.
 struct HTMLMessageView: View {
+    /// Mailing-list mail (it has List-Unsubscribe): shown as designed on less evidence.
+    var bulk = false
     #if DEBUG
     /// Layout probe: render designed mail in reader view (`-ForceReaderHTML YES`).
     static let forceReader = UserDefaults.standard.bool(forKey: "ForceReaderHTML")
@@ -19,15 +21,22 @@ struct HTMLMessageView: View {
     @State private var loadImages = false
     /// nil: follow the email (designed -> as designed on a sheet, mostly text -> reader view).
     @State private var readerOverride: Bool?
+    /// The signature and quoted history behind "…".
+    @State private var foldOpen = false
 
     var body: some View {
         let prepared = HTMLSanitizer.prepared(html)
         let hasRemoteImages = prepared.hasRemoteImages
-        let reader = readerOverride ?? (Self.forceReader || !prepared.isDesigned)
+        let reader = readerOverride ?? (Self.forceReader || !prepared.isDesigned(bulk: bulk))
+        // Reader view shows what's new; the signature and earlier replies fold away behind "…".
+        let split = reader ? HTMLSanitizer.split(prepared.html) : nil
+        let source = split.map { split in
+            split.main + (split.folded.map { "<div id=\"ll-folded\">\($0)</div>" } ?? "")
+        } ?? prepared.html
         let variables = Theme.htmlVariables(palette: palette, size: bodySize)
         VStack(alignment: .leading, spacing: 12) {
-            HTMLWebView(source: prepared.html, reader: reader, imagesAllowed: loadImages, variables: variables,
-                        height: $height)
+            HTMLWebView(source: source, reader: reader, imagesAllowed: loadImages, variables: variables,
+                        foldedOpen: foldOpen, height: $height)
                 .frame(height: max(height, 1))
                 // A sheet keeps the email's natural width (scaled down only when the column is narrower).
                 .frame(maxWidth: reader ? .infinity : Theme.htmlSheetMaxWidth)
@@ -41,6 +50,12 @@ struct HTMLMessageView: View {
                 #if DEBUG
                 .modifier(LayoutProbe.FrameLogger(name: "html-\(html.hashValue)"))
                 #endif
+
+            if split?.folded != nil {
+                FoldPill(expanded: foldOpen, label: "signature and earlier messages") {
+                    withAnimation(Motion.reveal(reduceMotion)) { foldOpen.toggle() }
+                }
+            }
 
             HStack(spacing: Theme.composerFooterSpacing) {
                 if hasRemoteImages && !loadImages {
@@ -68,12 +83,15 @@ struct HTMLWebView: NSViewRepresentable {
     let imagesAllowed: Bool
     /// Colors and size, applied as CSS variables without reloading.
     let variables: [String: String]
+    /// Reader view: whether the folded part (#ll-folded) shows; toggled without reloading.
+    var foldedOpen = false
     @Binding var height: CGFloat
 
     final class Coordinator: NSObject, WKNavigationDelegate {
         /// What's loaded: the document identity (source, mode, images), not the whole string.
         var loaded: (source: Int, reader: Bool, images: Bool)?
         var appliedVariables: [String: String] = [:]
+        var appliedFoldedOpen = false
         var isLoaded = false
         /// Bumped per load, so a slow rule compile for an older load can't overwrite a newer one.
         var generation = 0
@@ -169,10 +187,13 @@ struct HTMLWebView: NSViewRepresentable {
         coordinator.height = $height
         let identity = (source: source.hashValue, reader: reader, images: imagesAllowed)
         if let loaded = coordinator.loaded, loaded == identity {
-            // Same document: only colors or size changed. Update the variables in place and re-measure.
-            guard coordinator.appliedVariables != variables, coordinator.isLoaded else { return }
+            // Same document: only colors, size or the fold changed. Update in place and re-measure.
+            guard coordinator.isLoaded,
+                  coordinator.appliedVariables != variables || coordinator.appliedFoldedOpen != foldedOpen else { return }
             coordinator.appliedVariables = variables
-            view.evaluateJavaScript(Theme.htmlVariablesScript(variables)) { [weak coordinator, weak view] _, _ in
+            coordinator.appliedFoldedOpen = foldedOpen
+            let script = Theme.htmlVariablesScript(variables) + ";" + Theme.htmlFoldScript(open: foldedOpen)
+            view.evaluateJavaScript(script) { [weak coordinator, weak view] _, _ in
                 guard let coordinator, let view else { return }
                 coordinator.measure(view)
             }
@@ -180,9 +201,11 @@ struct HTMLWebView: NSViewRepresentable {
         }
         coordinator.loaded = identity
         coordinator.appliedVariables = variables
+        coordinator.appliedFoldedOpen = foldedOpen
         coordinator.isLoaded = false
         view.pageZoom = 1
-        let document = Theme.htmlDocument(source, reader: reader, imagesAllowed: imagesAllowed, variables: variables)
+        let document = Theme.htmlDocument(source, reader: reader, imagesAllowed: imagesAllowed, variables: variables,
+                                          foldedOpen: foldedOpen)
         let imagesAllowed = imagesAllowed
         coordinator.generation += 1
         let generation = coordinator.generation

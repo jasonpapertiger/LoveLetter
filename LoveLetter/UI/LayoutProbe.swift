@@ -112,6 +112,9 @@ enum LayoutProbe {
                 model.toggleDetails(first.id)
             }
             shot("message-details")
+            model.showThread(MailThread.key(DemoData.personal, "demo-21"))
+            for _ in 0..<6 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.4)) }
+            shot("reply-html")
             let savedLayout = model.layout
             model.layout = .list
             model.closeThread()
@@ -148,7 +151,7 @@ enum LayoutProbe {
                 try? rep.representation(using: .png, properties: [:])?.write(to: url)
                 log.notice("screen \(url.path, privacy: .public)")
             }
-            for id in ["demo-13", "demo-14", "demo-16", "demo-17"] {
+            for id in ["demo-13", "demo-14", "demo-16", "demo-17", "demo-21"] {
                 model.showThread(MailThread.key(DemoData.personal, id))
                 for _ in 0..<6 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.5)) }
                 let htmlFrames = frames.filter { $0.key.hasPrefix("html-") }.map { NSStringFromRect($0.value) }

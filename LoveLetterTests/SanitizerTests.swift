@@ -63,12 +63,19 @@ final class SanitizerTests: XCTestCase {
     }
 
     func testDesignedVersusMostlyText() {
-        XCTAssertTrue(HTMLSanitizer.isDesigned("<table width=\"600\" cellpadding=\"0\"><tr><td>Hi</td></tr></table>"))
-        XCTAssertTrue(HTMLSanitizer.isDesigned("<div style=\"background-color:#123\">Sale</div>"))
-        XCTAssertTrue(HTMLSanitizer.isDesigned("<div style=\"max-width: 640px\">x</div>"))
-        XCTAssertTrue(HTMLSanitizer.isDesigned("<p><img src=\"cid:logo\"></p>"))
-        XCTAssertFalse(HTMLSanitizer.isDesigned("<h1>Letter</h1><p>Some <em>words</em>.</p><blockquote>q</blockquote><ol><li>a</li></ol>"))
-        XCTAssertFalse(HTMLSanitizer.isDesigned("<div>Just text <b>bold</b> <a href=\"https://x.com\">link</a></div>"))
+        // One signal isn't enough: a single table, a background, a logo in a signature.
+        XCTAssertFalse(HTMLSanitizer.prepared("<table width=\"600\" cellpadding=\"0\"><tr><td>Hi</td></tr></table>").isDesigned)
+        XCTAssertFalse(HTMLSanitizer.prepared("<div style=\"background-color:#123\">Sale</div>").isDesigned)
+        XCTAssertFalse(HTMLSanitizer.prepared("<p>Thanks!</p><p><img src=\"cid:logo\"></p>").isDesigned)
+        XCTAssertFalse(HTMLSanitizer.prepared("<h1>Letter</h1><p>Some <em>words</em>.</p><ol><li>a</li></ol>").isDesigned)
+        // A wide coloured layout is.
+        XCTAssertTrue(HTMLSanitizer.prepared("<table width=\"600\" bgcolor=\"#fff\"><tr><td>Sale</td></tr></table>").isDesigned)
+        // An email service's markers plus a wide table.
+        XCTAssertTrue(HTMLSanitizer.prepared("<table width=\"100%\"><tr><td><img src=\"https://mcusercontent.com/x.png\"></td></tr></table>").isDesigned)
+        // Mail from a person needs more evidence; mailing-list mail less.
+        let reply = "<div class=\"gmail_quote\"></div><table width=\"600\" bgcolor=\"#fff\"><tr><td>x</td></tr></table>"
+        XCTAssertFalse(HTMLSanitizer.prepared(reply).isDesigned)
+        XCTAssertTrue(HTMLSanitizer.prepared("<table width=\"600\"><tr><td>x</td></tr></table>").isDesigned(bulk: true))
         // The demo mail: the newsletter, receipt and promo are designed; the essay letter reads as text.
         for (id, designed) in [("demo-13", true), ("demo-14", true), ("demo-16", true), ("demo-17", false)] {
             let html = DemoData.messages(threadId: id, lastDate: Date()).first?.bodyHTML ?? ""
@@ -78,8 +85,6 @@ final class SanitizerTests: XCTestCase {
         }
     }
 
-    /// WebKit's rule regex is a small subset (no alternation); a list that fails to compile hides every HTML email.
-    @MainActor
     func testContentRulesCompile() async {
         let blockAll = await HTMLRules.shared.lists(imagesAllowed: false)
         let images = await HTMLRules.shared.lists(imagesAllowed: true)

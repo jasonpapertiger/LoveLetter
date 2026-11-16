@@ -105,6 +105,10 @@ struct AccountsSettings: View {
                 .buttonStyle(QuietTextButtonStyle())
                 .disabled(model.isSigningIn)
                 .padding(.top, 16)
+            QuietCheck(title: "Show demo accounts", isOn: model.showsDemoAccounts) {
+                withAnimation(Motion.gentle()) { model.setShowsDemoAccounts(!model.showsDemoAccounts) }
+            }
+            .padding(.top, 20)
             SyncLimitPicker()
                 .padding(.top, 28)
         }

@@ -292,7 +292,7 @@ struct MessageView: View {
             .padding(.bottom, Theme.readingParagraphSpacing(bodySize))
 
             if let html = message.bodyHTML {
-                HTMLMessageView(html: html, bodySize: bodySize)
+                HTMLMessageView(bulk: message.unsubscribe != nil, html: html, bodySize: bodySize)
             } else {
                 SelectableText(text: Theme.readingBodyText(message.paragraphs, size: bodySize, palette: palette),
                                highlight: palette.highlight)
