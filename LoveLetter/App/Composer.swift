@@ -20,6 +20,8 @@ final class Composer: Identifiable {
     let references: String?
     /// The message this answers or forwards, when it isn't simply the newest.
     var targetMessageId: String? = nil
+    /// Editing a draft saved in Gmail: that draft message's id (saving updates it; sending replaces it).
+    var gmailDraftMessageId: String? = nil
     /// Forward only: the quoted original, shown muted below the editor and included when sending.
     let quotedText: String?
 

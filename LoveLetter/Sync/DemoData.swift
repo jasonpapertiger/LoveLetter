@@ -173,7 +173,8 @@ enum DemoData {
         let threads = (try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.threadId.starts(with: "demo-") }))) ?? []
         var changed = false
         for thread in threads {
-            let fromMe = messages(threadId: thread.threadId, lastDate: thread.lastDate).last?.isFromMe ?? false
+            // A draft isn't a reply.
+            let fromMe = messages(threadId: thread.threadId, lastDate: thread.lastDate).last { !$0.isDraft }?.isFromMe ?? false
             if fromMe != thread.lastFromMe { thread.lastFromMe = fromMe; changed = true }
         }
         if changed { try? context.save() }
@@ -203,6 +204,9 @@ enum DemoData {
              "You've earned a reward. Member since 2024. Rewards balance: $10.00.", 400, ["INBOX"]),
             ("demo-23", personal, "Lantern Transit", "Your trip receipt",
              "Your trip receipt. Harbor St to Elm Park, $14.20.", 130, ["INBOX"]),
+            ("demo-24", personal, "Theo Park, me", "Print shop on Friday",
+             "Friday works. Could we meet there at two, so we have time to look through the paper samples", 45,
+             ["INBOX", "DRAFT"]),
             ("demo-20", personal, "Weekly Digest", "Your week in numbers",
              "Your week in numbers: 42 emails, 9 replies, 3 starred.", 60 * 75, ["TRASH"]),
         ]

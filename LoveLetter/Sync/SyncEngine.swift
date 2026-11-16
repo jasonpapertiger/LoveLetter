@@ -159,7 +159,9 @@ final class SyncEngine {
         set(\.lastDate, last.date)
         set(\.messageCount, messages.count)
         set(\.historyId, remote.historyId ?? "")
-        set(\.lastFromMe, last.header("From").map { EmailAddress.address($0) == account } ?? false)
+        // A draft isn't a reply: "you replied" follows the newest message actually sent.
+        let lastSent = messages.last { !($0.labelIds ?? []).contains("DRAFT") } ?? last
+        set(\.lastFromMe, lastSent.header("From").map { EmailAddress.address($0) == account } ?? false)
         thread.setLabels(Set(messages.flatMap { $0.labelIds ?? [] }).sorted())
     }
 

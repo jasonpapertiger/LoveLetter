@@ -617,10 +617,9 @@ struct TrashActionLine: View {
     }
 }
 
-/// The question (or progress) for deleting for good, opened in place under the Empty Trash action: a small
-/// card the width of the list column. The question in the reading serif, the warning muted below it, then
-/// Delete (warm red) and Cancel on the right. Esc cancels.
-struct TrashConfirmPanel: View {
+/// The question (or progress) for deleting for good, as a centred popup like Settings: the question in the
+/// reading serif, the warning muted below it, then Delete (warm red) and Cancel on the right. Esc cancels.
+struct TrashConfirmCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -638,20 +637,12 @@ struct TrashConfirmPanel: View {
     }
 
     var body: some View {
-        let stage = self.stage
-        VStack(spacing: 0) {
-            if let stage {
-                content(stage)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(palette.card))
-                    .padding(.horizontal, model.layout == .list ? Theme.flatListInset : Theme.cardInset)
-                    .padding(.bottom, 10)
-                    .transition(Motion.insertion(reduceMotion))
-            }
+        Group {
+            if let stage { content(stage) }
         }
-        .clipped()
+        .padding(.horizontal, 22)
+        .padding(.vertical, 20)
+        .frame(width: Theme.popupWidth, alignment: .leading)
         .animation(Motion.flow(reduceMotion), value: stage)
     }
 
@@ -698,47 +689,31 @@ struct TrashConfirmPanel: View {
 
 // MARK: - Mark Spam
 
-/// ⌘!: Mark Spam, or Mark Spam and block the sender or their domain. A small card in the app's warm surface,
-/// dropped in near the top of the window. ↑/↓ move, Return chooses, Esc (or a click outside) closes.
-struct SpamMenuView: View {
+/// ⌘!: Mark Spam, or Mark Spam and block the sender or their domain. A centred popup like Settings.
+/// ↑/↓ move, Return chooses, Esc (or a click on the backdrop) closes.
+struct SpamMenuCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack(alignment: .top) {
-            if let menu = model.spamMenu {
-                // Clicking anywhere else closes it.
-                Color.black.opacity(0.001)
-                    .ignoresSafeArea()
-                    .onTapGesture { withAnimation(Motion.flow(reduceMotion)) { model.closeSpamMenu() } }
-                card(menu)
-                    .padding(.top, Theme.spamMenuTop)
-                    .transition(reduceMotion ? .opacity
-                                : .opacity.combined(with: .scale(scale: 0.94, anchor: .top)).combined(with: .offset(y: -14)))
-                    .background(ListKeyMonitor(exclusive: false) { handleKey($0) })
+        if let menu = model.spamMenu {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(menu.choices.enumerated()), id: \.offset) { index, choice in
+                    row(choice, highlighted: index == menu.highlighted)
+                        .onHover { if $0 { model.highlightSpamRow(index) } }
+                        .onTapGesture { withAnimation(Motion.flow(reduceMotion)) { model.chooseSpam(choice) } }
+                        .transition(Motion.insertion(reduceMotion))
+                }
             }
+            .padding(8)
+            .frame(width: Theme.popupWidth)
+            .animation(Motion.gentle(reduceMotion), value: menu.choices)
+            .animation(Motion.hover, value: menu.highlighted)
+            .background(ListKeyMonitor(exclusive: false) { handleKey($0) })
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Mark Spam")
         }
-        .animation(.spring(response: 0.42, dampingFraction: 0.78), value: model.spamMenu?.threadKey)
-    }
-
-    private func card(_ menu: AppModel.SpamMenu) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(Array(menu.choices.enumerated()), id: \.offset) { index, choice in
-                row(choice, highlighted: index == menu.highlighted)
-                    .onHover { if $0 { model.highlightSpamRow(index) } }
-                    .onTapGesture { withAnimation(Motion.flow(reduceMotion)) { model.chooseSpam(choice) } }
-                    .transition(Motion.insertion(reduceMotion))
-            }
-        }
-        .padding(6)
-        .frame(width: Theme.spamMenuWidth)
-        .background(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(palette.card))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(palette.line.opacity(0.6)))
-        .animation(Motion.gentle(reduceMotion), value: menu.choices)
-        .animation(Motion.hover, value: menu.highlighted)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Mark Spam")
     }
 
     private func row(_ choice: AppModel.SpamMenu.Choice, highlighted: Bool) -> some View {

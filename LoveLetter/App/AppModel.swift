@@ -840,6 +840,22 @@ final class AppModel {
 
     private(set) var spamMenu: SpamMenu?
 
+    /// The Empty Trash / Delete forever card is up (asking, deleting, or saying it's done).
+    var isTrashCardShowing: Bool {
+        emptyTrashRequest != nil || emptyTrashProgress != nil || emptyTrashFinished || deleteForeverRequest != nil
+    }
+
+    /// A centred popup is open (Settings, Mark Spam, the Trash card): the window behind softens.
+    var isModalOpen: Bool { openPanel == .settings || spamMenu != nil || isTrashCardShowing }
+
+    /// Clicking the backdrop or Esc: closes whichever popup is asking (not a delete already under way).
+    func closeModal() {
+        if spamMenu != nil { closeSpamMenu() }
+        else if emptyTrashRequest != nil { cancelEmptyTrash() }
+        else if deleteForeverRequest != nil { cancelDeleteForever() }
+        else if openPanel == .settings { closePanel() }
+    }
+
     /// The list row under the pointer (not observed: only read when a key is pressed).
     @ObservationIgnored private(set) var hoveredListKey: String?
 
@@ -1378,7 +1394,10 @@ final class AppModel {
         guard let composer else { return }
         draftSaveTask?.cancel()
         composer.syncBody()
-        if !composer.hasContent {
+        if let draftId = composer.gmailDraftMessageId {
+            deleteDraft(composer.threadKey)
+            if composer.hasContent { updateGmailDraft(composer, messageId: draftId) }
+        } else if !composer.hasContent {
             deleteDraft(composer.threadKey)
         } else {
             saveDraft(composer)
@@ -1844,6 +1863,7 @@ final class AppModel {
                                  bodyText: [composer.body.readingText, composer.quotedText ?? ""]
                                     .filter { !$0.isEmpty }.joined(separator: "\n\n"))
         if !composer.isNewMessage, openThread?.key == composer.threadKey { openThread?.messages.append(sent) }
+        if let draftId = composer.gmailDraftMessageId { openThread?.messages.removeAll { $0.id == draftId } }
         deleteDraft(composer.threadKey)
         undoSnapshot = composer
         pendingOptimistic = sent
@@ -1900,6 +1920,7 @@ final class AppModel {
         guard let thread = cachedThread(composer.threadKey) else { return }
 
         if DemoData.isDemo(thread.accountEmail) {
+            if let draftId = composer.gmailDraftMessageId { removeDemoDraft(draftId, thread: thread) }
             if demoOutbox.anchors[thread.key] == nil { demoOutbox.anchors[thread.key] = thread.lastDate }
             demoOutbox.sent.append(.init(threadKey: thread.key, id: optimistic.id, to: optimistic.to,
                                          date: optimistic.date, body: optimistic.bodyText))
@@ -1914,7 +1935,12 @@ final class AppModel {
 
         do {
             let message = try buildMessage(composer)
-            try await GmailClient(email: thread.accountEmail).send(raw: message.raw, threadId: thread.threadId)
+            let client = GmailClient(email: thread.accountEmail)
+            try await client.send(raw: message.raw, threadId: thread.threadId)
+            // Sent from an edited Gmail draft: that draft is done with.
+            if let draftId = composer.gmailDraftMessageId, let id = try? await client.draftId(forMessage: draftId) {
+                try? await client.deleteDraft(id: id)
+            }
             let messages = await loadThread(thread.key)
             if openThread?.key == thread.key, !messages.isEmpty { openThread?.messages = messages }
             await refresh()
@@ -1953,6 +1979,88 @@ final class AppModel {
             report("Couldn\u{2019}t send, so it\u{2019}s saved as a draft", error)
             if self.composer == nil { self.composer = composer }
             saveDraft(composer)
+        }
+    }
+
+    // MARK: Drafts saved in Gmail
+
+    /// Demo accounts: drafts edited (new text) or gone (sent or discarded), kept for this run.
+    @ObservationIgnored private var demoDraftEdits: [String: String] = [:]
+    @ObservationIgnored private var demoDraftsGone: Set<String> = []
+
+    /// Opens a Gmail draft (written here, in Gmail, or another app) in the reply editor: its recipients, subject and
+    /// words. Closing the editor saves back to the same draft; sending sends it.
+    func editDraft(_ messageId: String) {
+        guard let open = openThread, let thread = cachedThread(open.key),
+              let draft = open.messages.first(where: { $0.id == messageId && $0.isDraft }) else { return }
+        if composer != nil { collapseComposer() }
+        let answered = open.messages.last { !$0.isDraft && $0.messageIdHeader != nil }
+        let words = draft.paragraphs.joined(separator: "\n\n")
+        let made = Composer(threadKey: open.key, accountEmail: thread.accountEmail, mode: .reply,
+                            subject: draft.subject ?? thread.subject,
+                            inReplyTo: answered?.messageIdHeader, references: draft.references ?? answered?.references,
+                            quotedText: nil, to: draft.toContacts.isEmpty ? draft.toDetails : draft.toContacts,
+                            cc: draft.ccContacts, body: RichText(runs: [.init(text: words)]))
+        made.showsFields = true
+        made.gmailDraftMessageId = messageId
+        made.targetMessageId = answered?.id
+        composer = made
+    }
+
+    /// Writes an edited draft back to Gmail (users.drafts.update). If that fails it's kept here as a local draft.
+    private func updateGmailDraft(_ composer: Composer, messageId: String) {
+        guard let thread = cachedThread(composer.threadKey) else { return }
+        if DemoData.isDemo(thread.accountEmail) {
+            demoDraftEdits[messageId] = composer.body.plainText
+            if openThread?.key == thread.key { openThread?.messages = demoMessages(thread) }
+            return
+        }
+        let email = thread.accountEmail, threadId = thread.threadId, key = thread.key
+        Task {
+            do {
+                let client = GmailClient(email: email)
+                guard let id = try await client.draftId(forMessage: messageId) else { throw GmailError.http(404, "Draft not found") }
+                try await client.updateDraft(id: id, raw: try buildMessage(composer).raw, threadId: threadId)
+                let messages = await loadThread(key)
+                if openThread?.key == key, !messages.isEmpty { openThread?.messages = messages }
+            } catch {
+                report("Couldn\u{2019}t save the draft to Gmail, so it\u{2019}s kept here", error, retry: false)
+                saveDraft(composer)
+            }
+        }
+    }
+
+    /// Deletes a Gmail draft for good (users.drafts.delete), after the draft's own "Discard?" was confirmed.
+    func discardGmailDraft(_ messageId: String) {
+        guard let open = openThread, let thread = cachedThread(open.key) else { return }
+        if composer?.gmailDraftMessageId == messageId { discardComposer() }
+        openThread?.messages.removeAll { $0.id == messageId }
+        if DemoData.isDemo(thread.accountEmail) {
+            removeDemoDraft(messageId, thread: thread)
+            showListNote("Draft discarded")
+            return
+        }
+        let email = thread.accountEmail, key = thread.key
+        Task {
+            do {
+                let client = GmailClient(email: email)
+                guard let id = try await client.draftId(forMessage: messageId) else { throw GmailError.http(404, "Draft not found") }
+                try await client.deleteDraft(id: id)
+                showListNote("Draft discarded")
+                await refresh()
+            } catch {
+                report("Couldn\u{2019}t discard that draft", error, retry: false)
+                let messages = await loadThread(key)
+                if openThread?.key == key, !messages.isEmpty { openThread?.messages = messages }
+            }
+        }
+    }
+
+    private func removeDemoDraft(_ messageId: String, thread: MailThread) {
+        demoDraftsGone.insert(messageId)
+        if !demoMessages(thread).contains(where: \.isDraft) {
+            thread.setLabels(thread.labelIds.filter { $0 != "DRAFT" })
+            try? context.save()
         }
     }
 
@@ -2118,13 +2226,20 @@ final class AppModel {
             let snippet = String(last.paragraphs.joined(separator: " ").prefix(140))
             if !snippet.isEmpty { thread.snippet = snippet }
         }
-        if thread.lastFromMe != last.isFromMe { thread.lastFromMe = last.isFromMe }
+        let lastSent = messages.last { !$0.isDraft } ?? last
+        if thread.lastFromMe != lastSent.isFromMe { thread.lastFromMe = lastSent.isFromMe }
         if context.hasChanges { try? context.save() }
     }
 
     private func demoMessages(_ thread: MailThread) -> [ThreadMessage] {
         (DemoData.messages(threadId: thread.threadId, lastDate: demoOutbox.anchors[thread.key] ?? thread.lastDate)
             + demoOutbox.messages(for: thread.key))
+            .filter { !demoDraftsGone.contains($0.id) }
+            .map { message in
+                var message = message
+                if let edited = demoDraftEdits[message.id] { message.bodyText = edited }
+                return message
+            }
             .map { message in
                 // Demo scripts mark some messages unread forever; once read here, they stay read.
                 var message = message
@@ -2174,6 +2289,7 @@ extension ThreadMessage {
                   references: message.header("References"),
                   subject: message.header("Subject"),
                   unsubscribe: ListUnsubscribe.parse(header: message.header("List-Unsubscribe"),
-                                                     post: message.header("List-Unsubscribe-Post")))
+                                                     post: message.header("List-Unsubscribe-Post")),
+                  isDraft: message.labelIds?.contains("DRAFT") ?? false)
     }
 }

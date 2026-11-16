@@ -119,3 +119,13 @@ enum GmailError: LocalizedError {
         }
     }
 }
+
+struct GmailDraftList: Decodable, Sendable {
+    struct Draft: Decodable, Sendable {
+        struct Message: Decodable, Sendable { let id: String; let threadId: String? }
+        let id: String
+        let message: Message?
+    }
+    let drafts: [Draft]?
+    let nextPageToken: String?
+}

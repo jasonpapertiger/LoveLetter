@@ -60,8 +60,8 @@ struct MailView: View {
         }
         .animation(Motion.flow(reduceMotion), value: layout.sidebarAutoHidden)
         .background(palette.bg)
-        .blur(radius: model.openPanel == .settings && !reduceMotion ? Theme.settingsBlur : 0)
-        .animation(Motion.palette(reduceMotion), value: model.openPanel == .settings)
+        .blur(radius: model.isModalOpen && !reduceMotion ? Theme.settingsBlur : 0)
+        .animation(Motion.palette(reduceMotion), value: model.isModalOpen)
         .overlay(alignment: .topLeading) {
             SidebarToggleButton()
                 .frame(height: Theme.chromeControlHeight)
@@ -69,7 +69,6 @@ struct MailView: View {
                         y: trafficLightCenterY - Theme.chromeControlHeight / 2)
         }
         .overlay { panels }
-        .overlay(alignment: .top) { SpamMenuView() }
         .background(SpamKeyMonitor())
         // A very faint paper grain over everything, panels included (fixed to the window, ignores the mouse).
         .overlay {
@@ -102,11 +101,12 @@ struct MailView: View {
                     .onTapGesture(perform: close)
                     .accessibilityHidden(true)
             }
-            if model.openPanel == .settings {
-                // Settings softens the window behind it (blur + light warm tint); clicking there closes it.
+            if model.isModalOpen {
+                // Settings and the other popups soften the window behind them (blur + light warm tint);
+                // clicking there closes them.
                 palette.scrim
                     .contentShape(Rectangle())
-                    .onTapGesture(perform: close)
+                    .onTapGesture { withAnimation(Motion.flow(reduceMotion)) { model.closeModal() } }
                     .accessibilityHidden(true)
                     .transition(.opacity)
             }
@@ -137,7 +137,22 @@ struct MailView: View {
                 }
                 .transition(Motion.panel(reduceMotion, anchor: .center))
             }
+            // Mark Spam and the Trash card: centred like Settings, on the same surface.
+            if model.spamMenu != nil {
+                SpamMenuCard()
+                    .panelSurface(palette, radius: Theme.settingsRadius, fill: palette.bg)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(Motion.panel(reduceMotion, anchor: .center))
+            } else if model.isTrashCardShowing {
+                TrashConfirmCard()
+                    .panelSurface(palette, radius: Theme.settingsRadius, fill: palette.bg)
+                    .background(PanelEscapeCatcher { withAnimation(Motion.flow(reduceMotion)) { model.closeModal() } })
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(Motion.panel(reduceMotion, anchor: .center))
+            }
         }
+        .animation(Motion.flow(reduceMotion), value: model.spamMenu?.threadKey)
+        .animation(Motion.flow(reduceMotion), value: model.isTrashCardShowing)
     }
 
     /// The cards, with the compose icon and search line above them.
@@ -155,7 +170,6 @@ struct MailView: View {
             // List layout only: the mailbox's name, pinned while the rows scroll under it.
             if model.layout == .list { MailboxHeading() }
             TrashActionLine()
-            TrashConfirmPanel()
             if model.searchQuery != nil {
                 SearchLine()
                     .padding(.horizontal, Theme.cardInset + 4)
@@ -185,7 +199,6 @@ struct MailView: View {
     private var readingColumn: some View {
         VStack(spacing: 0) {
             ReadingChrome()
-            if model.showsListReader { TrashConfirmPanel() }
             ReadingPane()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

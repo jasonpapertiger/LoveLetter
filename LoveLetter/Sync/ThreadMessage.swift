@@ -9,7 +9,7 @@ struct ThreadMessage: Identifiable, Hashable, Sendable {
     let to: String
     let date: Date
     /// Plain text body. Paragraphs are separated by blank lines.
-    let bodyText: String
+    var bodyText: String
     /// The HTML body, when the message is better read as HTML (newsletters, receipts, HTML-only mail).
     var bodyHTML: String? = nil
     var attachments: [MessageAttachment] = []
@@ -29,6 +29,8 @@ struct ThreadMessage: Identifiable, Hashable, Sendable {
     var subject: String? = nil
     /// The list's unsubscribe options (newsletters), from List-Unsubscribe / List-Unsubscribe-Post.
     var unsubscribe: ListUnsubscribe? = nil
+    /// A draft saved in Gmail (here, in Gmail on the web, or another app): not sent.
+    var isDraft = false
 
     var isFromMe: Bool { from == "me" }
 

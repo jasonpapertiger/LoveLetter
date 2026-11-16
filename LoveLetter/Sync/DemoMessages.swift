@@ -13,6 +13,8 @@ extension DemoData {
         var unread = false
         /// Newsletters: their List-Unsubscribe options.
         var unsubscribe: ListUnsubscribe? = nil
+        /// A draft saved in Gmail (not sent).
+        var draft = false
     }
 
     private static func list(_ header: String, oneClick: Bool) -> ListUnsubscribe? {
@@ -38,7 +40,8 @@ extension DemoData {
                           },
                           isUnread: line.unread,
                           ccContacts: line.cc.isEmpty ? [] : line.cc.components(separatedBy: ", ").map(EmailContact.named),
-                          unsubscribe: line.unsubscribe)
+                          unsubscribe: line.unsubscribe,
+                          isDraft: line.draft)
         }
     }
 
@@ -125,6 +128,15 @@ extension DemoData {
             <tr><td align="center" style="padding:16px 0 40px;font:12px Helvetica,Arial;color:#999">Lantern Transit &middot; 1 Example Way &middot; <a href="https://example.com/help" style="color:#999">Help</a></td></tr>\
             </table></body></html>
             """),
+        ],
+        // A reply drafted in another app and saved to Gmail, not sent yet.
+        "demo-24": [
+            Line(from: "Theo Park", to: "me", hoursBefore: 3, body: """
+            Are we still on for the print shop visit on Friday? They close at four.
+            """),
+            Line(from: "me", to: "Theo Park", hoursBefore: 0, body: """
+            Friday works. Could we meet there at two, so we have time to look through the paper samples
+            """, draft: true),
         ],
         "demo-20": [
             Line(from: "Weekly Digest", to: "me", hoursBefore: 0, body: """

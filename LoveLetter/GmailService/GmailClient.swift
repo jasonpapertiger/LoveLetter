@@ -111,6 +111,39 @@ struct GmailClient: Sendable {
         }
     }
 
+    // MARK: Drafts
+
+    /// The draft id for a draft message (drafts.list, a page at a time, until it's found).
+    func draftId(forMessage messageId: String) async throws -> String? {
+        var page: String?
+        repeat {
+            var items = [URLQueryItem(name: "maxResults", value: "500")]
+            if let page { items.append(URLQueryItem(name: "pageToken", value: page)) }
+            let list: GmailDraftList = try await get("drafts", query: items)
+            if let match = list.drafts?.first(where: { $0.message?.id == messageId }) { return match.id }
+            page = list.nextPageToken
+        } while page != nil
+        return nil
+    }
+
+    /// Replaces a draft's message (users.drafts.update).
+    func updateDraft(id: String, raw: String, threadId: String?) async throws {
+        var message: [String: String] = ["raw": raw]
+        if let threadId { message["threadId"] = threadId }
+        var request = URLRequest(url: Self.base.appendingPathComponent("drafts/\(id)"))
+        request.httpMethod = "PUT"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["id": id, "message": message])
+        _ = try await sendRaw(request)
+    }
+
+    /// Deletes a draft for good (users.drafts.delete).
+    func deleteDraft(id: String) async throws {
+        var request = URLRequest(url: Self.base.appendingPathComponent("drafts/\(id)"))
+        request.httpMethod = "DELETE"
+        _ = try await sendRaw(request)
+    }
+
     /// Out of Trash (it goes back to its other labels; the caller adds INBOX).
     func untrashThread(id: String) async throws {
         var request = URLRequest(url: Self.base.appendingPathComponent("threads/\(id)/untrash"))
