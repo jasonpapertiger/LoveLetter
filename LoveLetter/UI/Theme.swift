@@ -419,9 +419,9 @@ enum Theme {
     static let flatRowInset: CGFloat = 14
     static let flatRowHeight: CGFloat = 48
     static let flatSenderWidth: CGFloat = 200
-    /// Sender avatars: round initials left of the name. 30pt in the list, 25pt on cards, 35pt on an open email (centred on the name).
-    static let avatarSize: CGFloat = 30
-    static let cardAvatarSize: CGFloat = 25
+    /// Sender avatars: round initials left of the name. 24pt in the list, 20pt on cards, 35pt on an open email (centred on the name).
+    static let avatarSize: CGFloat = 24
+    static let cardAvatarSize: CGFloat = 20
     static let readingAvatarSize: CGFloat = 35
     static let avatarGap: CGFloat = 10
     static let readingAvatarGap: CGFloat = 12

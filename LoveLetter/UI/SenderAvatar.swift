@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The sender's initials on a coloured circle, beside their name: 30 pt in the list, 25 pt on cards, 35 pt on an open email.
+/// The sender's initials on a coloured circle, beside their name: 24 pt in the list, 20 pt on cards, 35 pt on an open email.
 /// Hidden from VoiceOver, since the name sits right beside it. Settings › Layout turns these off.
 struct SenderAvatar: View {
     let name: String
