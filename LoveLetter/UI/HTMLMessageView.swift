@@ -413,15 +413,24 @@ extension HTMLWebView {
     (function(){
       var body = document.body; if (!body) return 0;
       function bg(e){ var c = getComputedStyle(e).backgroundColor; return (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') ? c : null; }
-      // The backdrop: the first background on the way in (body or an outer wrapper).
-      var backdrop = bg(body), walker = body;
-      while (!backdrop && walker.firstElementChild) { walker = walker.firstElementChild; backdrop = bg(walker); }
-      if (!backdrop) return 0;
-      // The card: the first box between 300 and 720 wide with its own, different background.
-      var card = null, all = body.querySelectorAll('table,td,div,center');
+      // The card: the first box 300-720 wide with its own background, sitting inside an ancestor painted a
+      // different colour (the backdrop). Found from the card outwards, so a hidden preheader or a logo on the
+      // backdrop before it doesn't matter.
+      function backdropOf(e){
+        var own = bg(e);
+        // Up to <body> only: the page around it is ours, not the email's.
+        for (var a = e.parentElement; a && a !== body.parentElement; a = a.parentElement) { var c = bg(a); if (c && c !== own) return c; }
+        return null;
+      }
+      var total = (body.innerText || '').length;
+      var card = null, backdrop = null, all = body.querySelectorAll('table,td,div,center');
       for (var i = 0; i < all.length && !card; i++) {
-        var e = all[i], c = bg(e), w = e.getBoundingClientRect().width;
-        if (c && c !== backdrop && w >= 300 && w <= 720) card = e;
+        var e = all[i], w = e.getBoundingClientRect().width;
+        if (!bg(e) || w < 300 || w > 720) continue;
+        // It holds most of the email (not a callout box inside a plain one).
+        if ((e.innerText || '').length < 0.5 * total) continue;
+        var b = backdropOf(e);
+        if (b) { card = e; backdrop = b; }
       }
       if (!card) return 0;
       function clear(e){

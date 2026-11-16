@@ -110,7 +110,7 @@ extension DemoData {
             Line(from: "Lantern Transit", to: "me", hoursBefore: 0, body: """
             Your trip receipt. Harbor St to Elm Park, $14.20.
             """, html: """
-            <html><body style="margin:0;padding:0;background-color:#eeeeee"><table width="100%" cellpadding="0" cellspacing="0" bgcolor="#eeeeee" style="background-color:#eeeeee;padding:32px 0"><tr><td align="center">\
+            <html><body style="margin:0;padding:0;background-color:#eeeeee"><div style="display:none;max-height:0;overflow:hidden">Your receipt for this morning\u{2019}s trip.</div><table width="100%" cellpadding="0" cellspacing="0" bgcolor="#eeeeee" style="background-color:#eeeeee;padding:32px 0"><tr><td align="center" style="padding-bottom:12px;font:bold 16px Helvetica,Arial;color:#222">LANTERN</td></tr><tr><td align="center">\
             <table width="100%" cellpadding="0" cellspacing="0"><tr><td height="24">&nbsp;</td></tr><tr><td align="center">\
             <table width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:600px;background:#ffffff;border-top:4px solid #222222">\
             <tr><td style="padding:28px 32px 8px;font:22px Helvetica,Arial;color:#222">Thanks for riding</td></tr>\

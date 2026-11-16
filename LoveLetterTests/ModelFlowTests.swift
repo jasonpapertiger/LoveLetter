@@ -189,7 +189,7 @@ final class ModelFlowTests: XCTestCase {
         let html = DemoData.messages(threadId: "demo-23", lastDate: Date()).first?.bodyHTML ?? ""
         let prepared = HTMLSanitizer.prepared(html)
         XCTAssertTrue(prepared.isDesigned(bulk: false), "a card on a backdrop gets the sheet, not the reader")
-        XCTAssertTrue(HTMLWebView.dropBackdropScript.contains("w <= 720"), "the card is found by width, not by the wrapper chain")
+        XCTAssertTrue(HTMLWebView.dropBackdropScript.contains("backdropOf"), "the backdrop is found from the card outwards")
     }
 
     func testEmptyTrashCountsAsksThenDeletes() async {
