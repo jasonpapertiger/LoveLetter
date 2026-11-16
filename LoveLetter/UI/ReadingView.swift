@@ -33,6 +33,7 @@ struct ReadingPane: View {
 
     /// r/a/f reply, n/p move between messages, Return or space open/close the focused one, ⇧E all.
     private func handleKey(_ event: NSEvent) -> Bool {
+        if model.spamMenu != nil { return false }
         // Stacked list: ⌘[ goes back to the list.
         if model.showsListReader, event.modifierFlags.intersection([.command, .control, .option]) == .command,
            event.charactersIgnoringModifiers == "[" {

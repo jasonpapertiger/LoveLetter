@@ -143,7 +143,8 @@ struct ThreadListView: View {
         .onChange(of: model.triageRequest) { _, request in
             guard let request, threads.contains(where: { $0.key == request.threadKey }) else { return }
             model.takeTriageRequest(request)
-            commitSwipe(request.threadKey, request.kind == .archive ? .trailing : .leading)
+            commitSwipe(request.threadKey, request.kind == .delete ? .leading : .trailing,
+                        kind: request.kind, block: request.block)
         }
         .onAppear { swipe.reduceMotion = reduceMotion }
         .onChange(of: threads.count, initial: true) { _, count in model.reportListCount(count) }
@@ -168,6 +169,7 @@ struct ThreadListView: View {
         let current = (model.selectedThreadKey ?? model.lastClosedKey).flatMap { keys.firstIndex(of: $0) }
         // E / # / S / U act on the card under the pointer, else the open one.
         let target = TriageTarget.resolve(hovered: swipe.effectiveHoveredKey, selected: model.selectedThreadKey, in: keys)
+        if model.spamMenu != nil { return false }
         if flags == .command {
             switch event.charactersIgnoringModifiers?.lowercased() {
             case "f":
@@ -229,8 +231,10 @@ struct ThreadListView: View {
     }
 
     /// Slides the card out (archive to the right, delete to the left), then archives/deletes it.
-    private func commitSwipe(_ key: String, _ edge: HorizontalEdge) {
-        let kind: AppModel.TriageKind = edge == .trailing ? .archive : .delete
+    /// Mark Spam slides out like archive (`kind` .spam, with the sender to block, if any).
+    private func commitSwipe(_ key: String, _ edge: HorizontalEdge, kind requested: AppModel.TriageKind? = nil,
+                             block: String? = nil) {
+        let kind: AppModel.TriageKind = requested ?? (edge == .trailing ? .archive : .delete)
         // In Trash, # asks before deleting for good: the card stays while it asks.
         if model.triageAction(kind, for: key) == .deleteForever {
             swipe.springBack(key)
@@ -242,7 +246,7 @@ struct ThreadListView: View {
         let next = index.flatMap { i in i + 1 < keys.count ? keys[i + 1] : (i > 0 ? keys[i - 1] : nil) }
         swipe.slideOut(key, edge) {
             withAnimation(Motion.flow(reduceMotion)) {
-                model.triage(edge == .trailing ? .archive : .delete, key, next: next)
+                model.triage(kind, key, next: next, block: block)
             }
         }
     }
@@ -686,5 +690,112 @@ struct TrashConfirmPanel: View {
             }
             .padding(.top, 8)
         }
+    }
+}
+
+// MARK: - Mark Spam
+
+/// ⌘!: Mark Spam, or Mark Spam and block the sender or their domain. A small card in the app's warm surface,
+/// dropped in near the top of the window. ↑/↓ move, Return chooses, Esc (or a click outside) closes.
+struct SpamMenuView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            if let menu = model.spamMenu {
+                // Clicking anywhere else closes it.
+                Color.black.opacity(0.001)
+                    .ignoresSafeArea()
+                    .onTapGesture { withAnimation(Motion.flow(reduceMotion)) { model.closeSpamMenu() } }
+                card(menu)
+                    .padding(.top, Theme.spamMenuTop)
+                    .transition(reduceMotion ? .opacity
+                                : .opacity.combined(with: .scale(scale: 0.94, anchor: .top)).combined(with: .offset(y: -14)))
+                    .background(ListKeyMonitor(exclusive: false) { handleKey($0) })
+            }
+        }
+        .animation(.spring(response: 0.42, dampingFraction: 0.78), value: model.spamMenu?.threadKey)
+    }
+
+    private func card(_ menu: AppModel.SpamMenu) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(menu.choices.enumerated()), id: \.offset) { index, choice in
+                row(choice, highlighted: index == menu.highlighted)
+                    .onHover { if $0 { model.highlightSpamRow(index) } }
+                    .onTapGesture { withAnimation(Motion.flow(reduceMotion)) { model.chooseSpam(choice) } }
+                    .transition(Motion.insertion(reduceMotion))
+            }
+        }
+        .padding(6)
+        .frame(width: Theme.spamMenuWidth)
+        .background(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(palette.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(palette.line.opacity(0.6)))
+        .animation(Motion.gentle(reduceMotion), value: menu.choices)
+        .animation(Motion.hover, value: menu.highlighted)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Mark Spam")
+    }
+
+    private func row(_ choice: AppModel.SpamMenu.Choice, highlighted: Bool) -> some View {
+        HStack(spacing: 10) {
+            Group {
+                switch choice {
+                case .spam: ChromeIcon(systemName: "nosign")
+                case .blockSender, .blockDomain: BlockedEnvelopeIcon()
+                }
+            }
+            .foregroundStyle(highlighted ? palette.fg : palette.muted)
+            .frame(width: 20)
+            Text(title(choice))
+                .font(Theme.font(13))
+                .foregroundStyle(palette.fg)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(highlighted ? palette.cardHover : .clear))
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func title(_ choice: AppModel.SpamMenu.Choice) -> String {
+        switch choice {
+        case .spam: "Mark Spam"
+        case .blockSender(let address): "Mark Spam, and block \(address)"
+        case .blockDomain(let domain): "Mark Spam, and block \(domain)"
+        }
+    }
+
+    private func handleKey(_ event: NSEvent) -> Bool {
+        switch event.keyCode {
+        case 125: model.moveSpamHighlight(by: 1)
+        case 126: model.moveSpamHighlight(by: -1)
+        case 36, 76: withAnimation(Motion.flow(reduceMotion)) { model.chooseSpam() }
+        case 53: withAnimation(Motion.flow(reduceMotion)) { model.closeSpamMenu() }
+        default:
+            guard event.modifierFlags.contains(.command) else { return true }   // plain keys stay with the menu
+            // ⌘! again closes it; other ⌘ shortcuts (⌘Q, ⌘,) still work.
+            guard event.charactersIgnoringModifiers == "!" || event.keyCode == 18 else { return false }
+            withAnimation(Motion.flow(reduceMotion)) { model.closeSpamMenu() }
+        }
+        return true
+    }
+}
+
+/// An envelope with a small cross: block.
+struct BlockedEnvelopeIcon: View {
+    @Environment(\.palette) private var palette
+    var body: some View {
+        ChromeIcon(systemName: "envelope")
+            .overlay(alignment: .bottomTrailing) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 8, weight: .semibold))
+                    .background(Circle().fill(palette.card).padding(-1))
+                    .offset(x: 3, y: 3)
+            }
     }
 }

@@ -192,6 +192,61 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertTrue(HTMLWebView.dropBackdropScript.contains("backdropOf"), "the backdrop is found from the card outwards")
     }
 
+    func testMarkSpamMenuOffersSenderAndDomain() async {
+        let k = key("demo-14")
+        model.showThread(k)
+        model.openSpamMenu()
+        await wait(100)
+        guard let menu = model.spamMenu else { return XCTFail("the menu opens") }
+        XCTAssertEqual(menu.threadKey, k)
+        XCTAssertEqual(menu.choices.count, 3, "spam, block the sender, block their domain")
+        XCTAssertEqual(model.escapeAction, .closeSpamMenu)
+        model.moveSpamHighlight(by: 5)
+        XCTAssertEqual(model.spamMenu?.highlighted, 2, "stops at the last row")
+        model.handleEscape()
+        XCTAssertNil(model.spamMenu, "Esc closes it")
+        XCTAssertTrue(thread(k)?.labelIds.contains("INBOX") ?? false, "nothing changed")
+    }
+
+    func testFreeMailDomainsAreNeverOffered() {
+        XCTAssertNil(AppModel.blockableDomain(of: "ann@gmail.com"))
+        XCTAssertNil(AppModel.blockableDomain(of: "bo@Outlook.com"))
+        XCTAssertNil(AppModel.blockableDomain(of: "no-address"))
+        XCTAssertEqual(AppModel.blockableDomain(of: "news@Fernwood.example"), "fernwood.example")
+    }
+
+    func testMarkSpamMovesToSpamUndoAndNotSpam() async {
+        let k = key("demo-14")
+        model.triage(.spam, k, next: nil)
+        XCTAssertEqual(model.pendingTriage?.action, .spam)
+        XCTAssertTrue(thread(k)?.labelIds.contains("SPAM") ?? false)
+        XCTAssertFalse(thread(k)?.labelIds.contains("INBOX") ?? true)
+        model.undoTriage()
+        XCTAssertTrue(thread(k)?.labelIds.contains("INBOX") ?? false, "undo puts it back")
+        XCTAssertFalse(thread(k)?.labelIds.contains("SPAM") ?? true)
+        model.triage(.spam, k, next: nil)
+        await wait(300)                                   // the undo window passes
+        XCTAssertEqual(AppModel.TriageAction.resolve(.archive, labels: thread(k)?.labelIds ?? []), .notSpam,
+                       "in Spam, E is Not Spam")
+        model.triage(.archive, k, next: nil)
+        XCTAssertTrue(thread(k)?.labelIds.contains("INBOX") ?? false)
+        XCTAssertFalse(thread(k)?.labelIds.contains("SPAM") ?? true)
+        await wait(300)                                   // let its undo window close inside this test
+    }
+
+    func testMarkSpamAndBlockDomain() async {
+        let k = key("demo-14")
+        model.showThread(k)
+        model.openSpamMenu()
+        await wait(100)
+        guard let domain = model.spamMenu?.domain else { return XCTFail("a domain to block") }
+        model.chooseSpam(.blockDomain(domain))
+        XCTAssertNil(model.spamMenu)
+        await wait(400)                                   // the request runs, then the undo window passes
+        XCTAssertTrue(thread(k)?.labelIds.contains("SPAM") ?? false)
+        XCTAssertEqual(model.lastBlocked, "@" + domain, "a demo account only notes the block")
+    }
+
     func testEmptyTrashCountsAsksThenDeletes() async {
         model.select(.unified(labelId: "TRASH"))
         model.triage(.delete, key("demo-1"), next: nil)   // a second thread in Trash

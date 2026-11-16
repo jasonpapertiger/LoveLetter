@@ -92,6 +92,25 @@ struct GmailClient: Sendable {
         _ = try await sendRaw(request)
     }
 
+    /// Blocks a sender ("ann@example.com") or domain ("@example.com"): a filter that keeps their mail out of the
+    /// Inbox, in Spam. If Gmail refuses SPAM in a filter, it falls back to Trash, as Gmail's own Block does.
+    func createSpamFilter(from: String) async throws {
+        func create(add: String) async throws {
+            var request = URLRequest(url: Self.base.appendingPathComponent("settings/filters"))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            let body: [String: Any] = ["criteria": ["from": from],
+                                       "action": ["addLabelIds": [add], "removeLabelIds": ["INBOX"]]]
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            _ = try await sendRaw(request)
+        }
+        do {
+            try await create(add: "SPAM")
+        } catch GmailError.http(400, _) {
+            try await create(add: "TRASH")
+        }
+    }
+
     /// Out of Trash (it goes back to its other labels; the caller adds INBOX).
     func untrashThread(id: String) async throws {
         var request = URLRequest(url: Self.base.appendingPathComponent("threads/\(id)/untrash"))

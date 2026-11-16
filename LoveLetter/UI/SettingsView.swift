@@ -145,6 +145,7 @@ struct ShortcutsLegend: View {
             ("#", "Delete"),
             ("S", "Star"),
             ("U", "Read / unread"),
+            ("\u{2318}!", "Mark spam"),
             ("\u{2318}Z", "Undo"),
         ]),
         ("Writing", [

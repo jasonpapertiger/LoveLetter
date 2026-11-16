@@ -334,9 +334,10 @@ final class AppModel {
 
     /// What Esc does now, in order: a panel, the delete-forever question, the sender details, then the email
     /// (back to the list, or closed). The composer and text fields take Esc themselves before any of this.
-    enum EscapeAction: Equatable { case none, closePanel, cancelEmptyTrash, cancelDeleteForever, closeDetails, backToList, closeThread }
+    enum EscapeAction: Equatable { case none, closeSpamMenu, closePanel, cancelEmptyTrash, cancelDeleteForever, closeDetails, backToList, closeThread }
 
     var escapeAction: EscapeAction {
+        if spamMenu != nil { return .closeSpamMenu }
         if openPanel != nil { return .closePanel }
         if emptyTrashRequest != nil { return .cancelEmptyTrash }
         if deleteForeverRequest != nil { return .cancelDeleteForever }
@@ -350,6 +351,7 @@ final class AppModel {
     func handleEscape() -> Bool {
         switch escapeAction {
         case .none: return false
+        case .closeSpamMenu: closeSpamMenu()
         case .closePanel: closePanel()
         case .cancelEmptyTrash: cancelEmptyTrash()
         case .cancelDeleteForever: cancelDeleteForever()
@@ -626,16 +628,19 @@ final class AppModel {
     // MARK: - Triage
 
     /// What the gesture asked for: E / swipe right, or # / swipe left.
-    enum TriageKind: Equatable { case archive, delete }
+    enum TriageKind: Equatable { case archive, delete, spam }
 
     /// What that means for this thread: in the Inbox E archives; out of it (Archive) E brings it back; in Trash
     /// E restores and # deletes it for good (after a confirmation).
     enum TriageAction: Equatable {
-        case archive, moveToInbox, trash, restore, deleteForever
+        case archive, moveToInbox, trash, restore, deleteForever, spam, notSpam
 
         static func resolve(_ kind: TriageKind, labels: [String]) -> TriageAction {
-            let trashed = labels.contains("TRASH")
+            let trashed = labels.contains("TRASH"), spam = labels.contains("SPAM")
             switch kind {
+            case .spam: return spam ? .notSpam : .spam
+            // In Spam, E is Not Spam (back to the Inbox).
+            case .archive where spam: return .notSpam
             case .archive: return trashed ? .restore : (labels.contains("INBOX") ? .archive : .moveToInbox)
             case .delete: return trashed ? .deleteForever : .trash
             }
@@ -649,6 +654,8 @@ final class AppModel {
             case .trash: previous.filter { $0 != "INBOX" && $0 != "STARRED" } + ["TRASH"]
             case .restore: previous.filter { $0 != "TRASH" } + (previous.contains("INBOX") ? [] : ["INBOX"])
             case .deleteForever: []
+            case .spam: previous.filter { $0 != "INBOX" && $0 != "SPAM" } + ["SPAM"]
+            case .notSpam: previous.filter { $0 != "SPAM" } + (previous.contains("INBOX") ? [] : ["INBOX"])
             }
         }
 
@@ -659,6 +666,8 @@ final class AppModel {
             case .trash: "Deleted"
             case .restore: "Restored"
             case .deleteForever: "Deleted forever"
+            case .spam: "Marked as spam"
+            case .notSpam: "Not spam, back in the Inbox"
             }
         }
 
@@ -670,6 +679,8 @@ final class AppModel {
             case .trash: "Delete"
             case .restore: "Restore"
             case .deleteForever: "Delete forever"
+            case .spam: "Mark Spam"
+            case .notSpam: "Not Spam"
             }
         }
     }
@@ -798,6 +809,134 @@ final class AppModel {
         }
     }
 
+    // MARK: Mark Spam
+
+    /// The Mark Spam menu (⌘!): the thread, and who could be blocked with it.
+    struct SpamMenu: Equatable {
+        let threadKey: String
+        /// The sender's address and domain (nil while they're looked up, or when there's no one to block).
+        var address: String?
+        var domain: String?
+        /// Which row is highlighted (0 Mark Spam, 1 block sender, 2 block domain).
+        var highlighted = 0
+
+        enum Choice: Equatable { case spam, blockSender(String), blockDomain(String) }
+
+        var choices: [Choice] {
+            var rows: [Choice] = [.spam]
+            if let address { rows.append(.blockSender(address)) }
+            if let domain { rows.append(.blockDomain(domain)) }
+            return rows
+        }
+    }
+
+    private(set) var spamMenu: SpamMenu?
+
+    /// Shared free-mail providers: blocking the whole domain would block everyone on it.
+    static let freeMailDomains: Set<String> = [
+        "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com",
+        "rocketmail.com", "icloud.com", "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com", "pm.me",
+        "gmx.com", "gmx.net", "mail.com", "zoho.com", "yandex.com", "yandex.ru", "fastmail.com", "hey.com",
+        "comcast.net", "att.net", "verizon.net", "sbcglobal.net", "qq.com", "163.com", "126.com",
+        "hotmail.co.uk", "yahoo.co.uk", "btinternet.com", "web.de", "orange.fr", "free.fr", "libero.it",
+    ]
+
+    /// The domain worth offering to block (none for a free-mail provider or a missing address).
+    static func blockableDomain(of address: String) -> String? {
+        guard address.contains("@"), let domain = address.split(separator: "@").last.map({ $0.lowercased() }),
+              !domain.isEmpty, !freeMailDomains.contains(domain) else { return nil }
+        return domain
+    }
+
+    /// ⌘! on the open (or selected) thread: opens the menu. In Spam it goes straight back to the Inbox.
+    func openSpamMenu(for requested: String? = nil) {
+        guard let key = requested ?? openThread?.key ?? selectedThreadKey, let thread = cachedThread(key) else { return }
+        if thread.labelIds.contains("SPAM") {
+            requestTriage(.spam, key)
+            return
+        }
+        spamMenu = SpamMenu(threadKey: key)
+        Task {
+            guard let address = await senderAddress(of: thread), spamMenu?.threadKey == key else { return }
+            spamMenu?.address = address
+            spamMenu?.domain = Self.blockableDomain(of: address)
+        }
+    }
+
+    func closeSpamMenu() { spamMenu = nil }
+
+    func moveSpamHighlight(by step: Int) {
+        guard let menu = spamMenu else { return }
+        spamMenu?.highlighted = min(max(menu.highlighted + step, 0), menu.choices.count - 1)
+    }
+
+    func highlightSpamRow(_ index: Int) { spamMenu?.highlighted = index }
+
+    func chooseSpam(_ choice: SpamMenu.Choice? = nil) {
+        guard let menu = spamMenu else { return }
+        let choice = choice ?? menu.choices[min(menu.highlighted, menu.choices.count - 1)]
+        spamMenu = nil
+        switch choice {
+        case .spam: requestTriage(.spam, menu.threadKey)
+        case .blockSender(let address): requestTriage(.spam, menu.threadKey, block: address)
+        case .blockDomain(let domain): requestTriage(.spam, menu.threadKey, block: "@" + domain)
+        }
+    }
+
+    /// The newest message's sender that isn't me: from the open conversation, demo scripts, or Gmail's headers.
+    private func senderAddress(of thread: MailThread) async -> String? {
+        let me = thread.accountEmail.lowercased()
+        func pick(_ messages: [ThreadMessage]) -> String? {
+            messages.reversed().first { !$0.isFromMe && $0.fromDetail.address.lowercased() != me }?
+                .fromDetail.address.lowercased()
+        }
+        if let open = openThread, open.key == thread.key, let address = pick(open.messages) { return address }
+        if DemoData.isDemo(thread.accountEmail) { return pick(demoMessages(thread)) }
+        let id = thread.threadId, email = thread.accountEmail
+        guard let full = try? await GmailClient(email: email).thread(id: id) else { return nil }
+        return (full.messages ?? []).reversed()
+            .compactMap { EmailContact.list($0.header("From")).first?.address.lowercased() }
+            .first { $0 != me }
+    }
+
+    /// The last block (demo accounts only note it; nothing is sent for them).
+    private(set) var lastBlocked: String?
+
+    /// Blocks a sender or domain with a Gmail filter (their new mail skips the Inbox). Asks once for Gmail's
+    /// settings permission; without it the conversation is still spam, and a note says why it isn't blocked.
+    private func blockSender(_ from: String, account email: String) {
+        lastBlocked = from
+        let who = from.hasPrefix("@") ? String(from.dropFirst()) : from
+        guard !DemoData.isDemo(email) else { showListNote("Marked as spam, and blocked \(who)"); return }
+        Task {
+            let declined = "Marked as spam. Blocking \(who) needs one more Gmail permission, which wasn\u{2019}t given"
+            guard await ensureScope(OAuthConfig.settingsScope, for: email, declined: declined) else { return }
+            do {
+                try await GmailClient(email: email).createSpamFilter(from: from)
+                showListNote("Marked as spam, and blocked \(who)")
+            } catch {
+                report("Marked as spam, but couldn\u{2019}t block \(who)", error, retry: false)
+            }
+        }
+    }
+
+    /// Asks Google for an extra scope (on top of what's granted) the first time it's needed.
+    private func ensureScope(_ scope: String, for email: String, declined: String) async -> Bool {
+        if await TokenProvider.shared.grants(scope, for: email) { return true }
+        do {
+            let result = try await GoogleOAuth.signIn(loginHint: email, extraScopes: [scope])
+            guard result.email == email, result.tokens.grants(scope) else {
+                showListNote(declined)
+                return false
+            }
+            try await TokenProvider.shared.store(result.tokens, for: email)
+            return true
+        } catch {
+            showListNote(declined)
+            return false
+        }
+    }
+
     /// Permanent delete needs Gmail's full mail scope. The first time, ask Google for it (on top of what's
     /// granted) in the browser; if it's declined, say so and do nothing.
     private func ensureFullMailAccess(_ email: String) async -> Bool {
@@ -822,6 +961,8 @@ final class AppModel {
         let threadKey: String
         let previousLabels: [String]
         let wasOpen: Bool
+        /// Mark Spam and block: the Gmail filter's From ("ann@example.com", or "@example.com" for a domain).
+        var block: String? = nil
     }
 
     private(set) var pendingTriage: PendingTriage?
@@ -834,7 +975,7 @@ final class AppModel {
 
     /// Archive (remove from Inbox) or delete (to Trash) right away in the cache; Gmail follows after the undo window.
     /// `next` is the thread to select if this one was open.
-    func triage(_ kind: TriageKind, _ key: String, next: String?) {
+    func triage(_ kind: TriageKind, _ key: String, next: String?, block: String? = nil) {
         guard let thread = cachedThread(key) else { return }
         let previous = thread.labelIds
         let action = TriageAction.resolve(kind, labels: previous)
@@ -854,7 +995,8 @@ final class AppModel {
                           removing: wasInInbox && !inInbox && thread.isUnread)
         thread.setLabels(labels)
         try? context.save()
-        pendingTriage = PendingTriage(action: action, threadKey: key, previousLabels: previous, wasOpen: wasOpen)
+        pendingTriage = PendingTriage(action: action, threadKey: key, previousLabels: previous, wasOpen: wasOpen,
+                                      block: action == .spam ? block : nil)
         if wasOpen {
             if let next { showThread(next) } else { closeThread() }
         }
@@ -871,17 +1013,23 @@ final class AppModel {
         let id = UUID()
         let kind: TriageKind
         let threadKey: String
+        var block: String? = nil
     }
     private(set) var triageRequest: TriageRequest?
 
     func requestTriageOfOpenThread(_ kind: TriageKind) {
         guard let key = openThread?.key ?? selectedThreadKey else { return }
-        let request = TriageRequest(kind: kind, threadKey: key)
+        requestTriage(kind, key)
+    }
+
+    /// The list slides the card out (and picks the next thread) when it shows it; otherwise it's triaged directly.
+    func requestTriage(_ kind: TriageKind, _ key: String, block: String? = nil) {
+        let request = TriageRequest(kind: kind, threadKey: key, block: block)
         triageRequest = request
         DispatchQueue.main.async { [weak self] in
             guard let self, self.triageRequest == request else { return }
             self.triageRequest = nil
-            self.triage(kind, key, next: nil)
+            self.triage(kind, key, next: nil, block: block)
         }
     }
 
@@ -909,7 +1057,9 @@ final class AppModel {
         guard let pending = pendingTriage else { return }
         triageTask?.cancel()
         pendingTriage = nil
-        guard let thread = cachedThread(pending.threadKey), !DemoData.isDemo(thread.accountEmail) else { return }
+        guard let thread = cachedThread(pending.threadKey) else { return }
+        if let block = pending.block { blockSender(block, account: thread.accountEmail) }
+        guard !DemoData.isDemo(thread.accountEmail) else { return }
         let client = GmailClient(email: thread.accountEmail)
         let id = thread.threadId
         let key = pending.threadKey
@@ -923,6 +1073,8 @@ final class AppModel {
                     try await client.untrashThread(id: id)
                     try await client.modifyThread(id: id, add: ["INBOX"])
                 case .deleteForever: break
+                case .spam: try await client.modifyThread(id: id, add: ["SPAM"], remove: ["INBOX"])
+                case .notSpam: try await client.modifyThread(id: id, add: ["INBOX"], remove: ["SPAM"])
                 }
             } catch {
                 // Put it back where it was (re-fetched: it may have been removed meanwhile).
@@ -1320,6 +1472,11 @@ final class AppModel {
             if !exists {
                 context.insert(MailLabel(accountEmail: email, labelId: LabelCatalog.archive, name: "Archive",
                                          isSystem: true, unreadCount: 0))
+            }
+            // Spam sits beside Trash (Gmail lists it; demo accounts and older caches may not have it yet).
+            let spamKey = MailLabel.key(email, "SPAM")
+            if ((try? context.fetchCount(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == spamKey }))) ?? 0) == 0 {
+                context.insert(MailLabel(accountEmail: email, labelId: "SPAM", name: "Spam", isSystem: true, unreadCount: 0))
             }
         }
         if context.hasChanges { try? context.save() }

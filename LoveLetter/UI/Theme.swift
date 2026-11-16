@@ -460,6 +460,9 @@ enum Theme {
     // Thread list cards
     static let cardRadius: CGFloat = 12
     static let cardInset: CGFloat = 14
+    /// The Mark Spam menu: its width, and how far below the window top it drops in.
+    static let spamMenuWidth: CGFloat = 400
+    static let spamMenuTop: CGFloat = 72
     static let cardGap: CGFloat = 12
     /// Swipe a card past this fraction of its width (or flick it) to archive / delete.
     /// Paper grain: strength 0...10 to layer opacity. Light multiplies a warm brown at ~1% per step; dark soft-lights
@@ -1392,6 +1395,8 @@ extension AppModel.TriageAction {
         case .moveToInbox: "tray.and.arrow.down"
         case .trash, .deleteForever: "trash"
         case .restore: "arrow.uturn.backward"
+        case .spam: "nosign"
+        case .notSpam: "tray.and.arrow.down"
         }
     }
 }

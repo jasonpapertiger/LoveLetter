@@ -56,6 +56,13 @@ struct LoveLetterApp: App {
                 }
                 .keyboardShortcut("s", modifiers: [.control, .command])
             }
+            CommandMenu("Message") {
+                Button("Mark Spam\u{2026}") {
+                    withAnimation(Motion.flow(Motion.systemReduceMotion)) { model.openSpamMenu() }
+                }
+                .keyboardShortcut("1", modifiers: [.command, .shift])
+                .disabled(model.openThread == nil && model.selectedThreadKey == nil)
+            }
             CommandGroup(after: .toolbar) {
                 Button("Empty Trash\u{2026}") { model.requestEmptyTrash() }
                 Button("Refresh") { Task { await model.refresh() } }
