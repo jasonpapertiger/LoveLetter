@@ -351,6 +351,10 @@ struct LayoutSettings: View {
                 tile(.sideBySide, title: "Side by side", caption: "The list beside the email.")
                 tile(.list, title: "List", caption: "A stacked list; emails open full width.")
             }
+            QuietCheck(title: "Show sender avatars", isOn: model.showsAvatars) {
+                withAnimation(Motion.gentle(reduceMotion)) { model.setShowsAvatars(!model.showsAvatars) }
+            }
+            .padding(.top, 28)
         }
     }
 

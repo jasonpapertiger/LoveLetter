@@ -356,16 +356,22 @@ struct ThreadRow: View {
     private var row: some View {
         Group {
             HStack(alignment: .firstTextBaseline, spacing: 14) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    if model.showsAvatars {
+                        SenderAvatar(name: avatarName).padding(.trailing, Theme.avatarGap)
+                    }
                     Text(thread.participants.isEmpty ? " " : thread.participants)
                         .font(thread.isUnread ? Theme.listSenderUnread : Theme.listSender)
                         .foregroundStyle(thread.isUnread || isSelected ? palette.fg : palette.fgSoft)
                         .lineLimit(1)
                     if thread.messageCount > 1 {
                         Text("\(thread.messageCount)").font(Theme.caption).foregroundStyle(palette.muted)
+                            .padding(.leading, 6)
                     }
                 }
-                .frame(width: Theme.flatSenderWidth, alignment: .leading)
+                // The avatar adds to the sender column, so names keep their full width.
+                .frame(width: Theme.flatSenderWidth + (model.showsAvatars ? Theme.avatarSize + Theme.avatarGap : 0),
+                       alignment: .leading)
                 (Text(thread.subject)
                     .font(thread.isUnread ? Theme.listSubjectUnread : Theme.listSubject)
                     .foregroundColor(thread.isUnread || isSelected ? palette.fg : palette.fgSoft)
@@ -413,10 +419,16 @@ struct ThreadRow: View {
         .accessibilityAction { action() }
     }
 
+    /// Whose initials the avatar shows.
+    private var avatarName: String { SenderAvatar.threadName(thread.participants, account: thread.accountEmail) }
+
     private var card: some View {
         Group {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if model.showsAvatars {
+                        SenderAvatar(name: avatarName).padding(.trailing, Theme.avatarGap - 8)
+                    }
                     Text(thread.participants.isEmpty ? " " : thread.participants)
                         .font(thread.isUnread ? Theme.listSenderUnread : Theme.listSender)
                         .foregroundStyle(thread.isUnread || isSelected ? palette.fg : palette.fgSoft)

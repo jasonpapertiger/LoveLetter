@@ -1576,6 +1576,16 @@ final class AppModel {
         }
     }
 
+    // MARK: - Sender avatars
+
+    /// Round initials beside each sender (list, cards, open email). On unless turned off in Settings › Layout.
+    private(set) var showsAvatars = UserDefaults.standard.object(forKey: "ShowsAvatars") as? Bool ?? true
+
+    func setShowsAvatars(_ on: Bool) {
+        showsAvatars = on
+        if !LaunchMode.current.inMemory { UserDefaults.standard.set(on, forKey: "ShowsAvatars") }
+    }
+
     // MARK: - Demo accounts
 
     private(set) var showsDemoAccounts = DemoData.isEnabled

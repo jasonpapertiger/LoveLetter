@@ -250,6 +250,10 @@ struct MessageView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // The name and the "to …" line open the details; anywhere else on the header closes the message.
+            HStack(alignment: .top, spacing: Theme.readingAvatarGap) {
+            if model.showsAvatars {
+                SenderAvatar(name: message.from, size: Theme.readingAvatarSize)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Button { toggleDetails() } label: {
@@ -260,7 +264,7 @@ struct MessageView: View {
                     // n/p focus: a small dot in the margin, taking no space.
                     .overlay(alignment: .leading) {
                         Circle().fill(palette.muted).frame(width: 5, height: 5)
-                            .offset(x: -13)
+                            .offset(x: -13 - (model.showsAvatars ? Theme.readingAvatarSize + Theme.readingAvatarGap : 0))
                             .opacity(focused ? 1 : 0)
                     }
                     if message.isDraft {
@@ -291,6 +295,7 @@ struct MessageView: View {
                 Collapsible(isExpanded: showsDetails) {
                     MessageDetails(message: message).padding(.top, 6)
                 }
+            }
             }
             .contentShape(Rectangle())
             .onTapGesture { onHeaderClick?() }

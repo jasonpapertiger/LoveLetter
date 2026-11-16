@@ -419,6 +419,11 @@ enum Theme {
     static let flatRowInset: CGFloat = 14
     static let flatRowHeight: CGFloat = 48
     static let flatSenderWidth: CGFloat = 200
+    /// Sender avatars: round initials left of the name. 30pt in the list and on cards, 40pt on an open email.
+    static let avatarSize: CGFloat = 30
+    static let readingAvatarSize: CGFloat = 40
+    static let avatarGap: CGFloat = 10
+    static let readingAvatarGap: CGFloat = 12
     /// Thread list: the date in a fixed right-aligned column (fits "10:28 AM", ~54pt), the star in its own slot beside it.
     static let listDateColumn: CGFloat = 56
     static let listStarColumn: CGFloat = 12
@@ -694,6 +699,11 @@ struct Palette {
     let navTint: Color
     /// Paper grain tint: a warm brown in light, a warm tan in dark.
     let grainTint: NSColor
+    /// Sender avatars: earthy inks that sit on the paper (terracotta, honey, sage, slate blue, plum, clay), warming
+    /// with Warmth and dimmed in Dark Mode. Each sender keeps the same one.
+    let avatarFills: [Color]
+    /// Initials on an avatar: the paper tone in light, the reading text in dark.
+    let avatarText: Color
 
     static let warmthRange: ClosedRange<Double> = 0...24
 
@@ -734,8 +744,24 @@ struct Palette {
                        scrim: darkMode ? bg.mix(RGB(0x000000), 0.5).color.opacity(0.52)
                                        : bg.mix(tones.shade, 0.75).color.opacity(0.3),
                        navTint: darkMode ? bg.mix(RGB(0x000000), 0.18).color : bg.mix(tones.shade, 0.12).color,
-                       grainTint: darkMode ? tones.lift.nsColor : RGB(0x6B4E2E).mix(tones.shade, 0.3).nsColor)
+                       grainTint: darkMode ? tones.lift.nsColor : RGB(0x6B4E2E).mix(tones.shade, 0.3).nsColor,
+                       avatarFills: avatarInks.map { ink in
+                           // Warmth pulls each ink a little toward the warm shade; Dark Mode sinks it into the page.
+                           let warmed = ink.mix(tones.shade, 0.18 * t)
+                           return (darkMode ? warmed.mix(bg, 0.42) : warmed.mix(bg, 0.12)).color
+                       },
+                       avatarText: darkMode ? fg.color : bg.color)
     }
+
+    /// Sender avatar inks, in the same family as the alert red and the star's honey.
+    private static let avatarInks: [RGB] = [
+        RGB(0xB8654A), // terracotta
+        RGB(0xC08F3A), // honey
+        RGB(0x7D8F63), // sage
+        RGB(0x667F96), // slate blue
+        RGB(0x8E6681), // plum
+        RGB(0x9C7656), // clay
+    ]
 
     /// How far surfaces lift toward the warm-white (light) / warm-tan (dark) tone. Resting cards, then hover and
     /// selected (cards and sidebar pills) one step lighter. Light: +4% and +6.5% lightness; dark scaled to match.
