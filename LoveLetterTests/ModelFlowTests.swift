@@ -316,6 +316,64 @@ final class ModelFlowTests: XCTestCase {
         model.closeSpamMenu()
     }
 
+    func testGmailDraftLabelMarksADraft() throws {
+        let json = """
+        {"id":"m1","threadId":"t1","labelIds":["DRAFT"],"snippet":"Friday works","internalDate":"1700000000000",
+         "payload":{"mimeType":"text/plain","headers":[{"name":"From","value":"Me <me@example.com>"},
+                                                       {"name":"To","value":"Theo <theo@example.com>"}],
+                    "body":{"data":"RnJpZGF5IHdvcmtzLg"}}}
+        """
+        let message = try JSONDecoder().decode(GmailMessage.self, from: Data(json.utf8))
+        XCTAssertTrue(ThreadMessage(gmail: message, me: "me@example.com").isDraft)
+    }
+
+    func testDraftFromAnotherAppShowsAsDraftNotReply() {
+        let k = key("demo-24")
+        model.showThread(k)
+        XCTAssertEqual(model.openThread?.messages.last?.isDraft, true)
+        XCTAssertEqual(model.openThread?.messages.first?.isDraft, false)
+        XCTAssertFalse(thread(k)?.lastFromMe ?? true, "a draft isn't 'you replied'")
+        XCTAssertTrue(thread(k)?.labelIds.contains("DRAFT") ?? false, "the list shows Draft")
+    }
+
+    func testEditDraftOpensItAndSavesBackToTheSameDraft() throws {
+        let k = key("demo-24")
+        model.showThread(k)
+        let draft = try XCTUnwrap(model.openThread?.messages.last)
+        model.editDraft(draft.id)
+        let composer = try XCTUnwrap(model.composer)
+        XCTAssertEqual(composer.gmailDraftMessageId, draft.id)
+        XCTAssertTrue(composer.toText.contains("Theo"), "its recipients")
+        XCTAssertTrue(composer.body.plainText.hasPrefix("Friday works"), "its words")
+        model.setComposerBody(RichText(runs: [.init(text: "Friday at two, at the shop.")]))
+        model.collapseComposer()
+        XCTAssertNil(model.composer)
+        XCTAssertEqual(model.openThread?.messages.last?.bodyText, "Friday at two, at the shop.", "the same draft, updated")
+        XCTAssertEqual(model.openThread?.messages.last?.isDraft, true)
+        XCTAssertFalse(thread(k)?.hasDraft ?? true, "not a second, local draft")
+    }
+
+    func testSendingAnEditedDraftReplacesIt() async throws {
+        let k = key("demo-24")
+        model.showThread(k)
+        let draft = try XCTUnwrap(model.openThread?.messages.last)
+        model.editDraft(draft.id)
+        model.sendComposer()
+        XCTAssertFalse(model.openThread?.messages.contains { $0.id == draft.id } ?? true, "the draft leaves at once")
+        await wait(500)                                   // undo window, then delivery
+        XCTAssertFalse(thread(k)?.labelIds.contains("DRAFT") ?? true)
+        XCTAssertTrue(thread(k)?.lastFromMe ?? false, "now it's a reply")
+    }
+
+    func testDiscardingADraft() throws {
+        let k = key("demo-24")
+        model.showThread(k)
+        let draft = try XCTUnwrap(model.openThread?.messages.last)
+        model.discardGmailDraft(draft.id)
+        XCTAssertFalse(model.openThread?.messages.contains { $0.isDraft } ?? true)
+        XCTAssertFalse(thread(k)?.labelIds.contains("DRAFT") ?? true)
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)

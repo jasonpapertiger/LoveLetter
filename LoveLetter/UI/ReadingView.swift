@@ -263,10 +263,18 @@ struct MessageView: View {
                             .offset(x: -13)
                             .opacity(focused ? 1 : 0)
                     }
-                    Text(MailDateText.reading(message.date))
-                        .font(Theme.readingDate)
-                        .foregroundStyle(palette.muted)
-                        .lineLimit(1)
+                    if message.isDraft {
+                        DraftTag()
+                        Text("edited " + MailDateText.reading(message.date))
+                            .font(Theme.readingDate)
+                            .foregroundStyle(palette.muted)
+                            .lineLimit(1)
+                    } else {
+                        Text(MailDateText.reading(message.date))
+                            .font(Theme.readingDate)
+                            .foregroundStyle(palette.muted)
+                            .lineLimit(1)
+                    }
                     Spacer(minLength: 0)
                 }
                 // Leave room for the controls on the right of this line (they float over it).
@@ -293,7 +301,7 @@ struct MessageView: View {
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: Theme.messageActionTextGap) {
                     MessageActions(messageId: message.id)
-                        .opacity((hovering || focused) && !message.id.hasPrefix(ScheduleBook.cardPrefix) ? 1 : 0)
+                        .opacity((hovering || focused) && !message.id.hasPrefix(ScheduleBook.cardPrefix) && !message.isDraft ? 1 : 0)
                         .allowsHitTesting(hovering || focused)
                         .animation(Motion.hover, value: hovering)
                     if let html = message.bodyHTML {
@@ -308,7 +316,17 @@ struct MessageView: View {
             }
             .padding(.bottom, Theme.readingParagraphSpacing(bodySize))
 
-            if let html = message.bodyHTML {
+            if message.isDraft, model.composer?.gmailDraftMessageId == message.id {
+                Text("Editing this draft below")
+                    .font(Theme.readingDate)
+                    .foregroundStyle(palette.muted)
+            } else if message.isDraft {
+                SelectableText(text: Theme.readingBodyText(message.paragraphs, size: bodySize, palette: palette),
+                               highlight: palette.highlight)
+                    .opacity(Theme.draftBodyOpacity)
+                DraftActions(messageId: message.id)
+                    .padding(.top, Theme.readingParagraphSpacing(bodySize))
+            } else if let html = message.bodyHTML {
                 HTMLMessageView(html: html, bodySize: bodySize, bulk: message.unsubscribe != nil,
                                 senderDomain: senderDomain, state: htmlState)
                     .onAppear {
@@ -888,5 +906,50 @@ struct ReceivedAttachmentChip: View {
         .background(Capsule().fill(hovering ? palette.cardHover : palette.card))
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
+    }
+}
+
+/// "Draft": a small warm tag beside the sender on a message saved in Gmail but not sent.
+struct DraftTag: View {
+    @Environment(\.palette) private var palette
+    var body: some View {
+        Text("Draft")
+            .font(Theme.caption)
+            .foregroundStyle(palette.alert)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1)
+            .background(Capsule().fill(palette.alert.opacity(0.1)))
+            .accessibilityLabel("Draft, not sent")
+    }
+}
+
+/// Under a draft: "Edit draft · Discard". Discard asks first, in place: "Discard this draft? It can't be
+/// undone. Discard · Cancel".
+struct DraftActions: View {
+    let messageId: String
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var asking = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if asking {
+                Text("Discard this draft? It can\u{2019}t be undone.").foregroundStyle(palette.muted)
+                Button("Discard") { withAnimation(Motion.flow(reduceMotion)) { model.discardGmailDraft(messageId) } }
+                    .buttonStyle(QuietTextButtonStyle(tint: palette.alert))
+                Text("\u{00B7}").foregroundStyle(palette.muted)
+                Button("Cancel") { withAnimation(Motion.gentle(reduceMotion)) { asking = false } }
+                    .buttonStyle(QuietTextButtonStyle())
+            } else {
+                Button("Edit draft") { withAnimation(Motion.flow(reduceMotion)) { model.editDraft(messageId) } }
+                    .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                Text("\u{00B7}").foregroundStyle(palette.muted)
+                Button("Discard") { withAnimation(Motion.gentle(reduceMotion)) { asking = true } }
+                    .buttonStyle(QuietTextButtonStyle())
+            }
+        }
+        .font(Theme.font(13))
+        .transition(.opacity)
     }
 }

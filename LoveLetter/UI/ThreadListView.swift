@@ -368,7 +368,7 @@ struct ThreadRow: View {
                     .foregroundColor(palette.muted))
                     .lineLimit(1)
                 Spacer(minLength: 8)
-                if thread.hasDraft {
+                if thread.hasDraft || thread.labelTokens.contains(",DRAFT,") {
                     Text("Draft").font(Theme.caption).foregroundStyle(palette.alert.opacity(0.9))
                 }
                 if thread.lastFromMe {
@@ -421,7 +421,7 @@ struct ThreadRow: View {
                             .foregroundStyle(palette.muted)
                     }
                     Spacer(minLength: 8)
-                    if thread.hasDraft {
+                    if thread.hasDraft || thread.labelTokens.contains(",DRAFT,") {
                         Text("Draft")
                             .font(Theme.caption)
                             .foregroundStyle(palette.alert.opacity(0.9))

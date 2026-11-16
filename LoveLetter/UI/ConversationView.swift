@@ -156,10 +156,14 @@ struct CollapsedLine: View {
                 if message.isUnread {
                     Circle().fill(palette.fg).frame(width: 5, height: 5).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
                 }
-                Text(MailDateText.short(message.date))
-                    .font(Theme.collapsedDate)
-                    .foregroundStyle(palette.muted)
-                    .fixedSize()
+                if message.isDraft {
+                    DraftTag().fixedSize()
+                } else {
+                    Text(MailDateText.short(message.date))
+                        .font(Theme.collapsedDate)
+                        .foregroundStyle(palette.muted)
+                        .fixedSize()
+                }
             }
             .padding(.horizontal, Theme.conversationLineInset)
             .frame(height: Theme.conversationLineHeight)
