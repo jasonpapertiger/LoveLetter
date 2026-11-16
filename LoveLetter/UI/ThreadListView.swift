@@ -90,16 +90,9 @@ struct ThreadListView: View {
                     .transition(swipe.transition(for: thread.key, reduceMotion: reduceMotion))
                 }
                 if labelId == "TRASH", !threads.isEmpty {
-                    HStack(spacing: 6) {
-                        Text(Theme.trashNote).foregroundStyle(palette.muted)
-                        Text("\u{00B7}").foregroundStyle(palette.muted)
-                        Button("Empty Trash") { withAnimation(Motion.flow(reduceMotion)) { model.requestEmptyTrash() } }
-                            .buttonStyle(QuietTextButtonStyle(emphasized: true))
-                            .disabled(model.emptyTrashProgress != nil)
-                    }
-                    .font(Theme.caption)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 18)
+                    Text(Theme.trashNote).font(Theme.caption).foregroundStyle(palette.muted)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 18)
                 }
                 if search == nil, cached.count >= limit {
                     // Reaching the end of what's loaded loads the next page.
@@ -263,30 +256,7 @@ struct ListToast: View {
 
     var body: some View {
         Group {
-            if let total = model.emptyTrashRequest {
-                HStack(spacing: 6) {
-                    Text("Permanently delete \(total) email\(total == 1 ? "" : "s")? This can\u{2019}t be undone.")
-                        .foregroundStyle(palette.muted)
-                    Button("Delete") { withAnimation(Motion.flow(reduceMotion)) { model.confirmEmptyTrash() } }
-                        .buttonStyle(QuietTextButtonStyle(emphasized: true))
-                        .foregroundStyle(palette.alert)
-                    Text("\u{00B7}").foregroundStyle(palette.muted)
-                    Button("Cancel") { withAnimation(Motion.flow(reduceMotion)) { model.cancelEmptyTrash() } }
-                        .buttonStyle(QuietTextButtonStyle())
-                }
-            } else if let progress = model.emptyTrashProgress {
-                Text("Deleting \(progress.done) of \(progress.total)\u{2026}").foregroundStyle(palette.muted)
-            } else if model.deleteForeverRequest != nil {
-                HStack(spacing: 6) {
-                    Text("Delete forever?").foregroundStyle(palette.muted)
-                    Button("Delete") { withAnimation(Motion.flow(reduceMotion)) { model.confirmDeleteForever() } }
-                        .buttonStyle(QuietTextButtonStyle(emphasized: true))
-                        .foregroundStyle(palette.alert)
-                    Text("\u{00B7}").foregroundStyle(palette.muted)
-                    Button("Cancel") { withAnimation(Motion.flow(reduceMotion)) { model.cancelDeleteForever() } }
-                        .buttonStyle(QuietTextButtonStyle())
-                }
-            } else if let pending = model.pendingTriage {
+            if let pending = model.pendingTriage {
                 HStack(spacing: 6) {
                     Text(pending.action.pastTense).foregroundStyle(palette.muted)
                     Text("\u{00B7}").foregroundStyle(palette.muted)
@@ -321,9 +291,7 @@ struct ListToast: View {
         .opacity(isEmpty ? 0 : 1)
         .offset(y: isEmpty ? 8 : 0)
         .animation(Motion.flow(reduceMotion), value: model.pendingTriage)
-        .animation(Motion.flow(reduceMotion), value: model.deleteForeverRequest)
         .animation(Motion.flow(reduceMotion), value: model.lastError)
-        .animation(Motion.flow(reduceMotion), value: model.emptyTrashRequest)
         .animation(Motion.flow(reduceMotion), value: model.listNote)
         .animation(Motion.flow(reduceMotion), value: model.pendingSend)
         .allowsHitTesting(!isEmpty && (model.listNote == nil || model.lastError != nil))
@@ -331,8 +299,7 @@ struct ListToast: View {
 
     private var sentNew: Bool { model.pendingSend?.threadKey == Composer.newMessageKey }
     private var isEmpty: Bool {
-        model.pendingTriage == nil && model.listNote == nil && !sentNew && model.deleteForeverRequest == nil
-            && model.lastError == nil && model.emptyTrashRequest == nil && model.emptyTrashProgress == nil
+        model.pendingTriage == nil && model.listNote == nil && !sentNew && model.lastError == nil
     }
 
 }
@@ -586,6 +553,7 @@ struct MailboxHeading: View {
                     .transition(.opacity)
             }
             Spacer(minLength: 0)
+            if model.isTrashOpen, model.listCount > 0 { EmptyTrashButton().transition(.opacity) }
         }
         // The subject's first line box, lifted so the heading's baseline lands on the subject's.
         .frame(height: size * Theme.readingSubjectLineHeight)
@@ -610,5 +578,113 @@ struct MailboxHeading: View {
         .animation(Motion.gentle(reduceMotion), value: model.mailboxTitle)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// MARK: - Trash confirmations
+
+/// "Empty Trash": a quiet text action, pinned at the top of the Trash list.
+struct EmptyTrashButton: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button("Empty Trash") { withAnimation(Motion.flow(reduceMotion)) { model.requestEmptyTrash() } }
+            .buttonStyle(QuietTextButtonStyle())
+            .disabled(model.emptyTrashRequest != nil || model.emptyTrashProgress != nil || model.emptyTrashFinished)
+            .help("Permanently delete everything in Trash")
+    }
+}
+
+/// Side by side: the Empty Trash line above the first card, right-aligned with the cards' edge.
+struct TrashActionLine: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.isTrashOpen, model.listCount > 0, model.layout == .sideBySide {
+            HStack { Spacer(minLength: 0); EmptyTrashButton() }
+                .padding(.horizontal, Theme.cardInset + 2)
+                .padding(.bottom, 8)
+                .transition(.opacity)
+        }
+    }
+}
+
+/// The question (or progress) for deleting for good, opened in place under the Empty Trash action: a small
+/// card the width of the list column. The question in the reading serif, the warning muted below it, then
+/// Delete (warm red) and Cancel on the right. Esc cancels.
+struct TrashConfirmPanel: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private enum Stage: Equatable {
+        case confirmEmpty(Int), deleting(Int, Int), emptied, confirmForever
+    }
+
+    private var stage: Stage? {
+        if let total = model.emptyTrashRequest { return .confirmEmpty(total) }
+        if let progress = model.emptyTrashProgress { return .deleting(progress.done, progress.total) }
+        if model.emptyTrashFinished { return .emptied }
+        if model.deleteForeverRequest != nil { return .confirmForever }
+        return nil
+    }
+
+    var body: some View {
+        let stage = self.stage
+        VStack(spacing: 0) {
+            if let stage {
+                content(stage)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(palette.card))
+                    .padding(.horizontal, model.layout == .list ? Theme.flatListInset : Theme.cardInset)
+                    .padding(.bottom, 10)
+                    .transition(Motion.insertion(reduceMotion))
+            }
+        }
+        .clipped()
+        .animation(Motion.flow(reduceMotion), value: stage)
+    }
+
+    @ViewBuilder private func content(_ stage: Stage) -> some View {
+        let serif = Theme.bodySerif(size: model.reader.bodySize)
+        switch stage {
+        case .confirmEmpty(let total):
+            question("Permanently delete \(total.formatted()) email\(total == 1 ? "" : "s")?",
+                     confirm: model.confirmEmptyTrash, cancel: model.cancelEmptyTrash)
+        case .confirmForever:
+            question("Delete this conversation forever?",
+                     confirm: model.confirmDeleteForever, cancel: model.cancelDeleteForever)
+        case .deleting(let done, let total):
+            Text("Deleting \(done.formatted()) of \(total.formatted())\u{2026}")
+                .font(serif).foregroundStyle(palette.fg)
+                .contentTransition(.numericText())
+                .animation(Motion.gentle(reduceMotion), value: done)
+        case .emptied:
+            Text("Trash is empty").font(serif).foregroundStyle(palette.fg)
+        }
+    }
+
+    private func question(_ title: String, confirm: @escaping () -> Void, cancel: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(Theme.bodySerif(size: model.reader.bodySize))
+                .foregroundStyle(palette.fg)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("This can\u{2019}t be undone.")
+                .font(Theme.caption)
+                .foregroundStyle(palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 16) {
+                Spacer(minLength: 0)
+                Button("Delete") { withAnimation(Motion.flow(reduceMotion)) { confirm() } }
+                    .buttonStyle(QuietTextButtonStyle(tint: palette.alert))
+                Button("Cancel") { withAnimation(Motion.flow(reduceMotion)) { cancel() } }
+                    .buttonStyle(QuietTextButtonStyle())
+            }
+            .padding(.top, 8)
+        }
     }
 }

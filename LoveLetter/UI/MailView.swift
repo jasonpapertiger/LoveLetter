@@ -152,6 +152,8 @@ struct MailView: View {
             }
             // List layout only: the mailbox's name, pinned while the rows scroll under it.
             if model.layout == .list { MailboxHeading() }
+            TrashActionLine()
+            TrashConfirmPanel()
             if model.searchQuery != nil {
                 SearchLine()
                     .padding(.horizontal, Theme.cardInset + 4)
@@ -181,6 +183,7 @@ struct MailView: View {
     private var readingColumn: some View {
         VStack(spacing: 0) {
             ReadingChrome()
+            if model.showsListReader { TrashConfirmPanel() }
             ReadingPane()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

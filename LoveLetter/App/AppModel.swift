@@ -334,10 +334,11 @@ final class AppModel {
 
     /// What Esc does now, in order: a panel, the delete-forever question, the sender details, then the email
     /// (back to the list, or closed). The composer and text fields take Esc themselves before any of this.
-    enum EscapeAction: Equatable { case none, closePanel, cancelDeleteForever, closeDetails, backToList, closeThread }
+    enum EscapeAction: Equatable { case none, closePanel, cancelEmptyTrash, cancelDeleteForever, closeDetails, backToList, closeThread }
 
     var escapeAction: EscapeAction {
         if openPanel != nil { return .closePanel }
+        if emptyTrashRequest != nil { return .cancelEmptyTrash }
         if deleteForeverRequest != nil { return .cancelDeleteForever }
         if detailsMessageId != nil { return .closeDetails }
         if showsListReader { return .backToList }
@@ -350,6 +351,7 @@ final class AppModel {
         switch escapeAction {
         case .none: return false
         case .closePanel: closePanel()
+        case .cancelEmptyTrash: cancelEmptyTrash()
         case .cancelDeleteForever: cancelDeleteForever()
         case .closeDetails: closeDetails()
         case .backToList: backToList()
@@ -719,6 +721,11 @@ final class AppModel {
     private(set) var emptyTrashRequest: Int?
     /// While emptying: "Deleting 300 of 1,200".
     private(set) var emptyTrashProgress: (done: Int, total: Int)?
+    /// "Trash is empty", shown briefly in the panel before it folds away.
+    private(set) var emptyTrashFinished = false
+
+    /// Trash is the open list (not a search over it).
+    var isTrashOpen: Bool { selection?.labelId == "TRASH" && !isSearchActive }
 
     /// The accounts the open Trash covers (one, or all of them in All accounts).
     private var trashAccounts: [String] {
@@ -784,7 +791,10 @@ final class AppModel {
                 trashed.forEach(context.delete)
                 try? context.save()
             }
-            showListNote("Trash emptied")
+            emptyTrashProgress = nil
+            emptyTrashFinished = true
+            try? await Task.sleep(for: .seconds(1.8))
+            emptyTrashFinished = false
         }
     }
 

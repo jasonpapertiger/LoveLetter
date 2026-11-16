@@ -327,11 +327,14 @@ struct FormatBar: View {
 /// Text-only quiet button: muted, fg on hover (or always fg when emphasized), no bezel.
 struct QuietTextButtonStyle: ButtonStyle {
     var emphasized = false
-    func makeBody(configuration: Configuration) -> some View { TextBody(configuration: configuration, emphasized: emphasized) }
+    /// A colour of its own (the warm red of Delete), instead of fg/muted.
+    var tint: Color? = nil
+    func makeBody(configuration: Configuration) -> some View { TextBody(configuration: configuration, emphasized: emphasized, tint: tint) }
 
     private struct TextBody: View {
         let configuration: Configuration
         let emphasized: Bool
+        let tint: Color?
         @State private var hovering = false
         @Environment(\.palette) private var palette
         @Environment(\.isEnabled) private var isEnabled
@@ -339,7 +342,8 @@ struct QuietTextButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(Theme.font(13))
-                .foregroundStyle(isEnabled && (hovering || emphasized) ? palette.fg : palette.muted)
+                .foregroundStyle(tint.map { $0.opacity(hovering ? 1 : 0.85) }
+                                 ?? (isEnabled && (hovering || emphasized) ? palette.fg : palette.muted))
                 .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
