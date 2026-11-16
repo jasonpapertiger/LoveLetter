@@ -432,6 +432,40 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertTrue(thread(key("demo-1"))?.lastFromMe ?? false, "sent")
     }
 
+    /// The avatar's middle sits on the name's optical middle, the same at every avatar size (cards 20, list 24,
+    /// email 35). Before, it rose with the circle's size: 3.0, 3.6 and 5.3pt above the baseline.
+    func testAvatarCentresOnTheName() throws {
+        var lifts: [CGFloat] = []
+        for size in [Theme.cardAvatarSize, Theme.avatarSize, Theme.readingAvatarSize] {
+            let row = HStack(alignment: .firstTextBaseline, spacing: 8) {
+                SenderAvatar(name: "Sam Okafor", size: size)
+                Text("Sam Okafor").font(Theme.listSender).foregroundStyle(.black)
+                Text("3").font(Theme.caption).foregroundStyle(.black)
+            }
+            .padding(20)
+            .background(Color.white)
+            .environment(\.palette, Palette.make(darkMode: false, warmth: 0))
+            let host = NSHostingView(rootView: row)
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+            func isInk(_ x: Int, _ y: Int) -> Bool { (rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 1) < 0.97 }
+            let circleX = Int((20 + size / 2) * scale)
+            let circleRows = (0..<rep.pixelsHigh).filter { isInk(circleX, $0) }
+            let circleMiddle = CGFloat(circleRows.first! + circleRows.last! + 1) / 2 / scale
+            // The name's baseline: the lowest ink right of the circle ("Sam Okafor" has no descenders).
+            let textStart = Int((20 + size + 10) * scale)
+            var lastInk = 0
+            for y in 0..<rep.pixelsHigh where (textStart..<(textStart + Int(40 * scale))).contains(where: { isInk($0, y) }) { lastInk = y }
+            lifts.append(CGFloat(lastInk + 1) / scale - circleMiddle)
+        }
+        // Round letters overshoot the baseline and antialias below it, so the measured lift reads ~1pt over the font's value.
+        for lift in lifts { XCTAssertEqual(lift, SenderAvatar.nameOpticalMiddle + 1, accuracy: 0.6, "lifts \(lifts)") }
+        XCTAssertLessThan((lifts.max() ?? 0) - (lifts.min() ?? 0), 0.8, "the same at every avatar size: \(lifts)")
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)

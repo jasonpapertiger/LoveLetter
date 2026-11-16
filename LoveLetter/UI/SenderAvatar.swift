@@ -13,10 +13,18 @@ struct SenderAvatar: View {
             .foregroundStyle(palette.avatarText)
             .frame(width: size, height: size)
             .background(Circle().fill(SenderAvatar.fill(for: name, in: palette)))
-            // In a baseline-aligned row, the name's baseline sits a little below the circle's middle (it looks centred).
-            .alignmentGuide(.firstTextBaseline) { $0.height / 2 + size * 0.15 }
+            // In a baseline-aligned row the circle's middle sits on the name's optical middle: halfway between the
+            // middle of its capitals and of its lowercase (names are mostly lowercase after a capital). This
+            // follows the name's font, not the circle's size, so every avatar size centres the same way.
+            .alignmentGuide(.firstTextBaseline) { $0.height / 2 + SenderAvatar.nameOpticalMiddle }
             .accessibilityHidden(true)
     }
+
+    /// How far above the baseline a name (Geist 13, beside every avatar) looks centred.
+    static let nameOpticalMiddle: CGFloat = {
+        let font = Theme.composerFieldNSFont   // Geist 13 (system 13 without it)
+        return (font.capHeight + font.xHeight) / 4
+    }()
 
     /// The same sender always gets the same colour (a fixed hash of the name; Swift's own hash changes each launch).
     static func fill(for name: String, in palette: Palette) -> Color {
