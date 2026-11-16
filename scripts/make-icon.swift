@@ -1,8 +1,16 @@
 #!/usr/bin/env swift
-// Draws the app icon ("Aa" in Source Serif 4 on warm tan) and writes every macOS size into the AppIcon set.
-// Run from the repo root: swift scripts/make-icon.swift [preview.png]
+// RETIRED: the app icon is now Jason's own artwork ("Golden Envelope Leather Icon.png"), not this drawing.
+// This script would overwrite it, so it refuses to run unless given --force.
+// (It drew "Aa" in Source Serif 4 on warm tan and wrote every macOS size into the AppIcon set.)
+// Run from the repo root: swift scripts/make-icon.swift --force [preview.png]
 import AppKit
 import CoreText
+
+guard CommandLine.arguments.contains("--force") else {
+    print("make-icon: retired (the app icon is Jason's artwork now). Pass --force to overwrite it anyway.")
+    exit(1)
+}
+CommandLine.arguments.removeAll { $0 == "--force" }
 
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let iconSet = root.appendingPathComponent("LoveLetter/Resources/Assets.xcassets/AppIcon.appiconset")
