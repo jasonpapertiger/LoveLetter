@@ -1,4 +1,6 @@
+import AppKit
 import SwiftData
+import SwiftUI
 import XCTest
 @testable import LoveLetter
 
@@ -243,7 +245,8 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertTrue(SpamShortcut.matches(key("!", 18, [.command, .shift])), "⌘⇧1 on a US keyboard arrives as \"!\"")
         XCTAssertTrue(SpamShortcut.matches(key("1", 18, [.command, .shift])), "or as 1 with ⇧ elsewhere")
         XCTAssertFalse(SpamShortcut.matches(key("1", 18, [.command])), "⌘1 alone isn't it")
-        XCTAssertFalse(SpamShortcut.matches(key("!", 18, [.shift])), "needs ⌘")
+        XCTAssertTrue(SpamShortcut.matches(key("!", 18, [.shift])), "Gmail's ! on its own")
+        XCTAssertFalse(SpamShortcut.matches(key("!", 18, [.control, .shift])), "not with ⌃")
     }
 
     func testSpamMenuUsesTheHoveredEmailNotTheOpenOne() async {
@@ -271,6 +274,46 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertNil(model.pendingTriage, "sent, not waiting again")
         XCTAssertNil(defaults.data(forKey: AppModel.savedTriageKey), "sent once")
         defaults.removePersistentDomain(forName: "LoveLetterTests.quit")
+    }
+
+    /// The real window and a real key press: hover a row (nothing open, nothing selected), press ⌘!, the menu opens
+    /// for that row. Then the same with Gmail's "!".
+    func testCommandBangOnAHoveredRowOpensTheMenuInTheWindow() async throws {
+        let host = NSHostingView(rootView: MailView().environment(model))
+        host.frame = NSRect(x: 0, y: 0, width: 1100, height: 700)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        for _ in 0..<5 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        XCTAssertNil(model.openThread)
+        XCTAssertNil(model.selectedThreadKey)
+
+        func press(_ chars: String, _ flags: NSEvent.ModifierFlags) {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                                         windowNumber: window.windowNumber, context: nil, characters: chars,
+                                         charactersIgnoringModifiers: chars, isARepeat: false, keyCode: 18)!
+            NSApp.postEvent(event, atStart: false)
+            // Drain until our key has gone through (other window events may be queued ahead of it).
+            while let next = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(0.2), inMode: .default, dequeue: true) {
+                NSApp.sendEvent(next)
+                if next.type == .keyDown, next.timestamp == event.timestamp { break }
+            }
+        }
+
+        model.reportListHover(key("demo-14"), true)
+        press("!", [.command, .shift])
+        await wait(100)
+        XCTAssertEqual(model.spamMenu?.threadKey, key("demo-14"), "⌘! opens the menu for the hovered row")
+        model.closeSpamMenu()
+
+        model.reportListHover(key("demo-14"), false)
+        model.reportListHover(key("demo-13"), true)
+        XCTAssertEqual(model.spamTarget, key("demo-13"))
+        press("!", [.shift])
+        await wait(100)
+        XCTAssertEqual(model.spamMenu?.threadKey, key("demo-13"), "Gmail's ! works too")
+        model.closeSpamMenu()
     }
 
     func testMarkSpamAndBlockDomain() async {

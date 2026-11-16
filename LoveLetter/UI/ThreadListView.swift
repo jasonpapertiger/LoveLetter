@@ -171,12 +171,6 @@ struct ThreadListView: View {
         let target = TriageTarget.resolve(hovered: swipe.effectiveHoveredKey, selected: model.selectedThreadKey, in: keys)
         if model.spamMenu != nil { return false }
         if flags == .command {
-            // ⌘! (⌘⇧1): Mark Spam on the card under the pointer, else the open one.
-            if SpamShortcut.matches(event) {
-                guard let target else { return true }
-                withAnimation(Motion.flow(reduceMotion)) { model.openSpamMenu(for: target) }
-                return true
-            }
             switch event.charactersIgnoringModifiers?.lowercased() {
             case "f":
                 withAnimation(Motion.flow(reduceMotion)) { model.openSearch() }
@@ -339,6 +333,7 @@ struct ThreadRow: View {
             .onHover { inside in
                 hovering = inside
                 swipe.hover(thread.key, inside)
+                model.reportListHover(thread.key, inside)
                 // The pointer takes over from the keyboard's (or the return) highlight.
                 if inside, flat, model.listCueKey != nil { model.cueListRow(nil) }
             }
@@ -779,6 +774,8 @@ struct SpamMenuView: View {
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
+        // Closed, but still fading out: keys go back to the app straight away.
+        guard model.spamMenu != nil else { return false }
         switch event.keyCode {
         case 125: model.moveSpamHighlight(by: 1)
         case 126: model.moveSpamHighlight(by: -1)
@@ -808,11 +805,28 @@ struct BlockedEnvelopeIcon: View {
     }
 }
 
-/// ⌘! — reported as ⌘ with "!" (⇧1 on a US keyboard), or as the 1 key with ⇧ on layouts where ⇧1 isn't "!".
+/// Mark Spam's keys: ⌘! — reported as ⌘ with "!" (⇧1 on a US keyboard), or as the 1 key with ⇧ on layouts
+/// where ⇧1 isn't "!" — and Gmail's own "!" without ⌘.
 enum SpamShortcut {
     static func matches(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
-        guard flags.contains(.command), !flags.contains(.control), !flags.contains(.option) else { return false }
-        return event.charactersIgnoringModifiers == "!" || (event.keyCode == 18 && flags.contains(.shift))
+        guard !flags.contains(.control), !flags.contains(.option) else { return false }
+        return event.charactersIgnoringModifiers == "!" || (event.keyCode == 18 && flags == [.command, .shift])
+    }
+}
+
+/// One window-wide handler for Mark Spam, whatever has focus (list, email, web view): the row under the pointer,
+/// else the open or selected email.
+struct SpamKeyMonitor: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ListKeyMonitor(exclusive: false) { event in
+            guard model.spamMenu == nil, model.composer == nil || event.modifierFlags.contains(.command),
+                  SpamShortcut.matches(event), let key = model.spamTarget else { return false }
+            withAnimation(Motion.flow(reduceMotion)) { model.openSpamMenu(for: key) }
+            return true
+        }
     }
 }

@@ -840,6 +840,19 @@ final class AppModel {
 
     private(set) var spamMenu: SpamMenu?
 
+    /// The list row under the pointer (not observed: only read when a key is pressed).
+    @ObservationIgnored private(set) var hoveredListKey: String?
+
+    func reportListHover(_ key: String, _ inside: Bool) {
+        if inside { hoveredListKey = key } else if hoveredListKey == key { hoveredListKey = nil }
+    }
+
+    /// What ⌘! acts on: the row under the pointer (when the list is showing), else the open or selected email.
+    var spamTarget: String? {
+        if !showsListReader, let key = hoveredListKey, cachedThread(key) != nil { return key }
+        return openThread?.key ?? selectedThreadKey
+    }
+
     /// Shared free-mail providers: blocking the whole domain would block everyone on it.
     static let freeMailDomains: Set<String> = [
         "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com",

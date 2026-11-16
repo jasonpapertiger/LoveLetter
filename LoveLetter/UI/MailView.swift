@@ -70,6 +70,7 @@ struct MailView: View {
         }
         .overlay { panels }
         .overlay(alignment: .top) { SpamMenuView() }
+        .background(SpamKeyMonitor())
         // A very faint paper grain over everything, panels included (fixed to the window, ignores the mouse).
         .overlay {
             PaperGrainOverlay(strength: model.reader.paperTexture, tint: palette.grainTint, dark: model.reader.darkMode)
