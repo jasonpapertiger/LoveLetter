@@ -1896,6 +1896,21 @@ final class AppModel {
         startDelivery()
     }
 
+    /// The toast's ×: no more waiting, send it now.
+    func sendNowFromToast() { Task { await sendPendingNow() } }
+
+    /// Sends a message still in its undo window right away (the toast's ×, or quitting) and waits for it.
+    func sendPendingNow() async {
+        guard pendingSend != nil, let composer = undoSnapshot, let optimistic = pendingOptimistic else { return }
+        pendingSendTask?.cancel()
+        pendingSend = nil
+        undoSnapshot = nil
+        pendingOptimistic = nil
+        await deliver(composer, optimistic: optimistic)
+    }
+
+    var hasPendingSend: Bool { pendingSend != nil }
+
     func undoSend() {
         guard let pending = pendingSend, let snapshot = undoSnapshot else { return }
         pendingSendTask?.cancel()

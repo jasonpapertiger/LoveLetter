@@ -829,6 +829,7 @@ struct PlainTextField: NSViewRepresentable {
         var onSubmit: (() -> Void)?
         func controlTextDidChange(_ note: Notification) {
             guard let field = note.object as? NSTextField else { return }
+            field.needsDisplay = true   // the placeholder goes as soon as there's text
             onChange(field.stringValue)
         }
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -838,7 +839,24 @@ struct PlainTextField: NSViewRepresentable {
         }
     }
 
+    /// Draws the placeholder through the same text path as typed text. AppKit's own placeholder sits about a
+    /// third of a line too high in Source Serif (its top was clipped, and the caret looked misaligned with it).
+    final class HintCell: NSTextFieldCell {
+        var hint: NSAttributedString?
+
+        override func drawInterior(withFrame frame: NSRect, in view: NSView) {
+            super.drawInterior(withFrame: frame, in: view)
+            let editing = ((view as? NSTextField)?.currentEditor() as? NSTextView)?.string
+            guard let hint, (editing ?? stringValue).isEmpty else { return }
+            hint.draw(with: titleRect(forBounds: frame), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        }
+    }
+
     final class Field: NSTextField {
+        var hint: NSAttributedString? {
+            get { (cell as? HintCell)?.hint }
+            set { (cell as? HintCell)?.hint = newValue; needsDisplay = true }
+        }
         var caret: NSColor = .textColor
         var highlight: NSColor = .yellow
         var focusOnAppear = false
@@ -867,6 +885,12 @@ struct PlainTextField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Field {
         let field = Field()
+        let cell = HintCell(textCell: "")
+        cell.isEditable = true
+        cell.isSelectable = true
+        cell.isScrollable = true
+        cell.wraps = false
+        field.cell = cell
         field.isBordered = false
         field.isBezeled = false
         field.drawsBackground = false
@@ -889,9 +913,8 @@ struct PlainTextField: NSViewRepresentable {
         field.highlight = NSColor(context.environment.palette.highlight)
         field.font = font
         if let placeholder {
-            field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
-                .foregroundColor: placeholderColor, .font: font,
-            ])
+            let hint = NSAttributedString(string: placeholder, attributes: [.foregroundColor: placeholderColor, .font: font])
+            if field.hint != hint { field.hint = hint }
         }
         (field.currentEditor() as? NSTextView)?.insertionPointColor = color
         if field.currentEditor() == nil, field.stringValue != text { field.stringValue = text }

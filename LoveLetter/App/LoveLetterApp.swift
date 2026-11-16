@@ -5,6 +5,7 @@ import SwiftUI
 struct LoveLetterApp: App {
     private let container: ModelContainer
     @State private var model: AppModel
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
         #if PERF
@@ -24,6 +25,7 @@ struct LoveLetterApp: App {
         if case .stress(let count) = launch { DemoData.seedStress(container.mainContext, threads: count) }
         let model = AppModel(container: container)
         _model = State(initialValue: model)
+        AppDelegate.model = model
         #if PERF
         PerfProbe.runIfRequested(container: container, model: model)
         #endif
@@ -102,5 +104,28 @@ enum LaunchMode {
     var inMemory: Bool {
         if case .normal = self { return false }
         return true
+    }
+}
+
+/// Quitting inside a send's undo window sends it first (a few seconds at most), so nothing written is lost.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor static weak var model: AppModel?
+
+    @MainActor
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model = Self.model, model.hasPendingSend else { return .terminateNow }
+        Task { @MainActor in
+            let send = Task { await model.sendPendingNow() }
+            let limit = Task { try? await Task.sleep(for: .seconds(15)) }
+            // Whichever comes first: the send finishing, or the limit.
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await send.value }
+                group.addTask { await limit.value }
+                await group.next()
+                group.cancelAll()
+            }
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }

@@ -42,6 +42,7 @@ struct MailView: View {
                     .environment(\.readingMargin, PaneLayout.margin(forArea: windowWidth - (collapsed ? 0 : PaneLayout.sidebarSpace)))
             } else {
                 listColumn
+                    .overlay(alignment: .bottom) { ListToast().padding(.bottom, Theme.columnBottomInset) }
                     .frame(width: layout.listWidth)
                     #if DEBUG
                     .modifier(LayoutProbe.FrameLogger(name: "list"))
@@ -226,6 +227,8 @@ struct MailView: View {
             }
         }
         .animation(Motion.flow(reduceMotion), value: reading)
+        // Over the list or the open email alike (the list is hidden while an email is open).
+        .overlay(alignment: .bottom) { ListToast().padding(.bottom, Theme.columnBottomInset) }
     }
 
     private static let space = "mail"

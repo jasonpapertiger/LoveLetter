@@ -374,6 +374,64 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertFalse(thread(k)?.labelIds.contains("DRAFT") ?? true)
     }
 
+    /// The Subject placeholder sits on the same line as typed text, inside the field, focused or not (AppKit's own
+    /// placeholder drew a third of a line high in Source Serif: clipped at the top once focused).
+    func testSubjectPlaceholderIsNotClipped() throws {
+        let host = NSHostingView(rootView: MailView().environment(model))
+        host.frame = NSRect(x: 0, y: 0, width: 1100, height: 760)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        model.startNewMessage()
+        for size in [false, true] {
+            if size { model.increaseTextSize(); model.increaseTextSize() }
+            for _ in 0..<8 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+            func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
+            let field = try XCTUnwrap(all(host).compactMap { $0 as? PlainTextField.Field }.first { $0.hint?.string == "Subject" })
+            let frame = field.convert(field.bounds, to: host)
+            /// Distance from the field's top to the first ink, looking from 14pt above it (the old placeholder rose
+            /// ~10pt above; the Cc row sits ~30pt above) to its bottom.
+            func inkTop() -> CGFloat? {
+                host.layoutSubtreeIfNeeded()
+                let area = NSRect(x: frame.minX, y: frame.minY - 14, width: frame.width * 0.5, height: frame.height + 14)
+                guard let rep = host.bitmapImageRepForCachingDisplay(in: area) else { return nil }
+                host.cacheDisplay(in: area, to: rep)
+                let bg = rep.colorAt(x: rep.pixelsWide - 1, y: rep.pixelsHigh - 1)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 1
+                let scale = CGFloat(rep.pixelsHigh) / area.height
+                for y in 0..<rep.pixelsHigh {
+                    for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
+                        let b = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.brightnessComponent ?? bg
+                        if abs(b - bg) > 0.2 { return CGFloat(y) / scale - 14 }
+                    }
+                }
+                return nil
+            }
+            window.makeFirstResponder(nil)
+            let unfocused = try XCTUnwrap(inkTop(), "the placeholder is drawn")
+            window.makeFirstResponder(field)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            let focused = try XCTUnwrap(inkTop())
+            XCTAssertGreaterThan(unfocused, 1, "the placeholder starts inside the field, not above it (size \(field.font?.pointSize ?? 0))")
+            XCTAssertEqual(focused, unfocused, accuracy: 1, "focusing doesn't move or clip it")
+        }
+    }
+
+    func testEverySendShowsMessageSentWithUndo() async {
+        model.showThread(key("demo-1"))
+        model.startComposer(.reply)
+        model.setComposerBody(RichText(runs: [.init(text: "Sounds good.")]))
+        model.sendComposer()
+        XCTAssertNotNil(model.pendingSend, "a reply shows the toast too, not only a new message")
+        model.undoSend()
+        XCTAssertNil(model.pendingSend)
+        XCTAssertNotNil(model.composer, "undo brings the reply back")
+        model.sendComposer()
+        await model.sendPendingNow()                      // the toast's ×, or quitting
+        XCTAssertNil(model.pendingSend)
+        XCTAssertTrue(thread(key("demo-1"))?.lastFromMe ?? false, "sent")
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)

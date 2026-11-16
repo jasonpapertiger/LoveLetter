@@ -135,7 +135,6 @@ struct ThreadListView: View {
                 .transition(.opacity)
             }
         }
-        .overlay(alignment: .bottom) { ListToast().padding(.bottom, Theme.columnBottomInset) }
         .animation(Motion.gentle(reduceMotion), value: threads.isEmpty)
         .background(ListKeyMonitor { handleKey($0) })
         .background(SwipeScrollMonitor(controller: swipe) { key, edge in commitSwipe(key, edge) })
@@ -268,12 +267,20 @@ struct ListToast: View {
                         .buttonStyle(QuietTextButtonStyle(emphasized: true))
                 }
                 .id("triage-\(pending.threadKey)")
-            } else if let pending = model.pendingSend, pending.threadKey == Composer.newMessageKey {
+            } else if model.pendingSend != nil {
+                // New message, reply or draft: "Message sent · Undo ×" for the undo window (× sends it now).
                 HStack(spacing: 6) {
-                    Text("Sent").foregroundStyle(palette.muted)
+                    Text("Message sent").foregroundStyle(palette.fg)
                     Text("\u{00B7}").foregroundStyle(palette.muted)
                     Button("Undo") { withAnimation(Motion.flow(reduceMotion)) { model.undoSend() } }
                         .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                    Button { withAnimation(Motion.flow(reduceMotion)) { model.sendNowFromToast() } } label: {
+                        Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
+                    }
+                    .buttonStyle(QuietTextButtonStyle())
+                    .padding(.leading, 4)
+                    .help("Send now")
+                    .accessibilityLabel("Send now")
                 }
             } else if let error = model.lastError {
                 HStack(spacing: 6) {
@@ -301,9 +308,8 @@ struct ListToast: View {
         .allowsHitTesting(!isEmpty && (model.listNote == nil || model.lastError != nil))
     }
 
-    private var sentNew: Bool { model.pendingSend?.threadKey == Composer.newMessageKey }
     private var isEmpty: Bool {
-        model.pendingTriage == nil && model.listNote == nil && !sentNew && model.lastError == nil
+        model.pendingTriage == nil && model.listNote == nil && model.pendingSend == nil && model.lastError == nil
     }
 
 }
