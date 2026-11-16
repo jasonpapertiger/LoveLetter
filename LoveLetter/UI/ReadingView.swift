@@ -146,7 +146,8 @@ struct ReadingColumn: View {
             }
             .frame(maxWidth: Theme.readingColumnWidth, alignment: .leading)
             .padding(.horizontal, readingMargin)
-            .padding(.top, Theme.readingMessageSpacing - Theme.subjectHeaderBottomSpacing)
+            .padding(.top, Theme.readingMessageSpacing - Theme.subjectHeaderBottomSpacing
+                     + (model.showsAvatars ? Theme.readingAvatarOverhang : 0))
             // With a composer open, the scroll anchor below it supplies the bottom room instead.
             .padding(.bottom, model.composer?.threadKey == thread.key ? 0 : Theme.readingBottomMargin)
             .frame(maxWidth: .infinity)
@@ -250,7 +251,8 @@ struct MessageView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // The name and the "to …" line open the details; anywhere else on the header closes the message.
-            HStack(alignment: .top, spacing: Theme.readingAvatarGap) {
+            // The avatar centres on the name's line (its baseline guide), not on the whole header.
+            HStack(alignment: .firstTextBaseline, spacing: Theme.readingAvatarGap) {
             if model.showsAvatars {
                 SenderAvatar(name: message.from, size: Theme.readingAvatarSize)
             }

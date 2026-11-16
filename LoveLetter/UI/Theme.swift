@@ -419,11 +419,15 @@ enum Theme {
     static let flatRowInset: CGFloat = 14
     static let flatRowHeight: CGFloat = 48
     static let flatSenderWidth: CGFloat = 200
-    /// Sender avatars: round initials left of the name. 30pt in the list and on cards, 40pt on an open email.
+    /// Sender avatars: round initials left of the name. 30pt in the list, 25pt on cards, 35pt on an open email (centred on the name).
     static let avatarSize: CGFloat = 30
-    static let readingAvatarSize: CGFloat = 40
+    static let cardAvatarSize: CGFloat = 25
+    static let readingAvatarSize: CGFloat = 35
     static let avatarGap: CGFloat = 10
     static let readingAvatarGap: CGFloat = 12
+    /// How far the open email's avatar rises above the sender's name line (it centres on the name). The conversation
+    /// starts this much lower, so the avatar stays clear of the fade under the subject.
+    static let readingAvatarOverhang: CGFloat = 10
     /// Thread list: the date in a fixed right-aligned column (fits "10:28 AM", ~54pt), the star in its own slot beside it.
     static let listDateColumn: CGFloat = 56
     static let listStarColumn: CGFloat = 12

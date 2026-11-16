@@ -427,7 +427,7 @@ struct ThreadRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if model.showsAvatars {
-                        SenderAvatar(name: avatarName).padding(.trailing, Theme.avatarGap - 8)
+                        SenderAvatar(name: avatarName, size: Theme.cardAvatarSize).padding(.trailing, Theme.avatarGap - 8)
                     }
                     Text(thread.participants.isEmpty ? " " : thread.participants)
                         .font(thread.isUnread ? Theme.listSenderUnread : Theme.listSender)
@@ -578,7 +578,7 @@ struct MailboxHeading: View {
                     .transition(.opacity)
             }
             Spacer(minLength: 0)
-            if model.isTrashOpen, model.listCount > 0 { EmptyTrashButton().transition(.opacity) }
+            if model.emptiableFolderOpen != nil, model.listCount > 0 { EmptyTrashButton().transition(.opacity) }
         }
         // The subject's first line box, lifted so the heading's baseline lands on the subject's.
         .frame(height: size * Theme.readingSubjectLineHeight)
@@ -608,16 +608,18 @@ struct MailboxHeading: View {
 
 // MARK: - Trash confirmations
 
-/// "Empty Trash": a quiet text action, pinned at the top of the Trash list.
+/// "Empty Trash" / "Empty Spam": a quiet text action, pinned at the top of that list.
 struct EmptyTrashButton: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button("Empty Trash") { withAnimation(Motion.flow(reduceMotion)) { model.requestEmptyTrash() } }
+        let label = model.emptiableFolderOpen ?? "TRASH"
+        let name = label == "SPAM" ? "Spam" : "Trash"
+        Button("Empty \(name)") { withAnimation(Motion.flow(reduceMotion)) { model.requestEmpty(label) } }
             .buttonStyle(QuietTextButtonStyle())
             .disabled(model.emptyTrashRequest != nil || model.emptyTrashProgress != nil || model.emptyTrashFinished)
-            .help("Permanently delete everything in Trash")
+            .help("Permanently delete everything in \(name)")
     }
 }
 
@@ -626,7 +628,7 @@ struct TrashActionLine: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if model.isTrashOpen, model.listCount > 0, model.layout == .sideBySide {
+        if model.emptiableFolderOpen != nil, model.listCount > 0, model.layout == .sideBySide {
             HStack { Spacer(minLength: 0); EmptyTrashButton() }
                 .padding(.horizontal, Theme.cardInset + 2)
                 .padding(.bottom, 8)
@@ -679,7 +681,7 @@ struct TrashConfirmCard: View {
                 .contentTransition(.numericText())
                 .animation(Motion.gentle(reduceMotion), value: done)
         case .emptied:
-            Text("Trash is empty").font(serif).foregroundStyle(palette.fg)
+            Text("\(model.emptyingFolderName) is empty").font(serif).foregroundStyle(palette.fg)
         }
     }
 

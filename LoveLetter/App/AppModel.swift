@@ -650,7 +650,8 @@ final class AppModel {
             // In Spam, E is Not Spam (back to the Inbox).
             case .archive where spam: return .notSpam
             case .archive: return trashed ? .restore : (labels.contains("INBOX") ? .archive : .moveToInbox)
-            case .delete: return trashed ? .deleteForever : .trash
+            // In Trash or Spam, # deletes for good (after asking).
+            case .delete: return trashed || spam ? .deleteForever : .trash
             }
         }
 
@@ -734,10 +735,14 @@ final class AppModel {
 
     func cancelDeleteForever() { deleteForeverRequest = nil }
 
-    // MARK: Empty Trash
+    // MARK: Empty Trash / Empty Spam
 
-    /// "Permanently delete N emails?" waiting for a yes: the count (Gmail's whole Trash, not just what's synced).
+    /// "Permanently delete N emails?" waiting for a yes: the count (Gmail's whole Trash or Spam, not just what's synced).
     private(set) var emptyTrashRequest: Int?
+    /// The folder being emptied: "TRASH" or "SPAM".
+    private(set) var emptyingLabel = "TRASH"
+    /// "Trash" or "Spam", for the button, the question and "… is empty".
+    var emptyingFolderName: String { emptyingLabel == "SPAM" ? "Spam" : "Trash" }
     /// While emptying: "Deleting 300 of 1,200".
     private(set) var emptyTrashProgress: (done: Int, total: Int)?
     /// "Trash is empty", shown briefly in the panel before it folds away.
@@ -746,6 +751,12 @@ final class AppModel {
     /// Trash is the open list (not a search over it).
     var isTrashOpen: Bool { selection?.labelId == "TRASH" && !isSearchActive }
 
+    /// Trash or Spam is the open list: the folder an Empty button can clear (nil otherwise).
+    var emptiableFolderOpen: String? {
+        guard !isSearchActive, let label = selection?.labelId, label == "TRASH" || label == "SPAM" else { return nil }
+        return label
+    }
+
     /// The accounts the open Trash covers (one, or all of them in All accounts).
     private var trashAccounts: [String] {
         if let email = selection?.accountEmail { return [email] }
@@ -753,29 +764,38 @@ final class AppModel {
     }
 
     /// Counts what's in Trash (from Gmail for real accounts), then asks.
-    func requestEmptyTrash() {
+    func requestEmptyTrash() { requestEmpty("TRASH") }
+
+    /// Counts what's in Spam, then asks.
+    func requestEmptySpam() { requestEmpty("SPAM") }
+
+    /// Counts what's in Trash or Spam (from Gmail for real accounts), then asks.
+    func requestEmpty(_ label: String) {
+        emptyingLabel = label
+        let name = emptyingFolderName
         Task {
             var total = 0
             for email in trashAccounts {
                 if DemoData.isDemo(email) {
-                    let token = MailThread.token("TRASH")
+                    let token = MailThread.token(label)
                     total += (try? context.fetchCount(FetchDescriptor<MailThread>(predicate: #Predicate {
                         $0.accountEmail == email && $0.labelTokens.contains(token) }))) ?? 0
-                } else if let label = try? await GmailClient(email: email).label(id: "TRASH") {
-                    total += label.messagesTotal ?? 0
+                } else if let info = try? await GmailClient(email: email).label(id: label) {
+                    total += info.messagesTotal ?? 0
                 }
             }
-            if total == 0 { showListNote("Trash is already empty") } else { emptyTrashRequest = total }
+            if total == 0 { showListNote("\(name) is already empty") } else { emptyTrashRequest = total }
         }
     }
 
     func cancelEmptyTrash() { emptyTrashRequest = nil }
 
-    /// Deletes everything in Trash for good: Gmail in batches of up to 1000 (asking once for full mail access),
-    /// then the local copies. Demo accounts just clear locally.
+    /// Deletes everything in Trash (or Spam) for good: Gmail in batches of up to 1000 (asking once for full mail
+    /// access), then the local copies. Demo accounts just clear locally.
     func confirmEmptyTrash() {
         guard let total = emptyTrashRequest else { return }
         emptyTrashRequest = nil
+        let label = emptyingLabel, name = emptyingFolderName
         Task {
             var done = 0
             emptyTrashProgress = (0, total)
@@ -788,7 +808,7 @@ final class AppModel {
                         var ids: [String] = []
                         var page: String?
                         repeat {
-                            let list = try await client.listMessageIds(query: "in:trash", pageToken: page)
+                            let list = try await client.listMessageIds(query: "in:\(label.lowercased())", pageToken: page)
                             ids += (list.messages ?? []).map(\.id)
                             page = list.nextPageToken
                         } while page != nil
@@ -799,11 +819,11 @@ final class AppModel {
                             emptyTrashProgress = (min(done, total), total)
                         }
                     } catch {
-                        report("Couldn\u{2019}t empty Trash", error, retry: false)
+                        report("Couldn\u{2019}t empty \(name)", error, retry: false)
                         return
                     }
                 }
-                let token = MailThread.token("TRASH")
+                let token = MailThread.token(label)
                 let trashed = (try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate {
                     $0.accountEmail == email && $0.labelTokens.contains(token) }))) ?? []
                 if let key = selectedThreadKey, trashed.contains(where: { $0.key == key }) { closeThread() }
