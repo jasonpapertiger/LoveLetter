@@ -632,7 +632,7 @@ struct MailboxHeading: View {
         guard !model.isSearchActive else { return model.listCount }
         let account = model.selection?.accountEmail
         switch model.selection?.labelId {
-        case "INBOX": return max(0, AppModel.inboxUnread(labels, account: account) - model.unreadPitches(account: account))
+        case "INBOX": return model.inboxUnreadShown(labels, account: account)
         case LabelCatalog.pitches: return model.unreadPitches(account: account)
         default: return model.listCount
         }
@@ -917,7 +917,7 @@ struct InboxTabs: View {
     var body: some View {
         let account = model.selection?.accountEmail
         let pitches = model.unreadPitches(account: account)
-        let inbox = max(0, AppModel.inboxUnread(labels, account: account) - pitches)
+        let inbox = model.inboxUnreadShown(labels, account: account)
         HStack(alignment: .firstTextBaseline, spacing: Theme.inboxTabGap) {
             tab("Inbox", id: "INBOX", count: inbox)
             tab("Pitches", id: LabelCatalog.pitches, count: pitches)

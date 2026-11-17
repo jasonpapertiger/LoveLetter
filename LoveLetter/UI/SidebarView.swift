@@ -64,7 +64,7 @@ struct SidebarView: View {
     /// Inbox: unread, less the pitches sorted out of it. Pitches: its unread. Others: none.
     private func count(_ labelId: String, account: String?) -> Int {
         switch labelId {
-        case "INBOX": max(0, AppModel.inboxUnread(labels, account: account) - model.unreadPitches(account: account))
+        case "INBOX": model.inboxUnreadShown(labels, account: account)
         case LabelCatalog.pitches: model.unreadPitches(account: account)
         default: 0
         }
@@ -170,7 +170,7 @@ struct DockBadge: View {
     @Query private var labels: [MailLabel]
 
     var body: some View {
-        let badge = AppModel.dockBadge(unread: max(0, AppModel.inboxUnread(labels) - model.unreadPitches()),
+        let badge = AppModel.dockBadge(unread: model.inboxUnreadShown(labels),
                                        enabled: model.showsDockBadge)
         Color.clear
             .frame(width: 0, height: 0)

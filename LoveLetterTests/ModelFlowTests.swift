@@ -285,7 +285,7 @@ final class ModelFlowTests: XCTestCase {
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = host
         window.orderFront(nil)
-        defer { window.orderOut(nil) }
+        defer { window.orderOut(nil); window.contentView = nil }
         for _ in 0..<5 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
         XCTAssertNil(model.openThread)
         XCTAssertNil(model.selectedThreadKey)
@@ -383,7 +383,7 @@ final class ModelFlowTests: XCTestCase {
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = host
         window.orderFront(nil)
-        defer { window.orderOut(nil) }
+        defer { window.orderOut(nil); window.contentView = nil }
         model.startNewMessage()
         for size in [false, true] {
             if size { model.increaseTextSize(); model.increaseTextSize() }
@@ -574,6 +574,76 @@ final class ModelFlowTests: XCTestCase {
         model.select(.unifiedInbox)
         model.setSortsPitches(false)
         XCTAssertFalse(model.showsInboxTabs, "no Pitches tab when the feature is off")
+    }
+
+    /// Sets every Inbox conversation read except `keep`, and Gmail's counts to match.
+    private func onlyUnread(_ keep: [String]) throws {
+        let ctx = container.mainContext
+        for thread in try ctx.fetch(FetchDescriptor<MailThread>()) where thread.labelIds.contains("INBOX") {
+            let unread = keep.contains(thread.key)
+            if thread.isUnread != unread {
+                thread.setLabels(unread ? thread.labelIds + ["UNREAD"] : thread.labelIds.filter { $0 != "UNREAD" })
+            }
+        }
+        for label in try ctx.fetch(FetchDescriptor<MailLabel>()) where label.labelId == "INBOX" {
+            label.unreadCount = keep.filter { $0.hasPrefix(label.accountEmail + "|") }.count
+        }
+        try ctx.save()
+    }
+
+    private func shownInbox(_ account: String? = nil) throws -> Int {
+        model.inboxUnreadShown(try container.mainContext.fetch(FetchDescriptor<MailLabel>()), account: account)
+    }
+
+    func testAPitchAloneLeavesNoInboxNumber() async throws {
+        model.sortsPitchesInTests = true
+        model.sortPitches()
+        await wait(400)
+        try onlyUnread([key("demo-25")])                  // one unread pitch, nothing else new
+        XCTAssertTrue(model.isPitch(key("demo-25")))
+        XCTAssertEqual(try shownInbox(), 0, "no Inbox number")
+        XCTAssertNil(AppModel.dockBadge(unread: try shownInbox(), enabled: true), "no Dock badge")
+        XCTAssertEqual(model.unreadPitches(), 1, "Pitches keeps its own")
+        try onlyUnread([key("demo-25"), key("demo-1")])
+        XCTAssertEqual(try shownInbox(), 1, "a real new email counts")
+    }
+
+    func testUnsortedMailDoesNotCountYet() throws {
+        try onlyUnread([key("demo-1")])                   // sorting hasn't run in this test
+        XCTAssertEqual(try shownInbox(), 0, "not counted until it's known not to be a pitch")
+        model.setPitch(key("demo-1"), false)
+        XCTAssertEqual(try shownInbox(), 1)
+    }
+
+    func testDeletingAnUnreadPitchKeepsCountsRightThroughASync() async throws {
+        model.sortsPitchesInTests = true
+        model.sortPitches()
+        await wait(400)
+        try onlyUnread([key("demo-25"), key("demo-1")])
+        model.setPitch(key("demo-1"), false)
+        XCTAssertEqual(try shownInbox(DemoData.personal), 1)
+        model.triage(.delete, key("demo-25"), next: nil)  // delete the unread pitch
+        XCTAssertEqual(model.unreadPitches(), 0)
+        XCTAssertEqual(try shownInbox(DemoData.personal), 1, "the Inbox number doesn't move")
+        // A sync inside the undo window brings Gmail's count, which hasn't heard of the delete yet.
+        let inbox = try XCTUnwrap(container.mainContext.fetch(FetchDescriptor<MailLabel>()).first {
+            $0.accountEmail == DemoData.personal && $0.labelId == "INBOX" })
+        inbox.unreadCount = 2
+        model.reapplyPendingToCounts(account: DemoData.personal)
+        XCTAssertEqual(try shownInbox(DemoData.personal), 1, "the waiting delete is applied to the fresh count")
+        model.undoTriage()
+        XCTAssertEqual(model.unreadPitches(), 1, "undo: the pitch is back")
+        XCTAssertEqual(try shownInbox(DemoData.personal), 1)
+    }
+
+    func testArchivingUnreadInboxMailAndUndo() throws {
+        try onlyUnread([key("demo-1")])
+        model.setPitch(key("demo-1"), false)
+        XCTAssertEqual(try shownInbox(), 1)
+        model.triage(.archive, key("demo-1"), next: nil)
+        XCTAssertEqual(try shownInbox(), 0)
+        model.undoTriage()
+        XCTAssertEqual(try shownInbox(), 1)
     }
 
     func testMarkSpamAndBlockDomain() async {

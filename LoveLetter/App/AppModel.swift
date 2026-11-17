@@ -217,6 +217,7 @@ final class AppModel {
             if DemoData.isDemo(email) { continue }
             do {
                 try await sync.syncLabels(for: email)
+                reapplyPendingToCounts(account: email)
                 if checkedSenderNames.insert(email).inserted { await syncSenderName(for: email) }
                 switch LabelCatalog.gmailRequest(for: target.labelId) {
                 case .label(let label)?:
@@ -1106,13 +1107,35 @@ final class AppModel {
         pendingTriage = nil
         let wasInInbox = thread.labelIds.contains("INBOX"), backInInbox = pending.previousLabels.contains("INBOX")
         thread.setLabels(pending.previousLabels)
-        // A sync during the window already brought the server's count (which never saw the change).
-        if !syncedDuringTriage {
-            adjustInboxUnread(thread, adding: !wasInInbox && backInInbox && thread.isUnread,
-                              removing: wasInInbox && !backInInbox && thread.isUnread)
-        }
+        // Counts always carry the waiting change (a sync re-applies it), so undo always takes it back.
+        adjustInboxUnread(thread, adding: !wasInInbox && backInInbox && thread.isUnread,
+                          removing: wasInInbox && !backInInbox && thread.isUnread)
         try? context.save()
         if pending.wasOpen { showThread(pending.threadKey) }
+    }
+
+    /// A sync brings Gmail's unread count, which hasn't heard of a delete/archive still in its undo window. The
+    /// change shows here already, so it's applied to the fresh count again (one count, always matching the list).
+    func reapplyPendingToCounts(account email: String) {
+        guard let pending = pendingTriage, let thread = cachedThread(pending.threadKey),
+              thread.accountEmail == email, thread.isUnread else { return }
+        let wasInInbox = pending.previousLabels.contains("INBOX"), inInbox = thread.labelIds.contains("INBOX")
+        adjustInboxUnread(thread, adding: !wasInInbox && inInbox, removing: wasInInbox && !inInbox)
+    }
+
+    /// Once Gmail has the change, its own Inbox count is read again so the two can't drift.
+    private func reconcileInboxCount(_ email: String) {
+        guard !DemoData.isDemo(email) else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            guard pendingTriage == nil, let label = try? await GmailClient(email: email).label(id: "INBOX"),
+                  let unread = label.threadsUnread else { return }
+            let key = MailLabel.key(email, "INBOX")
+            guard let inbox = try? context.fetch(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == key })).first,
+                  inbox.unreadCount != unread else { return }
+            inbox.unreadCount = unread
+            try? context.save()
+        }
     }
 
     static let savedTriageKey = "PendingTriageAtQuit"
@@ -1140,7 +1163,7 @@ final class AppModel {
         if let block = pending.block { blockSender(block, account: thread.accountEmail) }
         guard !DemoData.isDemo(thread.accountEmail) else { return }
         let client = GmailClient(email: thread.accountEmail)
-        let id = thread.threadId
+        let id = thread.threadId, email = thread.accountEmail
         let key = pending.threadKey
         Task {
             do {
@@ -1155,6 +1178,7 @@ final class AppModel {
                 case .spam: try await client.modifyThread(id: id, add: ["SPAM"], remove: ["INBOX"])
                 case .notSpam: try await client.modifyThread(id: id, add: ["INBOX"], remove: ["SPAM"])
                 }
+                reconcileInboxCount(email)
             } catch {
                 // Put it back where it was (re-fetched: it may have been removed meanwhile).
                 guard let thread = cachedThread(key) else { return }
@@ -1684,6 +1708,25 @@ final class AppModel {
 
     func isPitch(_ key: String) -> Bool { sortsPitches && pitchKeys.contains(key) }
 
+    /// The Inbox's number, everywhere it shows (sidebar, tab, Dock): Gmail's unread count, less unread pitches and
+    /// unread mail not sorted yet (so a pitch never flashes in it before it's sorted). Just pitches: no number.
+    func inboxUnreadShown(_ labels: [MailLabel], account: String? = nil) -> Int {
+        max(0, Self.inboxUnread(labels, account: account) - unreadPitches(account: account) - unreadUnsorted(account: account))
+    }
+
+    /// Unread Inbox conversations still waiting to be sorted.
+    func unreadUnsorted(account: String? = nil) -> Int {
+        _ = dataVersion
+        guard sortsPitches else { return 0 }
+        let token = MailThread.token("INBOX")
+        let unread = (try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate {
+            $0.isUnread && $0.labelTokens.contains(token) }))) ?? []
+        return unread.filter { (account == nil || $0.accountEmail == account) && pitchVerdictsKnown[$0.key] == nil }.count
+    }
+
+    /// Which conversations have been sorted (observed, so the count follows as sorting goes).
+    private(set) var pitchVerdictsKnown: [String: Bool] = [:]
+
     /// Unread pitches (they come off the Inbox's count): one account's, or all.
     func unreadPitches(account: String? = nil) -> Int {
         _ = dataVersion
@@ -1696,6 +1739,8 @@ final class AppModel {
     private func refreshPitchKeys() {
         let keys = Set(pitchBook.verdicts.filter { $0.value.isPitch }.keys)
         if keys != pitchKeys { pitchKeys = keys }
+        let known = pitchBook.verdicts.mapValues(\.isPitch)
+        if known != pitchVerdictsKnown { pitchVerdictsKnown = known }
     }
 
     /// Looks at Inbox conversations not seen yet, in the background, one at a time. First contacts only: a
