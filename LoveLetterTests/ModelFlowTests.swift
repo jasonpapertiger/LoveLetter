@@ -551,6 +551,25 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertFalse(model.isPitch(key("demo-26", DemoData.work)), "off in Settings: nothing is sorted out")
     }
 
+    func testInboxAndPitchesTabs() {
+        model.select(.unifiedInbox)
+        XCTAssertTrue(model.showsInboxTabs)
+        model.switchInboxTab(to: LabelCatalog.pitches)    // a click, or Tab
+        XCTAssertEqual(model.selection, .unified(labelId: LabelCatalog.pitches))
+        XCTAssertEqual(model.tabDirection, 1, "slides in from the right")
+        model.switchInboxTab(to: "INBOX")                 // ⇧Tab
+        XCTAssertEqual(model.tabDirection, -1)
+        model.select(.account(email: DemoData.work, labelId: "INBOX"))
+        model.switchInboxTab(to: LabelCatalog.pitches)
+        XCTAssertEqual(model.selection, .account(email: DemoData.work, labelId: LabelCatalog.pitches), "same account")
+        model.select(.unified(labelId: "STARRED"))
+        XCTAssertFalse(model.showsInboxTabs, "only on Inbox and Pitches")
+        XCTAssertEqual(model.tabDirection, 0, "a sidebar move isn't a tab switch")
+        model.select(.unifiedInbox)
+        model.setSortsPitches(false)
+        XCTAssertFalse(model.showsInboxTabs, "no Pitches tab when the feature is off")
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)

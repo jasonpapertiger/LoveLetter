@@ -471,6 +471,10 @@ enum Theme {
     static let cardInset: CGFloat = 14
     /// Small centred popups (Mark Spam, the Trash card): their width.
     static let popupWidth: CGFloat = 420
+    /// Inbox / Pitches tabs: the space between them, the dimmed tab, and their size above the cards.
+    static let inboxTabGap: CGFloat = 26
+    static let inactiveTabOpacity: Double = 0.38
+    static let inboxTabsCardSize: Double = 19
     /// A draft's words read a little quieter than sent mail.
     static let draftBodyOpacity: Double = 0.72
     static let cardGap: CGFloat = 12
@@ -564,6 +568,14 @@ enum Motion {
         reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97))
     }
     /// Content appearing in a column (a new message, the composer): fade in with a slight drop.
+    /// Switching Inbox ⇄ Pitches: the new list fades in from the side of its tab, the old one fades out the other way.
+    static func tabSwitch(_ direction: Int, _ reduceMotion: Bool) -> AnyTransition {
+        guard direction != 0, !reduceMotion else { return .opacity }
+        let shift = CGFloat(direction) * 28
+        return .asymmetric(insertion: .opacity.combined(with: .offset(x: shift)),
+                           removal: .opacity.combined(with: .offset(x: -shift)))
+    }
+
     static func insertion(_ reduceMotion: Bool) -> AnyTransition {
         reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8))
     }

@@ -256,6 +256,8 @@ final class AppModel {
     func select(_ mailbox: Mailbox?) {
         if searchQuery != nil { closeSearch() }
         guard mailbox != selection else { return }
+        let tabs: Set<String> = ["INBOX", LabelCatalog.pitches]
+        if !(tabs.contains(selection?.labelId ?? "") && tabs.contains(mailbox?.labelId ?? "")) { tabDirection = 0 }
         selection = mailbox
         closeThread()
         Task { await refresh() }
@@ -1661,6 +1663,24 @@ final class AppModel {
 
     /// Tests: stop sorting before the store closes.
     func stopBackgroundWork() { pitchTask?.cancel(); pitchTask = nil }
+
+    /// Inbox or Pitches is open, and Pitches is on: the list's top shows the two as tabs.
+    var showsInboxTabs: Bool {
+        sortsPitches && !isSearchActive && ["INBOX", LabelCatalog.pitches].contains(selection?.labelId ?? "")
+    }
+
+    /// Which way the last tab switch went (1: towards Pitches, -1: back to the Inbox, 0: not a tab switch).
+    private(set) var tabDirection = 0
+
+    /// Inbox ⇄ Pitches, for the same account (or all accounts).
+    func switchInboxTab(to labelId: String) {
+        guard let current = selection, current.labelId != labelId else { return }
+        tabDirection = labelId == LabelCatalog.pitches ? 1 : -1
+        switch current {
+        case .unified: select(.unified(labelId: labelId))
+        case .account(let email, _): select(.account(email: email, labelId: labelId))
+        }
+    }
 
     func isPitch(_ key: String) -> Bool { sortsPitches && pitchKeys.contains(key) }
 

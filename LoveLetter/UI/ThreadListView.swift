@@ -224,6 +224,11 @@ struct ThreadListView: View {
         case (_, "u"):
             guard let target else { return true }
             withAnimation(Motion.gentle(reduceMotion)) { model.toggleUnread(target) }
+        case (48, _) where model.showsInboxTabs:
+            // Tab / ⇧Tab: Inbox ⇄ Pitches.
+            withAnimation(Motion.flow(reduceMotion)) {
+                model.switchInboxTab(to: event.modifierFlags.contains(.shift) ? "INBOX" : LabelCatalog.pitches)
+            }
         case (_, "P") where model.sortsPitches:
             // ⇧P: Move to Pitches / Not a pitch (the sender is remembered).
             guard let target else { return true }
@@ -590,11 +595,15 @@ struct MailboxHeading: View {
     var body: some View {
         let size = model.reader.bodySize * Theme.readingSubjectScale
         HStack(alignment: .firstTextBaseline, spacing: Theme.headingCountGap) {
+            if model.showsInboxTabs {
+                InboxTabs(size: size * Theme.mailboxHeadingScale)
+            } else {
             Text(model.mailboxTitle)
                 .font(Theme.bodySerif(size: size * Theme.mailboxHeadingScale, weight: Theme.readingSubjectWeight))
                 .foregroundStyle(palette.fg)
                 .lineLimit(1)
-            if headingCount > 0 {
+            }
+            if !model.showsInboxTabs, headingCount > 0 {
                 Text("\(headingCount)")
                     .font(Theme.caption.monospacedDigit())
                     .foregroundStyle(palette.muted.opacity(Theme.headingCountOpacity))
@@ -846,6 +855,68 @@ struct SpamKeyMonitor: View {
                   SpamShortcut.matches(event), let key = model.spamTarget else { return false }
             withAnimation(Motion.flow(reduceMotion)) { model.openSpamMenu(for: key) }
             return true
+        }
+    }
+}
+
+/// "Inbox 9   Pitches 3": the open tab at full strength with its count small and muted after it; the other dimmed.
+/// Same baseline, no underline or pill. Clicking (or Tab / ⇧Tab) switches.
+struct InboxTabs: View {
+    let size: Double
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Query private var labels: [MailLabel]
+
+    var body: some View {
+        let account = model.selection?.accountEmail
+        let pitches = model.unreadPitches(account: account)
+        let inbox = max(0, AppModel.inboxUnread(labels, account: account) - pitches)
+        HStack(alignment: .firstTextBaseline, spacing: Theme.inboxTabGap) {
+            tab("Inbox", id: "INBOX", count: inbox)
+            tab("Pitches", id: LabelCatalog.pitches, count: pitches)
+        }
+        .animation(Motion.gentle(reduceMotion), value: model.selection)
+    }
+
+    private func tab(_ title: String, id: String, count: Int) -> some View {
+        let active = model.selection?.labelId == id
+        return Button {
+            withAnimation(Motion.flow(reduceMotion)) { model.switchInboxTab(to: id) }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.headingCountGap) {
+                Text(title)
+                    .font(Theme.bodySerif(size: size, weight: Theme.readingSubjectWeight))
+                    .foregroundStyle(palette.fg)
+                if count > 0 {
+                    Text("\(count)")
+                        .font(Theme.caption.monospacedDigit())
+                        .foregroundStyle(palette.muted.opacity(Theme.headingCountOpacity))
+                        .contentTransition(.numericText())
+                }
+            }
+            .opacity(active ? 1 : Theme.inactiveTabOpacity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .help(id == "INBOX" ? "Inbox (\u{21E7}Tab)" : "Cold pitches, sorted on this Mac (Tab)")
+        .accessibilityAddTraits(active ? [.isSelected, .isHeader] : [])
+        .animation(Motion.gentle(reduceMotion), value: count)
+    }
+}
+
+/// Side by side: the same tabs above the first card, pinned while the cards scroll.
+struct InboxTabsLine: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.layout == .sideBySide, model.showsInboxTabs {
+            InboxTabs(size: Theme.inboxTabsCardSize)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.cardInset + 6)
+                .padding(.bottom, 10)
+                .transition(.opacity)
         }
     }
 }

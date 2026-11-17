@@ -13,11 +13,12 @@ struct SidebarView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 section(id: "unified", title: "All accounts") {
-                    ForEach(Array(LabelCatalog.unifiedLabels.filter { $0 != LabelCatalog.pitches || model.sortsPitches }
+                    ForEach(Array(LabelCatalog.unifiedLabels.filter { $0 != LabelCatalog.pitches }
                         .enumerated()), id: \.element) { index, id in
                         SidebarRow(title: LabelCatalog.displayName(for: id, fallback: id),
                                    count: count(id, account: nil),
-                                   isSelected: model.selection == .unified(labelId: id)) {
+                                   isSelected: model.selection == .unified(labelId: id)
+                                    || (id == "INBOX" && model.selection == .unified(labelId: LabelCatalog.pitches))) {
                             model.select(.unified(labelId: id))
                         }
                         .revealRow(index: index)
@@ -27,12 +28,14 @@ struct SidebarView: View {
                 ForEach(accounts) { account in
                     section(id: account.email, title: account.email, needsReauth: account.needsReauth) {
                         ForEach(Array(LabelCatalog.sorted(labels.filter {
-                            $0.accountEmail == account.email && ($0.labelId != LabelCatalog.pitches || model.sortsPitches)
+                            $0.accountEmail == account.email && $0.labelId != LabelCatalog.pitches
                         }).enumerated()), id: \.element.key) { index, label in
                             let mailbox = Mailbox.account(email: account.email, labelId: label.labelId)
                             SidebarRow(title: label.name,
                                        count: count(label.labelId, account: account.email),
-                                       isSelected: model.selection == mailbox) {
+                                       isSelected: model.selection == mailbox
+                                        || (label.labelId == "INBOX"
+                                            && model.selection == .account(email: account.email, labelId: LabelCatalog.pitches))) {
                                 model.select(mailbox)
                             }
                             .revealRow(index: index)

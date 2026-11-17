@@ -171,6 +171,7 @@ struct MailView: View {
             }
             // List layout only: the mailbox's name, pinned while the rows scroll under it.
             if model.layout == .list { MailboxHeading() }
+            InboxTabsLine()
             TrashActionLine()
             if model.searchQuery != nil {
                 SearchLine()
@@ -186,7 +187,7 @@ struct MailView: View {
                 } else if let mailbox = model.selection {
                     ThreadListView(mailbox: mailbox, limit: listLimit) { listLimit += Theme.listPageSize }
                         .id(mailbox)
-                        .transition(.opacity)
+                        .transition(Motion.tabSwitch(model.tabDirection, reduceMotion))
                 } else {
                     Color.clear
                 }
