@@ -24,7 +24,8 @@ struct ThreadListView: View {
         self.limit = limit
         self.labelId = mailbox.labelId
         self.onReachEnd = onReachEnd
-        let token = MailThread.token(mailbox.labelId)
+        // Pitches is a view of the Inbox (sorted on this Mac).
+        let token = MailThread.token(mailbox.labelId == LabelCatalog.pitches ? "INBOX" : mailbox.labelId)
         var descriptor: FetchDescriptor<MailThread>
         if search != nil {
             descriptor = FetchDescriptor(sortBy: [SortDescriptor(\.lastDate, order: .reverse)])
@@ -52,7 +53,13 @@ struct ThreadListView: View {
 
     /// The cards shown: the mailbox, or search matches (local, plus Gmail's results after Enter).
     private var threads: [MailThread] {
-        guard let search else { return cached }
+        guard let search else {
+            switch labelId {
+            case "INBOX" where model.sortsPitches: return cached.filter { !model.isPitch($0.key) }
+            case LabelCatalog.pitches: return cached.filter { model.isPitch($0.key) }
+            default: return cached
+            }
+        }
         let all = cached
         return searchSnapshot.matches(all, dataVersion: model.dataVersion, matcher: SearchMatcher(search),
                                       remote: model.remoteSearchKeys).map { all[$0] }
@@ -217,6 +224,10 @@ struct ThreadListView: View {
         case (_, "u"):
             guard let target else { return true }
             withAnimation(Motion.gentle(reduceMotion)) { model.toggleUnread(target) }
+        case (_, "P") where model.sortsPitches:
+            // ⇧P: Move to Pitches / Not a pitch (the sender is remembered).
+            guard let target else { return true }
+            withAnimation(Motion.flow(reduceMotion)) { model.togglePitch(target) }
         case (_, "c"):
             withAnimation(Motion.flow(reduceMotion)) { model.startNewMessage() }
         case (_, "/"):
@@ -567,8 +578,13 @@ struct MailboxHeading: View {
 
     /// Inbox: how many are unread (as in the sidebar); other mailboxes: how many conversations are listed.
     private var headingCount: Int {
-        guard model.selection?.labelId == "INBOX", !model.isSearchActive else { return model.listCount }
-        return AppModel.inboxUnread(labels, account: model.selection?.accountEmail)
+        guard !model.isSearchActive else { return model.listCount }
+        let account = model.selection?.accountEmail
+        switch model.selection?.labelId {
+        case "INBOX": return max(0, AppModel.inboxUnread(labels, account: account) - model.unreadPitches(account: account))
+        case LabelCatalog.pitches: return model.unreadPitches(account: account)
+        default: return model.listCount
+        }
     }
 
     var body: some View {

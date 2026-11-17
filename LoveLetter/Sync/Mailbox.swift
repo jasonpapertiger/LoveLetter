@@ -21,10 +21,12 @@ enum Mailbox: Hashable {
 
 /// Which Gmail labels appear in the sidebar, in what order, under what names.
 enum LabelCatalog {
-    static let systemOrder = ["INBOX", "STARRED", "IMPORTANT", "SENT", "DRAFT", "ARCHIVE", "SPAM", "TRASH"]
-    static let unifiedLabels = ["INBOX", "STARRED", "SENT", "DRAFT", "SCHEDULED", "ARCHIVE", "SPAM", "TRASH"]
+    static let systemOrder = ["INBOX", "PITCHES", "STARRED", "IMPORTANT", "SENT", "DRAFT", "ARCHIVE", "SPAM", "TRASH"]
+    static let unifiedLabels = ["INBOX", "PITCHES", "STARRED", "SENT", "DRAFT", "SCHEDULED", "ARCHIVE", "SPAM", "TRASH"]
     /// Not a Gmail label: everything out of the Inbox that isn't in Trash or Spam (Gmail's archived mail).
     static let archive = "ARCHIVE"
+    /// LoveLetter's own: cold pitches sorted out of the Inbox on this Mac (Gmail never sees it).
+    static let pitches = "PITCHES"
     static let archiveQuery = "-in:inbox -in:trash -in:spam -in:drafts"
 
     /// What to ask Gmail for to fill a mailbox: a label, a search, or nothing (Scheduled is our own send-later
@@ -38,6 +40,7 @@ enum LabelCatalog {
         switch labelId {
         case "SCHEDULED": nil
         case archive: .query(archiveQuery)
+        case pitches: .label("INBOX")
         default: .label(labelId)
         }
     }
@@ -54,6 +57,7 @@ enum LabelCatalog {
         case "DRAFT": "Drafts"
         case "SCHEDULED": "Scheduled"
         case "ARCHIVE": "Archive"
+        case "PITCHES": "Pitches"
         case "SPAM": "Spam"
         case "TRASH": "Trash"
         default: fallback

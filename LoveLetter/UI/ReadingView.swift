@@ -541,6 +541,13 @@ struct ThreadTriageButtons: View {
 
     var body: some View {
         HStack(spacing: Theme.chromeIconSpacing) {
+            if let key = model.openThread?.key, model.isPitch(key) {
+                Button("Not a pitch") { withAnimation(Motion.flow(reduceMotion)) { model.setPitch(key, false) } }
+                    .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                    .help("Back to the Inbox, and trust this sender (\u{21E7}P)")
+                    .padding(.trailing, 6)
+                    .transition(.opacity)
+            }
             if let key = model.openThread?.key {
                 let starred = model.isStarred(key)
                 Button { withAnimation(Motion.gentle(reduceMotion)) { model.toggleStar(key) } } label: {

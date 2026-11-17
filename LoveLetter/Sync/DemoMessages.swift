@@ -129,6 +129,22 @@ extension DemoData {
             </table></body></html>
             """),
         ],
+        // Cold pitches (made up): a stranger selling dev help, and lead generation.
+        "demo-25": [
+            Line(from: "Arjun Mehta", to: "me", hoursBefore: 0, body: """
+            Hi there, I came across Paper Tiger's work and loved the Northwind site.
+
+            We're a white-label Webflow team helping agencies with overflow dev work. Would you be open to a quick \
+            15-minute call next week to see if we could help?
+            """, unread: true),
+        ],
+        "demo-26": [
+            Line(from: "Lena Brooks", to: "me", hoursBefore: 0, body: """
+            Hey, quick question: who handles lead generation at your studio?
+
+            We help creative agencies book 10 to 20 qualified calls a month. Worth a chat?
+            """, unread: true),
+        ],
         // A reply drafted in another app and saved to Gmail, not sent yet.
         "demo-24": [
             Line(from: "Theo Park", to: "me", hoursBefore: 3, body: """

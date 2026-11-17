@@ -19,6 +19,7 @@ final class ModelFlowTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        model?.stopBackgroundWork()
         AppModel.undoWindow = .seconds(5)
         AppModel.triageUndoWindow = .seconds(8)
         model = nil
@@ -479,6 +480,75 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertNil(AppModel.dockBadge(unread: 0, enabled: true), "hidden at 0")
         XCTAssertNil(AppModel.dockBadge(unread: 14, enabled: false), "off in Settings")
         XCTAssertEqual(AppModel.dockBadge(unread: 1500, enabled: true), "999+")
+    }
+
+    // MARK: Pitches
+
+    /// Made-up first-contact emails: four cold pitches, six that aren't.
+    static let pitchFixtures: [(Bool, PitchClassifier.Input)] = {
+        func mail(_ name: String, _ address: String, _ subject: String, _ body: String, bulk: Bool = false) -> PitchClassifier.Input {
+            PitchClassifier.Input(senderName: name, senderAddress: address, subject: subject, body: body,
+                                  isBulk: bulk, isKnownSender: false)
+        }
+        return [
+            (true, mail("Arjun Mehta", "arjun@devhive.example", "Webflow dev support for Paper Tiger?",
+                        "Hi Jason, I came across Paper Tiger's work and loved the Northwind site. We're a white-label Webflow team helping agencies with overflow dev. Would you be open to a quick 15-minute call next week?")),
+            (true, mail("Lena Brooks", "lena@growthloop.example", "Quick question",
+                        "Hey Jason, quick question: who handles lead generation at Paper Tiger? We help creative agencies book 10-20 qualified calls a month. Worth a chat?")),
+            (true, mail("Mark Ito", "mark@seoboost.example", "Your website rankings",
+                        "Hello, I noticed papertiger.com isn't ranking for several keywords. Our SEO team can fix this within 30 days. Can I send over a proposal?")),
+            (true, mail("Priya Nair", "priya@talentbridge.example", "Pre-vetted designers for your agency",
+                        "Hi Jason, we place senior product designers with agencies on a contract basis at 40% less than local rates. Happy to share profiles if helpful.")),
+            (false, mail("Mara Ellison", "mara@example.com", "Book club, next year",
+                         "Final list is in. Eight books, first Thursdays, the back table. Let me know if Thursday still works for you.")),
+            (false, mail("Juniper Books", "orders@juniper.example", "Receipt for order 4821",
+                         "Thank you for your order. The Elements of Typographic Style, $32.00. Shipping $4.40. Total $36.40.")),
+            (false, mail("The Slow Reader", "hello@slowreader.example", "Issue 42: On margins",
+                         "Why the empty space around a page is doing more work than you think. This week: three small experiments.", bulk: true)),
+            (false, mail("Ana Ruiz", "ana@studio.example", "Offsite agenda",
+                         "Offsite agenda, final: one morning, three questions, no slides. Lunch at the long table.")),
+            (false, mail("Google", "no-reply@accounts.example", "Security alert",
+                         "A new sign-in to your account was detected on a Mac. If this was you, you don't need to do anything.")),
+            (false, mail("Theo Park", "theo@printshop.example", "Print shop on Friday",
+                         "Are we still on for the print shop visit on Friday? They close at four.")),
+        ]
+    }()
+
+    func testPhraseScorerOnFixtures() async {
+        var right = 0
+        for (expected, input) in Self.pitchFixtures {
+            let verdict = await PitchClassifier.classify(input, useModel: false)
+            if verdict.isPitch == expected { right += 1 }
+        }
+        XCTAssertEqual(right, Self.pitchFixtures.count, "the fallback gets every fixture right (\(right)/\(Self.pitchFixtures.count))")
+    }
+
+    func testNewslettersAndKnownSendersNeverCount() {
+        let pitchy = Self.pitchFixtures[0].1
+        let bulk = PitchClassifier.Input(senderName: pitchy.senderName, senderAddress: pitchy.senderAddress,
+                                         subject: pitchy.subject, body: pitchy.body, isBulk: true, isKnownSender: false)
+        let known = PitchClassifier.Input(senderName: pitchy.senderName, senderAddress: pitchy.senderAddress,
+                                          subject: pitchy.subject, body: pitchy.body, isBulk: false, isKnownSender: true)
+        XCTAssertEqual(PitchClassifier.preFilter(bulk)?.isPitch, false)
+        XCTAssertEqual(PitchClassifier.preFilter(known)?.isPitch, false)
+        XCTAssertEqual(PitchClassifier.preFilter(pitchy.forcedPitch)?.isPitch, true, "a sender he filed as pitching")
+    }
+
+    func testPitchesLeaveTheInboxAndCanComeBack() async {
+        model.sortsPitchesInTests = true
+        model.sortPitches()                               // runs in the background (after launch, and each sync)
+        await wait(400)
+        XCTAssertTrue(model.isPitch(key("demo-25")), "the cold Webflow pitch")
+        XCTAssertTrue(model.isPitch(key("demo-26", DemoData.work)), "the lead-generation pitch")
+        XCTAssertFalse(model.isPitch(key("demo-1")), "ordinary mail stays")
+        XCTAssertFalse(model.isPitch(key("demo-13")), "a newsletter stays")
+        XCTAssertGreaterThan(model.unreadPitches(), 0, "their unread count comes off the Inbox's")
+        model.setPitch(key("demo-25"), false)             // "Not a pitch"
+        XCTAssertFalse(model.isPitch(key("demo-25")))
+        model.togglePitch(key("demo-1"))                  // ⇧P on an Inbox email
+        XCTAssertTrue(model.isPitch(key("demo-1")))
+        model.setSortsPitches(false)
+        XCTAssertFalse(model.isPitch(key("demo-26", DemoData.work)), "off in Settings: nothing is sorted out")
     }
 
     func testMarkSpamAndBlockDomain() async {

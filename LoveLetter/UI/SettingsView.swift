@@ -146,6 +146,7 @@ struct ShortcutsLegend: View {
             ("S", "Star"),
             ("U", "Read / unread"),
             ("\u{2318}!", "Mark spam"),
+            ("\u{21E7}P", "Pitch, or not a pitch"),
             ("\u{2318}Z", "Undo"),
         ]),
         ("Writing", [
@@ -482,6 +483,16 @@ struct PrivacySettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsHeading(text: "Privacy")
+            QuietCheck(title: "Sort cold pitches into Pitches", isOn: model.sortsPitches) {
+                withAnimation(Motion.gentle(reduceMotion)) { model.setSortsPitches(!model.sortsPitches) }
+            }
+            Text(PitchClassifier.modelAvailable
+                 ? "Decided on this Mac with Apple Intelligence. Nothing is sent anywhere, and nothing changes in Gmail."
+                 : "Decided on this Mac from common sales phrases. Nothing is sent anywhere, and nothing changes in Gmail.")
+                .font(Theme.font(12))
+                .foregroundStyle(palette.muted)
+                .padding(.top, 4)
+                .padding(.bottom, 24)
             Text("Remote images can tell a sender that you opened their email, and when.")
                 .font(Theme.font(13))
                 .foregroundStyle(palette.muted)

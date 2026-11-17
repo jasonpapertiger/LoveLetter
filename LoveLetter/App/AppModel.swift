@@ -104,6 +104,8 @@ final class AppModel {
         reconcileScheduledCards()
         startScheduleClock()
         ensureArchiveMailboxes()
+        refreshPitchKeys()
+        sortPitches()
         // An archive/spam/delete still in its undo window when the app quit goes to Gmail now.
         commitTriageSavedAtQuit()
         if !LaunchMode.current.inMemory {
@@ -236,6 +238,7 @@ final class AppModel {
             }
         }
         if context.hasChanges { try? context.save() }
+        sortPitches()
     }
 
     /// Network errors that aren't worth an alert: the cache stays on screen and the next sync retries.
@@ -1550,6 +1553,11 @@ final class AppModel {
                 context.insert(MailLabel(accountEmail: email, labelId: LabelCatalog.archive, name: "Archive",
                                          isSystem: true, unreadCount: 0))
             }
+            let pitchesKey = MailLabel.key(email, LabelCatalog.pitches)
+            if ((try? context.fetchCount(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == pitchesKey }))) ?? 0) == 0 {
+                context.insert(MailLabel(accountEmail: email, labelId: LabelCatalog.pitches, name: "Pitches",
+                                         isSystem: true, unreadCount: 0))
+            }
             // Spam sits beside Trash (Gmail lists it; demo accounts and older caches may not have it yet).
             let spamKey = MailLabel.key(email, "SPAM")
             if ((try? context.fetchCount(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == spamKey }))) ?? 0) == 0 {
@@ -1629,6 +1637,139 @@ final class AppModel {
     /// "14" on the Dock icon, or nothing (0, or turned off).
     static func dockBadge(unread: Int, enabled: Bool) -> String? {
         enabled && unread > 0 ? (unread > 999 ? "999+" : "\(unread)") : nil
+    }
+
+    // MARK: - Pitches
+
+    /// Cold pitches go to their own Pitches mailbox beside the Inbox (on this Mac only). On unless turned off.
+    private(set) var sortsPitches = LaunchMode.current.inMemory ? true
+        : UserDefaults.standard.object(forKey: "SortsPitches") as? Bool ?? true
+
+    func setSortsPitches(_ on: Bool) {
+        sortsPitches = on
+        if !LaunchMode.current.inMemory { UserDefaults.standard.set(on, forKey: "SortsPitches") }
+        if on { sortPitches() }
+        if !on, selection?.labelId == LabelCatalog.pitches { select(.unifiedInbox) }
+    }
+
+    @ObservationIgnored private var pitchBook = PitchBook.load()
+    /// The Inbox conversations that are pitches (observed: the Inbox and Pitches lists follow it).
+    private(set) var pitchKeys: Set<String> = []
+    @ObservationIgnored private var pitchTask: Task<Void, Never>?
+    /// Apple's model in the app; tests and stress runs use the phrase scorer (fast and the same every time).
+    @ObservationIgnored var pitchModelAllowed = !LaunchMode.current.inMemory
+
+    /// Tests: stop sorting before the store closes.
+    func stopBackgroundWork() { pitchTask?.cancel(); pitchTask = nil }
+
+    func isPitch(_ key: String) -> Bool { sortsPitches && pitchKeys.contains(key) }
+
+    /// Unread pitches (they come off the Inbox's count): one account's, or all.
+    func unreadPitches(account: String? = nil) -> Int {
+        _ = dataVersion
+        guard sortsPitches else { return 0 }
+        return pitchKeys.compactMap(cachedThread).filter {
+            $0.isUnread && $0.labelIds.contains("INBOX") && (account == nil || $0.accountEmail == account)
+        }.count
+    }
+
+    private func refreshPitchKeys() {
+        let keys = Set(pitchBook.verdicts.filter { $0.value.isPitch }.keys)
+        if keys != pitchKeys { pitchKeys = keys }
+    }
+
+    /// Looks at Inbox conversations not seen yet, in the background, one at a time. First contacts only: a
+    /// conversation he has replied in, a sender he writes to, and newsletters never count.
+    /// Under tests, sorting runs only when a test asks (each test closes its store; a sort left running would read it).
+    @ObservationIgnored var sortsPitchesInTests = false
+
+    func sortPitches() {
+        if case .testing = LaunchMode.current, !sortsPitchesInTests { return }
+        guard sortsPitches, pitchTask == nil else { return }
+        let token = MailThread.token("INBOX")
+        let inbox = (try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.labelTokens.contains(token) },
+                                                                     sortBy: [SortDescriptor(\.lastDate, order: .reverse)]))) ?? []
+        let unseen = inbox.filter { pitchBook.verdicts[$0.key] == nil }.prefix(40).map(\.key)
+        guard !unseen.isEmpty else { return }
+        let useModel = pitchModelAllowed
+        // Holds the model weakly: if it goes away (tests), the sorting stops rather than reading a closed store.
+        pitchTask = Task { [weak self] in
+            for key in unseen {
+                guard !Task.isCancelled, let input = await self?.pitchInput(key) else { continue }
+                let verdict = await Task.detached(priority: .utility) {
+                    await PitchClassifier.classify(input, useModel: useModel)
+                }.value
+                guard let self else { return }
+                pitchBook.verdicts[key] = verdict
+                refreshPitchKeys()
+            }
+            self?.pitchBook.save()
+            self?.pitchTask = nil
+        }
+    }
+
+    /// What the classifier reads: the first message's sender, subject and words. Nil when there's nothing to decide.
+    private func pitchInput(_ key: String) async -> PitchClassifier.Input? {
+        guard let thread = cachedThread(key) else { return nil }
+        // Replied in, or more than a first message: a conversation, not a pitch.
+        if thread.lastFromMe || thread.messageCount > 2 {
+            return PitchClassifier.Input(senderName: "", senderAddress: "", subject: "", body: "", isBulk: false,
+                                         isKnownSender: true)
+        }
+        let messages = DemoData.isDemo(thread.accountEmail) ? demoMessages(thread) : await loadThread(key)
+        guard let first = messages.first(where: { !$0.isFromMe }) else { return nil }
+        let address = first.fromDetail.address.lowercased()
+        let name = first.fromDetail.displayName
+        let known = messages.contains { $0.isFromMe } || hasWritten(to: name, address: address)
+            || pitchBook.trusted.contains(address)
+        if pitchBook.pitchers.contains(address) {
+            return PitchClassifier.Input(senderName: name, senderAddress: address, subject: thread.subject,
+                                         body: "", isBulk: false, isKnownSender: false).forcedPitch
+        }
+        return PitchClassifier.Input(senderName: name, senderAddress: address, subject: thread.subject,
+                                     body: String(first.paragraphs.joined(separator: "\n\n").prefix(PitchClassifier.bodyLimit)),
+                                     isBulk: first.unsubscribe != nil, isKnownSender: known)
+    }
+
+    /// He has sent mail to them before (a Sent conversation with them in it).
+    private func hasWritten(to name: String, address: String) -> Bool {
+        guard !name.isEmpty else { return false }
+        let token = MailThread.token("SENT")
+        let sent = (try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate {
+            $0.labelTokens.contains(token) && $0.participants.contains(name) }))) ?? []
+        return !sent.isEmpty
+    }
+
+    /// "Move to Pitches" / "Not a pitch": files it, and remembers the sender for next time.
+    func setPitch(_ key: String, _ pitch: Bool) {
+        guard let thread = cachedThread(key) else { return }
+        let source: PitchClassifier.Source = .rules
+        pitchBook.verdicts[key] = PitchClassifier.Verdict(isPitch: pitch, confidence: 1, source: source)
+        let sender = pitchSender(thread)
+        if let sender {
+            if pitch { pitchBook.pitchers.insert(sender); pitchBook.trusted.remove(sender) }
+            else { pitchBook.trusted.insert(sender); pitchBook.pitchers.remove(sender) }
+            // Their other conversations follow.
+            for (other, verdict) in pitchBook.verdicts where other != key && verdict.isPitch != pitch {
+                if let t = cachedThread(other), pitchSender(t) == sender {
+                    pitchBook.verdicts[other] = PitchClassifier.Verdict(isPitch: pitch, confidence: 1, source: .rules)
+                }
+            }
+        }
+        pitchBook.save()
+        refreshPitchKeys()
+        if openThread?.key == key, selection?.labelId == (pitch ? "INBOX" : LabelCatalog.pitches) { closeThread() }
+        showListNote(pitch ? "Moved to Pitches" : "Back in the Inbox")
+    }
+
+    func togglePitch(_ key: String) { setPitch(key, !pitchKeys.contains(key)) }
+
+    /// The sender's address as the classifier saw it (from the open conversation, or demo scripts).
+    private func pitchSender(_ thread: MailThread) -> String? {
+        let messages = openThread?.key == thread.key ? openThread?.messages ?? [] :
+            (DemoData.isDemo(thread.accountEmail) ? demoMessages(thread) : [])
+        if let first = messages.first(where: { !$0.isFromMe }) { return first.fromDetail.address.lowercased() }
+        return nil
     }
 
     // MARK: - Demo accounts

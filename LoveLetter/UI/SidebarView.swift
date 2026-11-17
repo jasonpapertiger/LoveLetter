@@ -13,9 +13,10 @@ struct SidebarView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 section(id: "unified", title: "All accounts") {
-                    ForEach(Array(LabelCatalog.unifiedLabels.enumerated()), id: \.element) { index, id in
+                    ForEach(Array(LabelCatalog.unifiedLabels.filter { $0 != LabelCatalog.pitches || model.sortsPitches }
+                        .enumerated()), id: \.element) { index, id in
                         SidebarRow(title: LabelCatalog.displayName(for: id, fallback: id),
-                                   count: id == "INBOX" ? totalUnreadInbox : 0,
+                                   count: count(id, account: nil),
                                    isSelected: model.selection == .unified(labelId: id)) {
                             model.select(.unified(labelId: id))
                         }
@@ -25,11 +26,12 @@ struct SidebarView: View {
 
                 ForEach(accounts) { account in
                     section(id: account.email, title: account.email, needsReauth: account.needsReauth) {
-                        ForEach(Array(LabelCatalog.sorted(labels.filter { $0.accountEmail == account.email }).enumerated()),
-                                id: \.element.key) { index, label in
+                        ForEach(Array(LabelCatalog.sorted(labels.filter {
+                            $0.accountEmail == account.email && ($0.labelId != LabelCatalog.pitches || model.sortsPitches)
+                        }).enumerated()), id: \.element.key) { index, label in
                             let mailbox = Mailbox.account(email: account.email, labelId: label.labelId)
                             SidebarRow(title: label.name,
-                                       count: label.labelId == "INBOX" ? label.unreadCount : 0,
+                                       count: count(label.labelId, account: account.email),
                                        isSelected: model.selection == mailbox) {
                                 model.select(mailbox)
                             }
@@ -56,7 +58,14 @@ struct SidebarView: View {
         .background(palette.bg)
     }
 
-    private var totalUnreadInbox: Int { AppModel.inboxUnread(labels) }
+    /// Inbox: unread, less the pitches sorted out of it. Pitches: its unread. Others: none.
+    private func count(_ labelId: String, account: String?) -> Int {
+        switch labelId {
+        case "INBOX": max(0, AppModel.inboxUnread(labels, account: account) - model.unreadPitches(account: account))
+        case LabelCatalog.pitches: model.unreadPitches(account: account)
+        default: 0
+        }
+    }
 
     @ViewBuilder
     private func section<Content: View>(id: String, title: String, needsReauth: Bool = false, @ViewBuilder content: () -> Content) -> some View {
@@ -158,7 +167,8 @@ struct DockBadge: View {
     @Query private var labels: [MailLabel]
 
     var body: some View {
-        let badge = AppModel.dockBadge(unread: AppModel.inboxUnread(labels), enabled: model.showsDockBadge)
+        let badge = AppModel.dockBadge(unread: max(0, AppModel.inboxUnread(labels) - model.unreadPitches()),
+                                       enabled: model.showsDockBadge)
         Color.clear
             .frame(width: 0, height: 0)
             .onChange(of: badge, initial: true) { _, badge in

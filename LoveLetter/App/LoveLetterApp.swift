@@ -65,6 +65,11 @@ struct LoveLetterApp: App {
                 // "!" with ⌘: macOS reports ⇧1 as "!", so a "1"+⇧ shortcut never matches.
                 .keyboardShortcut("!", modifiers: .command)
                 .disabled(model.openThread == nil && model.selectedThreadKey == nil)
+                if model.sortsPitches, let key = model.openThread?.key ?? model.selectedThreadKey {
+                    Button(model.isPitch(key) ? "Not a Pitch" : "Move to Pitches") {
+                        withAnimation(Motion.flow(Motion.systemReduceMotion)) { model.togglePitch(key) }
+                    }
+                }
             }
             CommandGroup(after: .toolbar) {
                 Button("Empty Trash\u{2026}") { model.requestEmptyTrash() }
