@@ -884,17 +884,8 @@ struct InboxTabs: View {
         return Button {
             withAnimation(Motion.flow(reduceMotion)) { model.switchInboxTab(to: id) }
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.headingCountGap) {
-                Text(title)
-                    .font(Theme.bodySerif(size: size, weight: Theme.readingSubjectWeight))
-                    .foregroundStyle(palette.fg)
-                if count > 0 {
-                    Text("\(count)")
-                        .font(Theme.caption.monospacedDigit())
-                        .foregroundStyle(palette.muted.opacity(Theme.headingCountOpacity))
-                        .contentTransition(.numericText())
-                }
-            }
+            // The open tab at full size; the other a step smaller (both grow and shrink as you switch).
+            TabLabel(title: title, count: count, size: size, scale: active ? 1 : Theme.inactiveTabScale)
             .opacity(active ? 1 : Theme.inactiveTabOpacity)
             .contentShape(Rectangle())
         }
@@ -918,5 +909,36 @@ struct InboxTabsLine: View {
                 .padding(.bottom, 10)
                 .transition(.opacity)
         }
+    }
+}
+
+/// A tab's name and count at a size that animates (the font size itself, so the row reflows smoothly).
+struct TabLabel: View, Animatable {
+    let title: String
+    let count: Int
+    let size: Double
+    var scale: Double
+    @Environment(\.palette) private var palette
+
+    var animatableData: Double {
+        get { scale }
+        set { scale = newValue }
+    }
+
+    var body: some View {
+        // Quarter-point steps keep the font cache small while it animates.
+        let titleSize = (size * scale * 4).rounded() / 4
+        HStack(alignment: .firstTextBaseline, spacing: Theme.headingCountGap * scale) {
+            Text(title)
+                .font(Theme.bodySerif(size: titleSize, weight: Theme.readingSubjectWeight))
+                .foregroundStyle(palette.fg)
+            if count > 0 {
+                Text("\(count)")
+                    .font(Theme.font((12 * max(scale, 0.85) * 4).rounded() / 4).monospacedDigit())
+                    .foregroundStyle(palette.muted.opacity(Theme.headingCountOpacity))
+                    .contentTransition(.numericText())
+            }
+        }
+        .fixedSize()
     }
 }

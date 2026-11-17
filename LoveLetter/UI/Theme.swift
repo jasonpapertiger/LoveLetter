@@ -475,6 +475,8 @@ enum Theme {
     static let inboxTabGap: CGFloat = 26
     static let inactiveTabOpacity: Double = 0.38
     static let inboxTabsCardSize: Double = 19
+    /// The tab that isn't open, a step smaller than the open one.
+    static let inactiveTabScale: Double = 0.7
     /// A draft's words read a little quieter than sent mail.
     static let draftBodyOpacity: Double = 0.72
     static let cardGap: CGFloat = 12
