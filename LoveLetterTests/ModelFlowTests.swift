@@ -547,6 +547,12 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertFalse(model.isPitch(key("demo-25")))
         model.togglePitch(key("demo-1"))                  // ⇧P on an Inbox email
         XCTAssertTrue(model.isPitch(key("demo-1")))
+        XCTAssertEqual(model.pitchMove?.toPitches, true, "the toast: Moved to Pitches · Undo")
+        model.undoPitchMove()
+        XCTAssertFalse(model.isPitch(key("demo-1")), "undo puts it back")
+        XCTAssertNil(model.pitchMove)
+        model.togglePitch(key("demo-1"))                  // right-click › Move to Pitches
+        XCTAssertTrue(model.isPitch(key("demo-1")))
         model.setSortsPitches(false)
         XCTAssertFalse(model.isPitch(key("demo-26", DemoData.work)), "off in Settings: nothing is sorted out")
     }

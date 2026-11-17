@@ -232,7 +232,9 @@ struct ThreadListView: View {
         case (_, "P") where model.sortsPitches:
             // ⇧P: Move to Pitches / Not a pitch (the sender is remembered).
             guard let target else { return true }
-            withAnimation(Motion.flow(reduceMotion)) { model.togglePitch(target) }
+            swipe.slideOut(target, .trailing) {
+                withAnimation(Motion.flow(reduceMotion)) { model.togglePitch(target) }
+            }
         case (_, "c"):
             withAnimation(Motion.flow(reduceMotion)) { model.startNewMessage() }
         case (_, "/"):
@@ -307,6 +309,14 @@ struct ListToast: View {
                             .buttonStyle(QuietTextButtonStyle(emphasized: true))
                     }
                 }
+            } else if let move = model.pitchMove {
+                HStack(spacing: 6) {
+                    Text(move.toPitches ? "Moved to Pitches" : "Back in the Inbox").foregroundStyle(palette.muted)
+                    Text("\u{00B7}").foregroundStyle(palette.muted)
+                    Button("Undo") { withAnimation(Motion.flow(reduceMotion)) { model.undoPitchMove() } }
+                        .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                }
+                .id("pitch-\(move.id)")
             } else if let note = model.listNote {
                 Text(note).foregroundStyle(palette.muted)
             }
@@ -321,11 +331,13 @@ struct ListToast: View {
         .animation(Motion.flow(reduceMotion), value: model.lastError)
         .animation(Motion.flow(reduceMotion), value: model.listNote)
         .animation(Motion.flow(reduceMotion), value: model.pendingSend)
+        .animation(Motion.flow(reduceMotion), value: model.pitchMove)
         .allowsHitTesting(!isEmpty && (model.listNote == nil || model.lastError != nil))
     }
 
     private var isEmpty: Bool {
         model.pendingTriage == nil && model.listNote == nil && model.pendingSend == nil && model.lastError == nil
+            && model.pitchMove == nil
     }
 
 }
@@ -366,6 +378,40 @@ struct ThreadRow: View {
             )
             .accessibilityAction(named: "Archive") { swipe.onCommit?(thread.key, .trailing) }
             .accessibilityAction(named: "Delete") { swipe.onCommit?(thread.key, .leading) }
+            .contextMenu { menu }
+    }
+
+    /// Right-click: this email's actions, with their keys.
+    @ViewBuilder private var menu: some View {
+        let key = thread.key
+        if model.sortsPitches, thread.labelIds.contains("INBOX") {
+            Button(model.isPitch(key) ? "Not a Pitch" : "Move to Pitches") { movePitch() }
+                .keyboardShortcut("p", modifiers: .shift)
+            Divider()
+        }
+        Button(AppModel.TriageAction.title(.archive, labels: thread.labelIds)) { model.requestTriage(.archive, key) }
+            .keyboardShortcut("e", modifiers: [])
+        Button(AppModel.TriageAction.title(.delete, labels: thread.labelIds)) { model.requestTriage(.delete, key) }
+            .keyboardShortcut("#", modifiers: [])
+        Divider()
+        Button(thread.isStarred ? "Unstar" : "Star") {
+            withAnimation(Motion.gentle(reduceMotion)) { model.toggleStar(key) }
+        }
+        .keyboardShortcut("s", modifiers: [])
+        Button(thread.isUnread ? "Mark as Read" : "Mark as Unread") {
+            withAnimation(Motion.gentle(reduceMotion)) { model.toggleUnread(key) }
+        }
+        .keyboardShortcut("u", modifiers: [])
+        Button("Mark Spam\u{2026}") { withAnimation(Motion.flow(reduceMotion)) { model.openSpamMenu(for: key) } }
+            .keyboardShortcut("!", modifiers: .command)
+    }
+
+    /// Inbox ⇄ Pitches: the card slides out like an archive, then it's filed (the sender is remembered).
+    private func movePitch() {
+        let key = thread.key
+        swipe.slideOut(key, .trailing) {
+            withAnimation(Motion.flow(reduceMotion)) { model.togglePitch(key) }
+        }
     }
 
     /// List layout: one line — sender, subject — snippet, marks, date — no card; hover and selection a soft fill.

@@ -1763,6 +1763,7 @@ final class AppModel {
     /// "Move to Pitches" / "Not a pitch": files it, and remembers the sender for next time.
     func setPitch(_ key: String, _ pitch: Bool) {
         guard let thread = cachedThread(key) else { return }
+        let before = pitchBook
         let source: PitchClassifier.Source = .rules
         pitchBook.verdicts[key] = PitchClassifier.Verdict(isPitch: pitch, confidence: 1, source: source)
         let sender = pitchSender(thread)
@@ -1779,7 +1780,31 @@ final class AppModel {
         pitchBook.save()
         refreshPitchKeys()
         if openThread?.key == key, selection?.labelId == (pitch ? "INBOX" : LabelCatalog.pitches) { closeThread() }
-        showListNote(pitch ? "Moved to Pitches" : "Back in the Inbox")
+        let move = PitchMove(toPitches: pitch)
+        pitchMove = move
+        pitchUndoBook = before
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            if pitchMove == move { pitchMove = nil; pitchUndoBook = nil }
+        }
+    }
+
+    /// The last move to or from Pitches, while its Undo shows.
+    struct PitchMove: Equatable {
+        let id = UUID()
+        let toPitches: Bool
+    }
+    private(set) var pitchMove: PitchMove?
+    @ObservationIgnored private var pitchUndoBook: PitchBook?
+
+    /// Puts it back where it was (and forgets what was learned about the sender).
+    func undoPitchMove() {
+        guard let before = pitchUndoBook else { return }
+        pitchBook = before
+        pitchBook.save()
+        refreshPitchKeys()
+        pitchMove = nil
+        pitchUndoBook = nil
     }
 
     func togglePitch(_ key: String) { setPitch(key, !pitchKeys.contains(key)) }
