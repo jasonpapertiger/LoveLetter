@@ -161,7 +161,10 @@ struct MailView: View {
     private var listColumn: some View {
         let collapsed = model.sidebarHidden
         return VStack(spacing: 0) {
-            ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) {
+            // Side by side, the email's paper reaches back under the list's right edge (by PaneLayout.overlap):
+            // the icons sit clear of it, right-aligned with the cards, so their hover shape is never cut off.
+            ChromeBar(trailingInset: model.layout == .sideBySide ? Theme.listChromeTrailingInset
+                                                                  : Theme.chromeSidebarTrailingInset) {
                 HStack(spacing: Theme.chromeIconSpacing) {
                     if collapsed { refresh }
                     QuietIconButton(systemName: "square.and.pencil", label: "New message", shortcut: "C") {

@@ -394,6 +394,9 @@ enum Theme {
     static let chromeTrailingInset: CGFloat = 9
     /// Sidebar's refresh glyph: its right edge lines up with the thread cards' right inset (14pt; button frame adds 7).
     static let chromeSidebarTrailingInset: CGFloat = 7
+    /// Side by side, the email's paper starts at the cards' right edge (cardInset in from the list's): the list's
+    /// icons end just short of it, so a hover shape never runs under the paper.
+    static let listChromeTrailingInset: CGFloat = cardInset + 4
     static let chromeControlHeight: CGFloat = 28
     static let chromeIconSize: CGFloat = 12
     /// Every chrome icon's hit box, and the visual size (sqrt of ink width × height) its glyph is tuned to.

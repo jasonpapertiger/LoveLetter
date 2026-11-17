@@ -646,6 +646,13 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(try shownInbox(), 1)
     }
 
+    /// Side by side the email's paper starts (overlap - gutter) in from the list's right edge; the list's top icons
+    /// must end before it, or their hover shape is cut off under the paper.
+    func testListIconsClearTheEmailPaper() {
+        let paperStartsIn = PaneLayout.overlap - Theme.paneGutter
+        XCTAssertGreaterThan(Theme.listChromeTrailingInset, paperStartsIn)
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)
