@@ -70,6 +70,7 @@ struct MailView: View {
                         y: trafficLightCenterY - Theme.chromeControlHeight / 2)
         }
         .overlay { panels }
+        .background(DockBadge())
         .background(SpamKeyMonitor())
         // A very faint paper grain over everything, panels included (fixed to the window, ignores the mouse).
         .overlay {

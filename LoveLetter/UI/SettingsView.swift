@@ -355,6 +355,10 @@ struct LayoutSettings: View {
                 withAnimation(Motion.gentle(reduceMotion)) { model.setShowsAvatars(!model.showsAvatars) }
             }
             .padding(.top, 28)
+            QuietCheck(title: "Show unread count on the Dock icon", isOn: model.showsDockBadge) {
+                withAnimation(Motion.gentle(reduceMotion)) { model.setShowsDockBadge(!model.showsDockBadge) }
+            }
+            .padding(.top, 10)
         }
     }
 

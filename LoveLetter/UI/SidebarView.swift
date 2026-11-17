@@ -56,9 +56,7 @@ struct SidebarView: View {
         .background(palette.bg)
     }
 
-    private var totalUnreadInbox: Int {
-        labels.filter { $0.labelId == "INBOX" }.reduce(0) { $0 + $1.unreadCount }
-    }
+    private var totalUnreadInbox: Int { AppModel.inboxUnread(labels) }
 
     @ViewBuilder
     private func section<Content: View>(id: String, title: String, needsReauth: Bool = false, @ViewBuilder content: () -> Content) -> some View {
@@ -118,6 +116,9 @@ struct SidebarRow: View {
                     Text("\(count)")
                         .font(Theme.caption)
                         .foregroundStyle(palette.muted)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .transition(.opacity)
                 }
             }
             .padding(.horizontal, 10)
@@ -126,6 +127,7 @@ struct SidebarRow: View {
                          cornerRadius: Theme.pillRadius, palette: palette)
             .animation(Motion.hover, value: hovering)
             .animation(Motion.gentle(reduceMotion), value: isSelected)
+            .animation(Motion.gentle(reduceMotion), value: count)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -149,3 +151,20 @@ struct AccountsButton: View {
     }
 }
 
+
+/// Keeps the Dock icon's badge on the Inbox's unread count (all accounts).
+struct DockBadge: View {
+    @Environment(AppModel.self) private var model
+    @Query private var labels: [MailLabel]
+
+    var body: some View {
+        let badge = AppModel.dockBadge(unread: AppModel.inboxUnread(labels), enabled: model.showsDockBadge)
+        Color.clear
+            .frame(width: 0, height: 0)
+            .onChange(of: badge, initial: true) { _, badge in
+                guard !LaunchMode.current.inMemory else { return }
+                NSApp.dockTile.badgeLabel = badge
+            }
+            .accessibilityHidden(true)
+    }
+}

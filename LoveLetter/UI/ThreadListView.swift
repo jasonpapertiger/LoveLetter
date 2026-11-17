@@ -563,6 +563,14 @@ struct MailboxHeading: View {
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Query private var labels: [MailLabel]
+
+    /// Inbox: how many are unread (as in the sidebar); other mailboxes: how many conversations are listed.
+    private var headingCount: Int {
+        guard model.selection?.labelId == "INBOX", !model.isSearchActive else { return model.listCount }
+        return AppModel.inboxUnread(labels, account: model.selection?.accountEmail)
+    }
+
     var body: some View {
         let size = model.reader.bodySize * Theme.readingSubjectScale
         HStack(alignment: .firstTextBaseline, spacing: Theme.headingCountGap) {
@@ -570,8 +578,8 @@ struct MailboxHeading: View {
                 .font(Theme.bodySerif(size: size * Theme.mailboxHeadingScale, weight: Theme.readingSubjectWeight))
                 .foregroundStyle(palette.fg)
                 .lineLimit(1)
-            if model.listCount > 0 {
-                Text("\(model.listCount)")
+            if headingCount > 0 {
+                Text("\(headingCount)")
                     .font(Theme.caption.monospacedDigit())
                     .foregroundStyle(palette.muted.opacity(Theme.headingCountOpacity))
                     .contentTransition(.numericText())
@@ -599,7 +607,7 @@ struct MailboxHeading: View {
                 .allowsHitTesting(false)
         }
         .zIndex(1)
-        .animation(Motion.gentle(reduceMotion), value: model.listCount)
+        .animation(Motion.gentle(reduceMotion), value: headingCount)
         .animation(Motion.gentle(reduceMotion), value: model.mailboxTitle)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)

@@ -1565,8 +1565,11 @@ final class AppModel {
     /// always load. Persisted.
     enum ImagePolicy: String, CaseIterable { case ask, always, never }
 
-    private(set) var imagePolicy = ImagePolicy(rawValue: UserDefaults.standard.string(forKey: "ImagePolicy") ?? "") ?? .ask
-    private(set) var alwaysImageDomains = Set(UserDefaults.standard.stringArray(forKey: "AlwaysImageDomains") ?? [])
+    // Tests and stress runs start from the defaults, not the settings of whoever runs them.
+    private(set) var imagePolicy = LaunchMode.current.inMemory ? .ask
+        : ImagePolicy(rawValue: UserDefaults.standard.string(forKey: "ImagePolicy") ?? "") ?? .ask
+    private(set) var alwaysImageDomains = LaunchMode.current.inMemory ? []
+        : Set(UserDefaults.standard.stringArray(forKey: "AlwaysImageDomains") ?? [])
 
     func setImagePolicy(_ policy: ImagePolicy) {
         imagePolicy = policy
@@ -1604,6 +1607,28 @@ final class AppModel {
     func setShowsAvatars(_ on: Bool) {
         showsAvatars = on
         if !LaunchMode.current.inMemory { UserDefaults.standard.set(on, forKey: "ShowsAvatars") }
+    }
+
+    // MARK: - Unread count
+
+    /// Unread conversations in the Inbox (Gmail's own count, kept current locally as mail is read or archived):
+    /// one account's, or every account's for the unified Inbox.
+    static func inboxUnread(_ labels: [MailLabel], account: String? = nil) -> Int {
+        labels.filter { $0.labelId == "INBOX" && (account == nil || $0.accountEmail == account) }
+            .reduce(0) { $0 + $1.unreadCount }
+    }
+
+    /// The Inbox's unread count on the Dock icon. On unless turned off in Settings › Layout.
+    private(set) var showsDockBadge = UserDefaults.standard.object(forKey: "ShowsDockBadge") as? Bool ?? true
+
+    func setShowsDockBadge(_ on: Bool) {
+        showsDockBadge = on
+        if !LaunchMode.current.inMemory { UserDefaults.standard.set(on, forKey: "ShowsDockBadge") }
+    }
+
+    /// "14" on the Dock icon, or nothing (0, or turned off).
+    static func dockBadge(unread: Int, enabled: Bool) -> String? {
+        enabled && unread > 0 ? (unread > 999 ? "999+" : "\(unread)") : nil
     }
 
     // MARK: - Demo accounts

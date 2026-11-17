@@ -466,6 +466,21 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertLessThan((lifts.max() ?? 0) - (lifts.min() ?? 0), 0.8, "the same at every avatar size: \(lifts)")
     }
 
+    func testInboxUnreadCountForSidebarHeadingAndDock() throws {
+        let labels = try container.mainContext.fetch(FetchDescriptor<MailLabel>())
+        let personal = AppModel.inboxUnread(labels, account: DemoData.personal)
+        let work = AppModel.inboxUnread(labels, account: DemoData.work)
+        XCTAssertEqual(personal, inboxUnread())
+        XCTAssertEqual(AppModel.inboxUnread(labels), personal + work, "All accounts adds them up")
+        model.toggleUnread(key("demo-1"))                 // reading or marking unread moves it at once
+        let after = try container.mainContext.fetch(FetchDescriptor<MailLabel>())
+        XCTAssertNotEqual(AppModel.inboxUnread(after, account: DemoData.personal), personal)
+        XCTAssertEqual(AppModel.dockBadge(unread: 14, enabled: true), "14")
+        XCTAssertNil(AppModel.dockBadge(unread: 0, enabled: true), "hidden at 0")
+        XCTAssertNil(AppModel.dockBadge(unread: 14, enabled: false), "off in Settings")
+        XCTAssertEqual(AppModel.dockBadge(unread: 1500, enabled: true), "999+")
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)
