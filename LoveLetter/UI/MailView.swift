@@ -167,6 +167,9 @@ struct MailView: View {
                     QuietIconButton(systemName: "square.and.pencil", label: "New message", shortcut: "C") {
                         withAnimation(Motion.flow(reduceMotion)) { model.startNewMessage() }
                     }
+                    // List layout: the list has the window to itself, so "Aa" lives here too (an open email
+                    // brings its own, in the same place).
+                    if model.layout == .list { ReaderControls() }
                 }
             }
             // List layout only: the mailbox's name, pinned while the rows scroll under it.
