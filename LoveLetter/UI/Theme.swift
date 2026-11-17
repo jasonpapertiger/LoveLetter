@@ -20,8 +20,15 @@ enum Theme {
     // Thread list: sender matches the reading pane's sender size; subject in the body serif, 1pt larger.
     static let listSender = font(13)
     static let listSenderUnread = font(13, .medium)
-    static let listSubject = bodySerif(size: 16, weight: BodySerif.headingWeight)
-    static let listSubjectUnread = bodySerif(size: 16, weight: BodySerif.unreadHeadingWeight)
+    /// Email titles in the list follow the reading text size gently: a third of its change, 15-18 pt (16 at the
+    /// default size).
+    static func listSubjectSize(_ bodySize: Double) -> Double {
+        let size = 16 + (bodySize - ReaderSettings.defaultBodySize) / 3
+        return (min(max(size, 15), 18) * 2).rounded() / 2
+    }
+    static func listSubject(_ bodySize: Double, unread: Bool) -> Font {
+        bodySerif(size: listSubjectSize(bodySize), weight: unread ? BodySerif.unreadHeadingWeight : BodySerif.headingWeight)
+    }
     static let listSubjectBottomSpacing: CGFloat = 3
 
     // Reading pane

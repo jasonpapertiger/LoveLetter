@@ -653,6 +653,13 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertGreaterThan(Theme.listChromeTrailingInset, paperStartsIn)
     }
 
+    func testListTitlesFollowTextSizeGently() {
+        XCTAssertEqual(Theme.listSubjectSize(ReaderSettings.defaultBodySize), 16, "unchanged at the default")
+        XCTAssertEqual(Theme.listSubjectSize(14), 15, "a step smaller when the text is smallest")
+        XCTAssertEqual(Theme.listSubjectSize(20), 17, "a third of the body's change")
+        XCTAssertEqual(Theme.listSubjectSize(26), 18, "never past 18")
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)

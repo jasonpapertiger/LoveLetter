@@ -7,7 +7,7 @@ import SwiftUI
 @MainActor
 final class ReaderSettings {
     static let bodySizeRange: ClosedRange<Double> = 14...26
-    static let defaultBodySize: Double = 17
+    nonisolated static let defaultBodySize: Double = 17
     static let warmthRange = Palette.warmthRange
     static let defaultWarmth: Double = 8
 
