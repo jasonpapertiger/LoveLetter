@@ -340,10 +340,13 @@ struct MoreToggle: View {
 
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: Space.sm) {
-                DisclosureChevron(isExpanded: open)
-                Text(open ? "Fewer" : "More").font(TypeScale.caption)
+            // Just the word, a size below the mailbox names, on their text line; it crossfades between the two.
+            ZStack(alignment: .leading) {
+                Text("More").opacity(open ? 0 : 1)
+                Text("Fewer").opacity(open ? 1 : 0)
             }
+            .font(TypeScale.caption)
+            .animation(Motion.gentle(), value: open)
             .foregroundStyle(hovering ? palette.fg : palette.muted)
             .padding(.horizontal, Space.ms)
             .frame(height: Control.height, alignment: .leading)

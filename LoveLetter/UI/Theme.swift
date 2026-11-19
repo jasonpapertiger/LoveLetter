@@ -1349,22 +1349,6 @@ extension View {
     }
 }
 
-/// Small muted chevron for collapsible sidebar sections: points right when collapsed, down when expanded.
-struct DisclosureChevron: View {
-    let isExpanded: Bool
-    @Environment(\.palette) private var palette
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        Image(systemName: "chevron.right")
-            .font(.system(size: Glyph.tiny, weight: .semibold))
-            .foregroundStyle(palette.muted)
-            .rotationEffect(.degrees(isExpanded ? 90 : 0))
-            // A fixed square, so turning it never nudges the text beside it: every section's arrow, one column.
-            .frame(width: Glyph.regular, height: Glyph.regular)
-            .animation(Motion.reveal(reduceMotion), value: isExpanded)
-    }
-}
-
 /// Content that unrolls open and rolls closed: its height animates between 0 and its natural height,
 /// clipped at the bottom, so it never overlaps what follows and everything below moves in step.
 struct Collapsible<Content: View>: View {
