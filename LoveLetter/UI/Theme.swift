@@ -194,7 +194,7 @@ enum Theme {
     /// `warmth`: warm a designed email's sheet toward the paper at this Warmth (nil: the email's own white).
     static func htmlVariables(palette: Palette, size: Double, warmth: Double? = nil) -> [String: String] {
         ["--ll-fg": palette.fg.cssHex, "--ll-muted": palette.muted.cssHex, "--ll-line": palette.line.cssHex,
-         "--ll-hl": palette.highlight.cssHex, "--ll-size": "\(size)px",
+         "--ll-hl": palette.highlight.cssHex, "--ll-paper": palette.bg.cssHex, "--ll-size": "\(size)px",
          "--ll-para": "\(readingParagraphSpacing(size))px", "--ll-lh": "\(readingLineHeight)",
          // A designed email's white sheet is dimmed a little in Dark Mode (never inverted).
          "--ll-dim": palette.colorScheme == .dark ? "\(htmlSheetDarkBrightness)" : "1",
@@ -288,6 +288,26 @@ enum Theme {
             /* Rules between rows only in data tables (with headers), not in an email's layout tables. */
             table:has(th) tr:not(:last-child) > td, table:has(th) tr:not(:last-child) > th { border-bottom: 1px solid var(--ll-line) !important; }
             .ll-alt { color: var(--ll-muted) !important; font-style: italic; }
+            /* A signature (tagged by the mail client or recognised: a short trailing table with a phone, logo or
+               address) keeps its own compact lines, a step smaller in the interface face, muted. */
+            html body .gmail_signature, html body .ll-sig, html body #Signature {
+                font-family: -apple-system, 'SF Pro Text', sans-serif !important; font-size: 0.78em !important;
+                color: var(--ll-muted) !important; line-height: 1.4 !important; }
+            html body .gmail_signature *, html body .ll-sig *, html body #Signature * {
+                font-size: inherit !important; line-height: 1.4 !important; margin-top: 0 !important; margin-bottom: 0 !important;
+                font-weight: inherit; }
+            html body .ll-sig td { padding: 0 12px 2px 0 !important; }
+            html body .ll-sig b, html body .ll-sig strong { font-weight: 600 !important; color: var(--ll-fg) !important; }
+            /* Logos and pictures in a signature sit on the paper: white grounds multiply into it, no rounded box. */
+            html body .ll-sig, html body .gmail_signature, html body #Signature { background: var(--ll-paper) !important; isolation: isolate; }
+            html body .ll-sig img, html body .gmail_signature img, html body #Signature img {
+                border-radius: 0 !important; mix-blend-mode: multiply; }
+            /* Legal and confidentiality notices: small, muted, regular weight. */
+            html body .ll-legal, html body .ll-legal * {
+                font-family: -apple-system, 'SF Pro Text', sans-serif !important; font-size: 0.72em !important;
+                font-weight: 400 !important; font-style: normal !important; color: var(--ll-muted) !important;
+                line-height: 1.45 !important; margin-top: 0 !important; }
+            html body .ll-legal * { font-size: inherit !important; }
             th { font-weight: 500 !important; color: var(--ll-muted) !important; }
             small, .footer, [style*="font-size:11px"], [style*="font-size:12px"] { color: var(--ll-muted) !important; }
             hr { border: 0; border-top: 1px solid var(--ll-line); }

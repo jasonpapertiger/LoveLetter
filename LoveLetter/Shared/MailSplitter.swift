@@ -65,6 +65,21 @@ enum MailSplitter {
                 candidates.append(parent)
             }
         }
+        // Unmarked signatures and disclaimers (Outlook and most clients don't tag them): a legal notice, and a short
+        // table near the end that reads like a signature. Both fold, and are marked for compact styling.
+        let firstTextOrder = zip(texts, lines).first { $0.1.count >= Self.minimumLeadText }.map { order[ObjectIdentifier($0.0)] ?? 0 }
+        for (i, text) in texts.enumerated() where Self.isDisclaimer(lines[i]) {
+            guard let block = Self.blockAncestor(text, in: body) else { continue }
+            Self.addClass("ll-legal", to: block)
+            if let lead = firstTextOrder, (order[ObjectIdentifier(block)] ?? 0) > lead { candidates.append(block) }
+        }
+        let total = Self.visibleLength(body)
+        for case let table as XMLElement in (try? body.nodes(forXPath: ".//table[not(ancestor::table)]")) ?? [] {
+            guard let lead = firstTextOrder, (order[ObjectIdentifier(table)] ?? 0) > lead,
+                  Self.looksLikeSignature(table, after: total - Self.visibleLength(upTo: table, in: body)) else { continue }
+            Self.addClass("ll-sig", to: table)
+            candidates.append(table)
+        }
         let start = candidates.min { (order[ObjectIdentifier($0)] ?? .max) < (order[ObjectIdentifier($1)] ?? .max) }
 
         var folded: String?
@@ -93,6 +108,73 @@ enum MailSplitter {
     }
 
     // MARK: - Pieces
+
+    /// Text before a signature or notice that makes it "after the message" (not the message itself).
+    static let minimumLeadText = 2
+    /// A signature table is short, and little comes after it.
+    static let signatureMaxText = 600
+    static let signatureMaxAfter = 400
+
+    private static let phonePattern = "(\\+?\\d[\\d .()-]{7,}\\d)"
+
+    /// "Notice: This e-mail message is for the sole use…", "CONFIDENTIALITY NOTICE", "This email and any attachments…".
+    static func isDisclaimer(_ line: String) -> Bool {
+        let text = line.lowercased()
+        guard text.count >= 40 else { return false }
+        if text.range(of: "^(notice|confidential(ity)?( notice)?|disclaimer|privileged|important notice)\\s*[:.\\-–]", options: .regularExpression) != nil { return true }
+        return ["is for the sole use of the intended", "this e-mail and any attachments", "this email and any attachments",
+                "intended only for the use of", "privileged and confidential", "if you are not the intended recipient",
+                "may contain confidential"].contains { text.contains($0) }
+    }
+
+    /// A table that reads like a signature: short, little after it, and a phone number, or a picture (a logo) with
+    /// an address or link, or nothing but a picture or two. Data tables (with headers) aren't.
+    static func looksLikeSignature(_ table: XMLElement, after: Int) -> Bool {
+        if ((try? table.nodes(forXPath: ".//th")) ?? []).count > 0 { return false }
+        let text = (table.stringValue ?? "").replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count <= signatureMaxText, after - text.count <= signatureMaxAfter else { return false }
+        let images = ((try? table.nodes(forXPath: ".//img")) ?? []).count
+        let phone = text.range(of: phonePattern, options: .regularExpression) != nil
+        let contact = text.contains("@") || text.lowercased().contains("www.") || text.lowercased().contains("http")
+            || ((try? table.nodes(forXPath: ".//a[starts-with(@href, 'mailto:') or starts-with(@href, 'tel:')]")) ?? []).count > 0
+        return phone || (images > 0 && contact) || (images > 0 && images <= 3 && text.count < 40)
+    }
+
+    private static func visibleLength(_ node: XMLNode) -> Int {
+        (node.stringValue ?? "").replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).count
+    }
+
+    /// The visible text before a node (document order).
+    private static func visibleLength(upTo target: XMLNode, in body: XMLElement) -> Int {
+        var count = 0
+        var found = false
+        func walk(_ node: XMLNode) {
+            if found { return }
+            if node === target { found = true; return }
+            if node.kind == .text { count += (node.stringValue ?? "").replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).count }
+            node.children?.forEach(walk)
+        }
+        walk(body)
+        return count
+    }
+
+    /// The nearest block (p, div, td, table…) holding a text node.
+    private static func blockAncestor(_ node: XMLNode, in body: XMLElement) -> XMLElement? {
+        var current = node.parent
+        while let element = current as? XMLElement, element !== body {
+            if ["p", "div", "td", "table", "font", "span", "blockquote"].contains(element.name?.lowercased() ?? "") { return element }
+            current = element.parent
+        }
+        return nil
+    }
+
+    private static func addClass(_ name: String, to element: XMLElement) {
+        let existing = element.attribute(forName: "class")?.stringValue ?? ""
+        guard !existing.split(separator: " ").contains(Substring(name)) else { return }
+        element.removeAttribute(forName: "class")
+        element.addAttribute(XMLNode.attribute(withName: "class", stringValue: existing.isEmpty ? name : existing + " " + name) as! XMLNode)
+    }
 
     private static func isForward(_ node: XMLNode) -> Bool {
         let head = String((node.stringValue ?? "").prefix(300))

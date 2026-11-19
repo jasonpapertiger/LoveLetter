@@ -85,4 +85,55 @@ final class MailSplitterTests: XCTestCase {
         XCTAssertEqual(parts.main.trimmingCharacters(in: .whitespacesAndNewlines), "Sounds good.")
         XCTAssertTrue(parts.quoted?.contains("Jamie Reed") ?? false)
     }
+
+    // MARK: Unmarked signatures and notices (made-up content)
+
+    /// An Outlook-style message: a few paragraphs, a signature table (name, title, company, phone, email, logo),
+    /// then a legal notice. The message shows; the signature and notice fold, marked for compact styling.
+    func testSignatureTableAndNoticeFold() {
+        let html = """
+        <div><p class="MsoNormal">Hi Sam,</p><p class="MsoNormal">Thanks for the update. The revised pages look good; we\u{2019}ll review them on Friday.</p>\
+        <p class="MsoNormal">Best,</p></div>\
+        <table border="0" cellpadding="0"><tr><td><img src="cid:logo" width="120" height="40" alt="Harbor Studio"></td></tr>\
+        <tr><td><p class="MsoNormal"><b>Robin Example</b></p><p class="MsoNormal">Marketing Director</p>\
+        <p class="MsoNormal">Harbor Studio</p><p class="MsoNormal">(555) 010-2030</p><p class="MsoNormal"><a href="mailto:robin@example.com">robin@example.com</a></p></td></tr></table>\
+        <p class="MsoNormal"><b>Notice:</b> This e-mail message is for the sole use of the intended recipient(s) and may contain confidential information.</p>
+        """
+        let split = MailSplitter.split(html)
+        XCTAssertTrue(text(split.main).contains("Thanks for the update"))
+        XCTAssertFalse(text(split.main).contains("Robin Example"), "the signature folds")
+        XCTAssertFalse(text(split.main).contains("sole use"), "the notice folds")
+        XCTAssertTrue(split.folded?.contains("ll-sig") ?? false)
+        XCTAssertTrue(split.folded?.contains("ll-legal") ?? false)
+    }
+
+    func testOtherSignatureShapesFold() {
+        // A logo and a web address, no phone.
+        let logoAndLink = """
+        <p>See you there.</p><table><tr><td><img src="cid:a" width="80"></td><td>Theo Park<br>www.example.com</td></tr></table>
+        """
+        XCTAssertFalse(text(MailSplitter.split(logoAndLink).main).contains("Theo Park"))
+        // Only a logo.
+        let imageOnly = """
+        <p>Attached are the files you asked for.</p><table><tr><td><img src="cid:b" width="140" height="48"></td></tr></table>
+        """
+        XCTAssertNotNil(MailSplitter.split(imageOnly).folded, "an image-only signature folds")
+        // A notice on its own.
+        let notice = """
+        <p>Confirmed for Tuesday.</p><p>CONFIDENTIALITY NOTICE: The information in this email may contain confidential material.</p>
+        """
+        XCTAssertFalse(text(MailSplitter.split(notice).main).contains("CONFIDENTIALITY"))
+    }
+
+    func testTablesThatAreTheMessageStay() {
+        // A data table (with headers) in the middle of a message.
+        let data = """
+        <p>Here are the numbers:</p><table><tr><th>Item</th><th>Phone</th></tr><tr><td>Front desk</td><td>(555) 010-0000</td></tr></table>\
+        <p>Let me know if anything looks off, and I\u{2019}ll fix it before the meeting on Thursday afternoon.</p>
+        """
+        XCTAssertTrue(text(MailSplitter.split(data).main).contains("Front desk"))
+        // A message that is a table from the start (nothing before it).
+        let whole = "<table><tr><td>Call me at (555) 010-4455 when you land.</td></tr></table>"
+        XCTAssertTrue(text(MailSplitter.split(whole).main).contains("Call me"))
+    }
 }
