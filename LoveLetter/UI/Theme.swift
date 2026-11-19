@@ -492,15 +492,18 @@ enum Theme {
     // MARK: Accounts and new mail
 
     /// Account colours (the new-mail dot, the sidebar): warm, in the app's family. Light and dark variants.
+    /// Spread around the wheel and in lightness so any two read apart at dot size: the closest pair is ΔE2000
+    /// 22 in light (sage/teal) and 21 in dark (honey/ink), all at least 27 from the page. Same order as before
+    /// (olive became teal), so saved choices keep their meaning.
     static let accountColors: [(name: String, light: UInt32, dark: UInt32)] = [
-        ("Honey", 0xC8902E, 0xD9A548),
-        ("Terracotta", 0xB8603F, 0xCF7A59),
-        ("Sage", 0x6F8A5A, 0x8CA676),
-        ("Slate blue", 0x5D7894, 0x7F9AB5),
-        ("Plum", 0x86597A, 0xA77B9B),
-        ("Rose", 0xC0727A, 0xD48E95),
-        ("Olive", 0x8A8434, 0xA9A24E),
-        ("Ink", 0x3E3A36, 0xC9C1B5),
+        ("Honey", 0xC99A2E, 0xDDB04A),
+        ("Terracotta", 0xB4473A, 0xD06455),
+        ("Sage", 0x6E9459, 0x8CB077),
+        ("Blue", 0x3B6FC4, 0x6C98E4),
+        ("Plum", 0x8B4A8F, 0xB574B8),
+        ("Rose", 0xDE9DB0, 0xECB4C4),
+        ("Teal", 0x2B8C8C, 0x4AABAA),
+        ("Ink", 0x3B3936, 0xD4CCBF),
     ]
 
     static func accountColor(_ index: Int, dark: Bool) -> Color {
