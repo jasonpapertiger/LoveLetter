@@ -22,7 +22,7 @@ struct MailView: View {
             // own width and is clipped, so nothing squeezes and the columns to the right move in lockstep.
             VStack(spacing: 0) {
                 ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) {
-                    if !collapsed { refresh }
+                    if !collapsed { compose }
                 }
                 SidebarView()
                     .opacity(collapsed ? 0 : 1)
@@ -166,15 +166,14 @@ struct MailView: View {
             ChromeBar(trailingInset: model.layout == .sideBySide ? Theme.listChromeTrailingInset
                                                                   : Theme.chromeSidebarTrailingInset) {
                 HStack(spacing: Theme.chromeIconSpacing) {
-                    if collapsed { refresh }
-                    QuietIconButton(systemName: "square.and.pencil", label: "New message", shortcut: "C") {
-                        withAnimation(Motion.flow(reduceMotion)) { model.startNewMessage() }
-                    }
+                    if collapsed { compose }
                     // List layout: the list has the window to itself, so "Aa" lives here too (an open email
                     // brings its own, in the same place).
                     if model.layout == .list { ReaderControls() }
                 }
             }
+            // A ⌘R refresh: a faint shimmer along the top of the list while it runs.
+            RefreshShimmer(active: model.isManualRefreshing)
             // List layout only: the mailbox's name, pinned while the rows scroll under it.
             if model.layout == .list { MailboxHeading() }
             InboxTabsLine()
@@ -241,10 +240,13 @@ struct MailView: View {
 
     private static let space = "mail"
 
-    /// The refresh arrow lives in the sidebar's strip, or the list's when the sidebar is hidden, and glides between them.
-    private var refresh: some View {
-        RefreshButton()
-            .matchedGeometryEffect(id: "refresh", in: chrome)
+    /// New message lives in the sidebar's strip (where refresh used to be; ⌘R refreshes now), or the list's when
+    /// the sidebar is hidden, and glides between them.
+    private var compose: some View {
+        QuietIconButton(systemName: "square.and.pencil", label: "New message", shortcut: "C") {
+            withAnimation(Motion.flow(reduceMotion)) { model.startNewMessage() }
+        }
+        .matchedGeometryEffect(id: "compose", in: chrome)
     }
 }
 
@@ -300,5 +302,33 @@ struct SearchLine: View {
             }
         }
         .frame(height: 28)
+    }
+}
+
+/// While a ⌘R refresh runs: a hairline at the top of the list with a soft light passing along it. Quiet, then gone.
+struct RefreshShimmer: View {
+    let active: Bool
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var phase: CGFloat = -0.4
+
+    var body: some View {
+        GeometryReader { geometry in
+            LinearGradient(colors: [palette.muted.opacity(0), palette.muted.opacity(0.45), palette.muted.opacity(0)],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(width: geometry.size.width * 0.4)
+                .offset(x: geometry.size.width * phase)
+        }
+        .frame(height: 1.5)
+        .clipped()
+        .opacity(active ? 1 : 0)
+        .animation(Motion.gentle(reduceMotion), value: active)
+        .onChange(of: active, initial: true) { _, running in
+            guard running, !reduceMotion else { return }
+            phase = -0.4
+            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: false)) { phase = 1 }
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 }

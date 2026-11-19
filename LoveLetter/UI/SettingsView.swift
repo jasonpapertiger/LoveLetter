@@ -136,7 +136,7 @@ struct ShortcutsLegend: View {
             ("K  \u{2191}", "Previous"),
             ("\u{21A9}  O", "Open"),
             ("\u{2303}\u{2318}S", "Sidebar"),
-            ("\u{21E7}\u{2318}R", "Refresh"),
+            ("\u{2318}R", "Refresh"),
             ("?", "This list"),
             ("\u{2318},", "Settings"),
         ]),

@@ -242,6 +242,19 @@ final class AppModel {
         sortPitches()
     }
 
+    /// ⌘R: a refresh that shows itself quietly (the shimmer at the top of the list).
+    private(set) var isManualRefreshing = false
+
+    func refreshFromShortcut() {
+        guard !isManualRefreshing else { return }
+        isManualRefreshing = true
+        Task {
+            await refresh()
+            try? await Task.sleep(for: .milliseconds(350))   // long enough to be seen, even when it's instant
+            isManualRefreshing = false
+        }
+    }
+
     /// Network errors that aren't worth an alert: the cache stays on screen and the next sync retries.
     static let quietNetworkErrors: Set<URLError.Code> = [.notConnectedToInternet, .networkConnectionLost, .timedOut,
                                                           .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
