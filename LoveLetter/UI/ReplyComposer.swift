@@ -34,7 +34,7 @@ struct SentUndoLine: View {
 
     var body: some View {
         HStack(spacing: Space.sm) {
-            Text("Sent").foregroundStyle(palette.muted)
+            Text("Sending\u{2026}").foregroundStyle(palette.muted)
             Text("\u{00B7}").foregroundStyle(palette.muted)
             Button("Undo") { withAnimation(Motion.flow(reduceMotion)) { model.undoSend() } }
                 .buttonStyle(QuietTextButtonStyle(emphasized: true))

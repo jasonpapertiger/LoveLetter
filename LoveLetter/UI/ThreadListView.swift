@@ -202,6 +202,10 @@ struct ThreadListView: View {
             case "f":
                 withAnimation(Motion.flow(reduceMotion)) { model.openSearch() }
                 return true
+            case "z" where model.pendingSend != nil:
+                // The send waiting out its window comes back as it was.
+                withAnimation(Motion.flow(reduceMotion)) { model.undoSend() }
+                return true
             case "z" where model.pendingTriage != nil:
                 withAnimation(Motion.flow(reduceMotion)) { model.undoTriage() }
                 return true
@@ -307,9 +311,9 @@ struct ListToast: View {
                 }
                 .id("triage-\(pending.threadKey)")
             } else if model.pendingSend != nil {
-                // New message, reply or draft: "Message sent · Undo ×" for the undo window (× sends it now).
+                // New message, reply or draft: "Sending… · Undo ×" for the undo window (× sends it now; ⌘Z undoes).
                 HStack(spacing: Space.sm) {
-                    Text("Message sent").foregroundStyle(palette.fg)
+                    Text("Sending\u{2026}").foregroundStyle(palette.fg)
                     Text("\u{00B7}").foregroundStyle(palette.muted)
                     Button("Undo") { withAnimation(Motion.flow(reduceMotion)) { model.undoSend() } }
                         .buttonStyle(QuietTextButtonStyle(emphasized: true))

@@ -1332,6 +1332,34 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(thread(key("demo-7"))!.messageCount, 3)
     }
 
+    /// Undo send (demo account, a fixture file: nothing is sent): the message waits out its window, and Undo
+    /// brings the composer back exactly as it was: recipients, subject, body and attachments.
+    func testUndoSendRestoresEverything() throws {
+        XCTAssertEqual(AppModel.undoSendSeconds, 10, "a quiet 10-second window")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("undo-fixture.txt")
+        try Data("fixture".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        model.startNewMessage()
+        model.setComposerRecipients(to: "Lena Fischer <lena@example.com>", cc: "theo@example.com")
+        model.setComposerSubject("Specimens")
+        model.setComposerBody(RichText(runs: [.init(text: "Italic at 17?")]))
+        model.addAttachments([file])
+        model.sendComposer()
+        XCTAssertTrue(model.hasPendingSend, "held here during the window")
+        XCTAssertNil(model.composer)
+        model.undoSend()
+        let composer = try XCTUnwrap(model.composer)
+        XCTAssertEqual(composer.toContacts.map(\.address), ["lena@example.com"])
+        XCTAssertEqual(composer.ccContacts.map(\.address), ["theo@example.com"])
+        XCTAssertEqual(composer.subject, "Specimens")
+        XCTAssertEqual(composer.body.plainText, "Italic at 17?")
+        // Kept in the app's outgoing folder while the send waited: same name, same bytes.
+        XCTAssertEqual(composer.attachments.map(\.lastPathComponent), [file.lastPathComponent])
+        XCTAssertEqual(try composer.attachments.first.map { try Data(contentsOf: $0) }, Data("fixture".utf8))
+        XCTAssertFalse(model.hasPendingSend)
+        model.discardComposer()
+    }
+
     func testUndoIsGoneOnceDeliveryStarts() async {
         model.showThread(key("demo-1"))
         model.startComposer(.reply)

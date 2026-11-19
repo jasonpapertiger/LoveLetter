@@ -1614,8 +1614,9 @@ final class AppModel {
     }
     /// A just-sent message still inside its undo window.
     private(set) var pendingSend: PendingSend?
-    /// How long Undo stays available after sending, archiving or deleting (tests shorten it).
-    nonisolated(unsafe) static var undoWindow: Duration = .seconds(5)
+    /// Undo send: a sent message waits this long, here on this Mac, before it goes to Gmail (tests shorten it).
+    static let undoSendSeconds = 10
+    nonisolated(unsafe) static var undoWindow: Duration = .seconds(undoSendSeconds)
     /// Archive/delete stay undoable a little longer (swipes are easy to make by accident).
     nonisolated(unsafe) static var triageUndoWindow: Duration = .seconds(8)
 
