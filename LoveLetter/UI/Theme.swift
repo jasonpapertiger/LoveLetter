@@ -489,8 +489,6 @@ enum Theme {
     static let flatRowHoverRadius: CGFloat = 8
     /// List rows: hover and the brief return glow are a soft fill (the resting card tone), not the bright one.
     static let flatRowHoverOpacity = 0.85
-    /// Resting cards are a touch see-through over the paper.
-    static let cardRestOpacity = 0.9
     static let readingBottomMargin: CGFloat = 96
     static let readingMessageSpacing: CGFloat = 36
     // Conversation: closed messages as single lines
@@ -711,7 +709,6 @@ enum Theme {
     static let suggestionsGap: CGFloat = Space.xs
     /// A draft's words read a little quieter than sent mail.
     static let draftBodyOpacity: Double = 0.72
-    static let cardGap: CGFloat = 12
     /// Cards layout without cards: rows a little apart, a hairline centred in the gap (even space above and below).
     static let ruledRowGap: CGFloat = Space.s
     /// Rows' text sits on the heading's text edge ("Inbox"): the row's own padding (its hover bleed) hangs out

@@ -84,7 +84,7 @@ A 4pt rhythm with 2pt half-steps for tight optical spacing:
 `none 0 · hair 1 · xxs 2 · xs 4 · sm 6 · s 8 · ms 10 · m 12 · ml 14 · l 16 · lx 18 · xl 20 · xxl 24 · x3l 28 · x4l 32`.
 
 Larger layout measures are named in `Theme` and `PaneLayout`: reading column 620 wide, reading margins that grow
-with the window, list widths 280 to 360, sidebar 210, card gap 12, List row 48 high, toast 30 high.
+with the window, list widths 280 to 360, sidebar 210, rows 8 apart in the side-by-side list, List row 48 high, toast 30 high.
 
 ## Sizes, tones and widths
 
@@ -161,8 +161,9 @@ popups from the softened backdrop.
 | `ListToast` | bottom of the list | "Archived · Undo", "Message sent · Undo ×", quiet notes |
 | Popup (`popupSurface` + scrim) | Settings, Mark Spam, Trash card, Remove account | centred, page fill, outline, backdrop closes it |
 | `InboxTabs` | top of Inbox / Pitches | open tab full size; the other 70% and dimmed |
-| `SenderAvatar` | rows (24), cards (20), open email (35) | oat with white initials, centred on the name's optical middle |
-| `UnreadDot` | rows and cards | 7pt, account colour, halfway between the card's edge and the avatar's |
+| `SenderAvatar` | List rows (24), side-by-side rows (20), open email (35) | oat with white initials, centred on the name's optical middle |
+| `UnreadDot` | rows | 7pt, account colour, halfway between the row's (hover) edge and the avatar or sender |
+| Side-by-side list rows | thread list | no cards: no fill or border at rest; a faint hairline (the conversation rule) centred in the 8pt gap between rows, inset to the text, none above the first or below the last. The text starts on the ink of the heading's "I" and the date ends on the header's right inset (measured by a test); the row's padding hangs outward, so the soft rounded hover / selected fill bleeds past the text and the text never moves. The rules beside a hovered or selected row fade out |
 | `AccountColorPicker` | Settings › Accounts | swatches in a fixed box, ring never shifts the row |
 | Account picker | top of the sidebar | one account at a time (there's no combined view): a quiet select (hairline outline) with the up/down chevron, the account's colour dot, then its name; always shown. Its in-app menu floats over the list (the popup surface): each account with its dot and a small muted count on the right (Inbox unread, or Inbox total — Settings › Layout; pitches aside; nothing at 0), the shown one on a quiet fill; a hairline, then "+ Add account". ⌘1–⌘9 switch. One mailbox list below, Inbox / Starred / Sent / Drafts then More |
 | `settingsGroup` | each account in Settings | 16 padding, hairline at 70%, radius 12, no fill |
