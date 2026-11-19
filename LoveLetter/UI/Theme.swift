@@ -716,9 +716,11 @@ enum Theme {
     /// (measured by the layout test).
     static let ruledInkCorrection: CGFloat = 0
     static let ruledListLeading: CGFloat = tabsLineInset - cardContentInset + ruledInkCorrection
-    /// On the right the rows reach the column's edge and keep the header's inset inside, so the date ends where
-    /// the header's right side does (less the date's own 2pt of trailing bearing, so its ink ends there).
-    static let ruledRowTrailing: CGFloat = trashLineInset - Space.xxs
+    /// The right mirrors the left: the list stops as far from the column's edge, and the row keeps the same padding
+    /// inside, so the hover fill bleeds evenly (rounded at both ends, never cut by the column) and the date, star
+    /// and truncated text end on one right edge.
+    static let ruledListTrailing: CGFloat = ruledListLeading
+    static let ruledRowTrailing: CGFloat = cardContentInset
     /// Swipe a card past this fraction of its width (or flick it) to archive / delete.
     /// Paper grain: strength 0...10 to layer opacity. Light multiplies a warm brown at ~1% per step; dark soft-lights
     /// a warm tone a little stronger, since grain reads less on dark paper.
@@ -1685,8 +1687,8 @@ struct PaneLayout: Equatable {
     static let marginMax: CGFloat = Theme.readingHorizontalMargin
     static let listMin: CGFloat = 280
     static let listMax: CGFloat = Theme.listWidth
-    /// The cards' right inset and the gutter: empty space the reading pane may use.
-    static let overlap: CGFloat = Theme.cardInset + Theme.paneGutter
+    /// The list's right inset and the gutter: empty space the reading pane may use (never over a row's hover fill).
+    static let overlap: CGFloat = Theme.ruledListTrailing + Theme.paneGutter
     static let sidebarSpace: CGFloat = Theme.sidebarWidth + Theme.paneGutter
     /// The narrowest pane that still fits the minimum email width with its margins.
     static let paneMin: CGFloat = readingMin + 2 * marginMin - overlap

@@ -134,7 +134,7 @@ struct ThreadListView: View {
                 .frame(height: 0)
             }
             .padding(.leading, flat ? Theme.flatListInset : Theme.ruledListLeading)
-            .padding(.trailing, flat ? Theme.flatListInset : Space.none)
+            .padding(.trailing, flat ? Theme.flatListInset : Theme.ruledListTrailing)
             // List layout: the first row starts below the heading's fade, so nothing on it is faded.
             // The first card or row starts on the shared content line (the header band's end).
             .padding(.top, Space.none)

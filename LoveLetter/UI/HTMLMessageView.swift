@@ -127,8 +127,12 @@ struct HTMLMessageView: View {
     }
 }
 
-/// On a message's sender line: "Load images" (when it has blocked ones) and Reader view / View original.
+/// On a message's sender line: "Load images" (when it has blocked ones), the warm/original eye, and Reader view /
+/// View original (off for now: `offersReaderToggle`).
 struct HTMLHeaderControls: View {
+    /// The Reader view / View original switch on HTML mail. Hidden for now; each email keeps its default rendering.
+    static let offersReaderToggle = false
+
     let html: String
     let bulk: Bool
     let state: HTMLMessageState
@@ -150,10 +154,12 @@ struct HTMLHeaderControls: View {
                     withAnimation(Motion.gentle(reduceMotion)) { state.showsOriginalColors.toggle() }
                 }
             }
-            Button(reader ? "View original" : "Reader view") {
-                withAnimation(Motion.gentle(reduceMotion)) { state.readerOverride = !reader }
+            if Self.offersReaderToggle {
+                Button(reader ? "View original" : "Reader view") {
+                    withAnimation(Motion.gentle(reduceMotion)) { state.readerOverride = !reader }
+                }
+                .buttonStyle(QuietTextButtonStyle())
             }
-            .buttonStyle(QuietTextButtonStyle())
         }
         .focusable(false)
     }

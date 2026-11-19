@@ -985,12 +985,16 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(heading.midY, mailbox.midY, accuracy: 0.5, "centred with Inbox")
     }
 
-    /// Side by side: the rows' text starts on the ink of the heading's "I" (Inbox), measured from pixels, and the
-    /// dates end where the header's right side does.
+    /// Side by side: the rows' text starts on the ink of the heading's "I" (Inbox), measured from pixels; the date
+    /// ends as far inside the row as the text starts, and the selected row's fill is rounded at both ends (never cut
+    /// off by the column).
     func testRowsAlignWithTheHeadingInk() throws {
         model.layout = .sideBySide
         model.setShowsAvatars(false)
         model.chooseSidebarAccount(DemoData.personal)
+        let firstKey = try XCTUnwrap(try container.mainContext.fetch(FetchDescriptor<MailThread>(sortBy: [SortDescriptor(\.lastDate, order: .reverse)]))
+            .first { $0.accountEmail == DemoData.personal && $0.labelIds.contains("INBOX") && !model.isPitch($0.key) }?.key)
+        model.showThread(firstKey)   // selected: its fill shows
         LayoutProbe.frames = [:]
         let host = NSHostingView(rootView: MailView().environment(model).modelContainer(container))
         host.frame = NSRect(x: 0, y: 0, width: 1200, height: 760)
@@ -1005,9 +1009,10 @@ final class ModelFlowTests: XCTestCase {
         let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: rep)
         let px = CGFloat(rep.pixelsWide) / host.bounds.width
+        func color(_ x: CGFloat, _ y: CGFloat) -> NSColor? { rep.colorAt(x: Int(x * px), y: Int(y * px))?.usingColorSpace(.sRGB) }
         var threshold: CGFloat = 0.55
         func dark(_ x: CGFloat, _ y: CGFloat) -> Bool {
-            guard let c = rep.colorAt(x: Int(x * px), y: Int(y * px))?.usingColorSpace(.sRGB) else { return false }
+            guard let c = color(x, y) else { return false }
             return c.brightnessComponent < threshold && c.saturationComponent < 0.35
         }
         func firstInk(xs: ClosedRange<CGFloat>, ys: ClosedRange<CGFloat>, fromRight: Bool = false) -> CGFloat? {
@@ -1020,13 +1025,21 @@ final class ModelFlowTests: XCTestCase {
         let left = card.minX - 30
         let heading = try XCTUnwrap(firstInk(xs: left...(left + 120), ys: (card.minY - 70)...(card.minY - 20)))
         let sender = try XCTUnwrap(firstInk(xs: left...(left + 120), ys: (card.minY + 8)...(card.minY + 30)))
-        NSLog("ALIGN heading ink %.2f, row text ink %.2f, card %@", heading, sender, NSStringFromRect(card))
         XCTAssertEqual(sender, heading, accuracy: 0.75, "rows' text on the heading's I")
-        // Right: the date's ink ends at the header's right inset (the list column's edge less trashLineInset).
         threshold = 0.8   // the date is muted
         let date = try XCTUnwrap(firstInk(xs: (card.maxX - 80)...card.maxX, ys: (card.minY + 8)...(card.minY + 30), fromRight: true))
-        NSLog("ALIGN date ink right %.2f, card right %.2f", date, card.maxX)
-        XCTAssertEqual(card.maxX - date, Theme.trashLineInset, accuracy: 1, "the date's ink ends on the header's right inset")
+        NSLog("ALIGN text pad %.2f, date pad %.2f, card %@", sender - card.minX, card.maxX - date, NSStringFromRect(card))
+        XCTAssertEqual(card.maxX - date, sender - card.minX, accuracy: 2.5, "the fill bleeds as far past the date as past the text")
+        // Rounded at both ends: the fill's corner pixels are the paper, its middle edge pixels the fill.
+        let mid = card.midY
+        func isFill(_ x: CGFloat, _ y: CGFloat) -> Bool {
+            guard let c = color(x, y), let page = color(card.minX - 4, mid) else { return false }
+            return abs(c.brightnessComponent - page.brightnessComponent) > 0.01
+        }
+        XCTAssertTrue(isFill(card.maxX - 1, mid), "the fill reaches the row's right edge")
+        XCTAssertFalse(isFill(card.maxX - 1, card.minY + 1), "and is rounded there, not cut off")
+        XCTAssertTrue(isFill(card.minX + 1, mid))
+        XCTAssertFalse(isFill(card.minX + 1, card.minY + 1))
     }
 
     func testColumnsShareTheirFirstLines() throws {
