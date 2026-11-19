@@ -52,11 +52,13 @@ struct SidebarView: View {
         .scrollIndicators(.never)
 
         // Pinned to the bottom; its bottom edge lines up with the end of the thread list.
+        // Mirrors "Aa" at the top right: as far from the window's left edge as Aa is from its right, and centred
+        // as far up from the bottom as Aa's centre is down from the top.
         AccountsButton()
-            .frame(height: Theme.sidebarFooterHeight)
-            .padding(.leading, Theme.sidebarFooterLeadingInset)
+            .frame(height: Theme.chromeIconBox)
+            .padding(.leading, Theme.chromeTrailingInset)
             .padding(.top, 8)
-            .padding(.bottom, Theme.columnBottomInset)
+            .padding(.bottom, Theme.gearBottomInset)
         }
         .background(palette.bg)
     }
@@ -159,9 +161,10 @@ struct AccountsButton: View {
 
     var body: some View {
         Button { withAnimation(Motion.flow(reduceMotion)) { model.openSettings() } } label: {
-            Image(systemName: "gearshape").font(.system(size: 13, weight: .regular))
+            ChromeIcon(systemName: "gearshape")
         }
-        .buttonStyle(ReaderControlButtonStyle())
+        // The same glyph size and hover square as "Aa" at the top right.
+        .buttonStyle(ChromeIconButtonStyle())
         .help("Settings (\u{2318},)")
         .accessibilityLabel("Settings")
     }

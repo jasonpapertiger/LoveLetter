@@ -112,8 +112,6 @@ struct ThreadListView: View {
             .padding(.bottom, Theme.columnBottomInset)
             // Rows animate in and out for archive/delete/sync; search results just swap.
             .animation(search == nil ? Motion.flow(reduceMotion) : nil, value: Self.signature(threads))
-            // Titles follow the text size: rows settle to their new height smoothly.
-            .animation(Motion.gentle(reduceMotion), value: Theme.listSubjectSize(model.reader.bodySize))
         }
         .scrollIndicators(.never)
         .coordinateSpace(name: Self.scrollSpace)
@@ -444,7 +442,7 @@ struct ThreadRow: View {
                         .offset(x: -(Theme.unreadDotGap - 1 + Theme.unreadDotSize))
                 }
                 (Text(thread.subject)
-                    .font(Theme.listSubject(model.reader.bodySize, unread: thread.isUnread))
+                    .font(Theme.listSubject(unread: thread.isUnread))
                     .foregroundColor(palette.fg)
                  + Text("  \u{2014}  " + thread.snippet)
                     .font(Theme.caption)
@@ -539,7 +537,7 @@ struct ThreadRow: View {
                         .offset(x: -(Theme.unreadDotGap + Theme.unreadDotSize))
                 }
                 Text(thread.subject)
-                    .font(Theme.listSubject(model.reader.bodySize, unread: thread.isUnread))
+                    .font(Theme.listSubject(unread: thread.isUnread))
                     .foregroundStyle(palette.fg)
                     .lineLimit(1)
                     .padding(.bottom, Theme.listSubjectBottomSpacing)

@@ -54,6 +54,14 @@ struct ConversationMessages: View {
                 MessageSlot(message: message, threadKey: thread.key, expanded: !item.isLine, bodySize: bodySize,
                             canCollapse: thread.messages.count > 1)
                     .id(message.id)
+                    // What opening a thread and n / p scroll to: a point just above the message, so its header
+                    // lands clear of the subject's fade (and the avatar's overhang) instead of under it.
+                    .background(alignment: .top) {
+                        Color.clear
+                            .frame(height: Theme.messageScrollClearance(avatars: model.showsAvatars))
+                            .alignmentGuide(.top) { $0[.bottom] }
+                            .id(Theme.messageScrollAnchor(message.id))
+                    }
                     #if DEBUG
                     .modifier(LayoutProbe.FrameLogger(name: "message-\(index)"))
                     #endif

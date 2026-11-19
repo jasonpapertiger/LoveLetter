@@ -160,7 +160,7 @@ struct ReadingColumn: View {
         // n / p keep the focused message in view.
         .onChange(of: model.focusedMessageId) { _, id in
             guard let id else { return }
-            withAnimation(Motion.gentle(reduceMotion)) { proxy.scrollTo(id) }
+            withAnimation(Motion.gentle(reduceMotion)) { proxy.scrollTo(Theme.messageScrollAnchor(id)) }
         }
         .onChange(of: model.composer?.id) { _, id in
             guard id != nil, model.composer?.threadKey == thread.key else { return }
@@ -212,13 +212,24 @@ struct ReadingColumn: View {
         .animation(Motion.gentle(reduceMotion), value: model.pendingSend)
     }
 
-    /// A conversation opens already positioned at its newest message: no scrolling motion.
+    /// A conversation opens already positioned at its newest message: no scrolling motion. Its header lands clear
+    /// of the subject's fade. Earlier messages can settle their height a moment later (HTML sheets), so it's
+    /// placed again briefly after, unless the conversation changed meanwhile.
     private func showLatest(_ proxy: ScrollViewProxy) {
         guard thread.messages.count > 1, let latest = thread.messages.last else { return }
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            proxy.scrollTo(latest.id, anchor: .top)
+        func place() {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { proxy.scrollTo(Theme.messageScrollAnchor(latest.id), anchor: .top) }
+        }
+        place()
+        let key = thread.key, count = thread.messages.count
+        for delay in [0.25, 0.7] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard model.openThread?.key == key, model.openThread?.messages.count == count,
+                      model.focusedMessageId == nil || model.focusedMessageId == latest.id else { return }
+                place()
+            }
         }
     }
 }

@@ -653,11 +653,8 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertGreaterThan(Theme.listChromeTrailingInset, paperStartsIn)
     }
 
-    func testListTitlesFollowTextSizeGently() {
-        XCTAssertEqual(Theme.listSubjectSize(ReaderSettings.defaultBodySize), 16, "unchanged at the default")
-        XCTAssertEqual(Theme.listSubjectSize(14), 15, "a step smaller when the text is smallest")
-        XCTAssertEqual(Theme.listSubjectSize(20), 17, "a third of the body's change")
-        XCTAssertEqual(Theme.listSubjectSize(26), 18, "never past 18")
+    func testListTitlesStayOneSize() {
+        XCTAssertEqual(Theme.listSubjectSize, 15, "titles in the list keep the smallest size, whatever the text size")
     }
 
     /// A message header's right-hand group (Reply, Forward, View original) centres on the avatar, as laid out:

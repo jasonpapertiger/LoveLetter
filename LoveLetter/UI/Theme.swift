@@ -20,14 +20,10 @@ enum Theme {
     // Thread list: sender matches the reading pane's sender size; subject in the body serif, 1pt larger.
     static let listSender = font(13)
     static let listSenderUnread = font(13, .medium)
-    /// Email titles in the list follow the reading text size gently: a third of its change, 15-18 pt (16 at the
-    /// default size).
-    static func listSubjectSize(_ bodySize: Double) -> Double {
-        let size = 16 + (bodySize - ReaderSettings.defaultBodySize) / 3
-        return (min(max(size, 15), 18) * 2).rounded() / 2
-    }
-    static func listSubject(_ bodySize: Double, unread: Bool) -> Font {
-        bodySerif(size: listSubjectSize(bodySize), weight: unread ? BodySerif.unreadHeadingWeight : BodySerif.headingWeight)
+    /// Email titles in the list: one size, the reading text size doesn't change it.
+    static let listSubjectSize: Double = 15
+    static func listSubject(unread: Bool) -> Font {
+        bodySerif(size: listSubjectSize, weight: unread ? BodySerif.unreadHeadingWeight : BodySerif.headingWeight)
     }
     static let listSubjectBottomSpacing: CGFloat = 3
 
@@ -430,6 +426,12 @@ enum Theme {
     /// The pinned subject: room under it, and the fade the messages scroll into.
     static let subjectHeaderBottomSpacing: CGFloat = 12
     static let subjectHeaderFade: CGFloat = 18
+
+    /// Scrolling to a message stops this far above it: past the subject's fade and the avatar's overhang, plus air.
+    static func messageScrollClearance(avatars: Bool) -> CGFloat {
+        subjectHeaderFade + (avatars ? readingAvatarOverhang : 0) + 8
+    }
+    static func messageScrollAnchor(_ id: String) -> String { "above-" + id }
     /// List layout: the stacked cards' width, and how far the list recedes while an email is open over it.
     static let stackedListWidth: CGFloat = .infinity
     /// Flat rows (List layout): ~40pt from the area's edges to the text, one line each.
@@ -553,6 +555,9 @@ enum Theme {
     static let sidebarFooterHeight: CGFloat = 28
     /// Puts the gear's glyph in line with the sidebar rows' text.
     static let sidebarFooterLeadingInset: CGFloat = 14
+    /// The gear's box sits this far above the window's bottom, so its centre is as far up as Aa's (on the traffic
+    /// lights' centre line, 16pt) is down from the top.
+    static let gearBottomInset: CGFloat = 16 - chromeIconBox / 2
     static let pillRadius: CGFloat = 8
     /// Space between the three panes, which have no dividing lines.
     static let paneGutter: CGFloat = 10
