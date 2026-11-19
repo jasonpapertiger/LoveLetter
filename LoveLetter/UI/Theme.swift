@@ -569,8 +569,14 @@ enum Theme {
     static let settingsGroupLineOpacity: Double = 0.7
     /// A hidden account's card, dimmed.
     static let hiddenAccountOpacity: Double = 0.45
-    static let textFieldTextInset: CGFloat = 2
-    static let nameFieldEdgeCorrection: CGFloat = 3
+    static let textFieldTextInset: CGFloat = 2   // the text container's own padding
+    /// A form field's text sits this far in from its frame (measured; the Accounts test holds it).
+    static let fieldTextOffset: CGFloat = 0.5
+    /// An account card's title: its size, its colour dot's drop to sit on the title's middle, and how far the
+    /// hover icons rise so their glyphs share the title's line.
+    static let accountTitleSize: Double = 17
+    static let accountTitleDotTop: CGFloat = 7
+    static let accountIconsLift: CGFloat = 4
     /// A card's content inset from its edges.
     static let cardContentInset: CGFloat = 18
 

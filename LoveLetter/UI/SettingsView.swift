@@ -263,85 +263,105 @@ struct AccountSettingsRow: View {
     let onRemove: () -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
+    private var title: String { account.nickname.isEmpty ? account.email : account.nickname }
+
     var body: some View {
-        // The account's colour dot leads its address; everything under it shares the address's left edge.
-        VStack(alignment: .leading, spacing: Theme.accountRowSpacing) {
-            HStack(alignment: .firstTextBaseline, spacing: Space.none) {
-                Circle()
-                    .fill(Theme.accountColor(model.accountColorIndex(account.email), dark: palette.colorScheme == .dark))
-                    .frame(width: Theme.accountDotSize, height: Theme.accountDotSize)
-                    .alignmentGuide(.firstTextBaseline) { $0.height / 2 + SenderAvatar.nameOpticalMiddle }
-                    .frame(width: Theme.accountContentIndent, alignment: .leading)
-                Text(account.nickname.isEmpty ? account.email : account.nickname)
-                    .font(TypeScale.ui)
-                    .foregroundStyle(palette.fg)
-                    .lineLimit(1)
-                    .opacity(account.isHidden ? Theme.hiddenAccountOpacity : 1)
-                if !account.nickname.isEmpty {
-                    Text(account.email)
-                        .font(TypeScale.caption)
-                        .foregroundStyle(palette.muted)
-                        .lineLimit(1)
-                        .padding(.leading, Space.s)
+        VStack(alignment: .leading, spacing: Space.l) {
+            header
+            // A quiet form: small labels in a fixed column, every value on one edge.
+            VStack(alignment: .leading, spacing: Form.rowSpacing) {
+                row("Account name") {
+                    FormField(text: account.nickname, placeholder: "Work email") { model.setNickname($0, for: account.email) }
+                        .accessibilityLabel("Account name for \(account.email)")
                 }
-                if DemoData.isDemo(account.email) {
-                    Tag(text: "Demo").padding(.leading, Space.s)
-                }
-                Spacer(minLength: 8)
-                // Hide (keeps it signed in, out of sight) and remove, at the card's top right.
-                HStack(spacing: Space.xs) {
-                    Button { withAnimation(Motion.flow()) { model.setHidden(!account.isHidden, for: account.email) } } label: {
-                        ChromeIcon(systemName: account.isHidden ? "eye.slash" : "eye")
+                row("Your name") {
+                    FormField(text: account.displayName, placeholder: "Shown to recipients") {
+                        model.setDisplayName($0, for: account.email)
                     }
-                    .buttonStyle(ChromeIconButtonStyle())
-                    .help(account.isHidden ? "Show this account" : "Hide this account (it stays signed in)")
-                    .accessibilityLabel(account.isHidden ? "Show \(account.email)" : "Hide \(account.email)")
-                    Button(action: onRemove) { ChromeIcon(systemName: "trash") }
-                        .buttonStyle(ChromeIconButtonStyle())
-                        .help("Remove this account")
-                        .accessibilityLabel("Remove \(account.email)")
+                    .accessibilityLabel("Name shown to recipients for \(account.email)")
                 }
-                .alignmentGuide(.firstTextBaseline) { $0.height / 2 + SenderAvatar.nameOpticalMiddle }
-            }
-            VStack(alignment: .leading, spacing: Theme.accountRowSpacing) {
-                PlainTextField(text: account.nickname, color: NSColor(palette.fg), autoFocus: false,
-                               placeholder: "Account name, e.g. Work email", placeholderColor: NSColor(palette.muted)) {
-                    model.setNickname($0, for: account.email)
-                }
-                .padding(.leading, Theme.nameFieldEdgeCorrection)
-                .accessibilityLabel("Account name for \(account.email)")
-                PlainTextField(text: account.displayName, color: NSColor(palette.fg), autoFocus: false,
-                               placeholder: "Your name (shown to recipients)", placeholderColor: NSColor(palette.muted)) {
-                    model.setDisplayName($0, for: account.email)
-                }
-                // Measured: the field draws its text left of its frame's edge; this lands it on the address's.
-                .padding(.leading, Theme.nameFieldEdgeCorrection)
-                .accessibilityLabel("Name shown to recipients for \(account.email)")
-                AccountColorPicker(email: account.email)
-                QuietCheck(title: DemoData.isDemo(account.email) ? "Include my signature" : "Include my Gmail signature",
-                           isOn: account.includesSignature) {
-                    withAnimation(Motion.gentle()) { model.setIncludesSignature(!account.includesSignature, for: account.email) }
-                }
-                if account.includesSignature, !account.signature.isEmpty {
-                    Text(account.signature)
-                        .font(Theme.caption)
-                        .foregroundStyle(palette.muted)
-                        .lineLimit(3)
-                        .padding(.leading, Theme.quietCheckTextInset)
-                        .transition(.opacity)
+                row("Color") { AccountColorPicker(email: account.email) }
+                row("Signature") {
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        QuietSwitch(title: DemoData.isDemo(account.email) ? "Include signature" : "Include Gmail signature",
+                                    isOn: account.includesSignature) {
+                            withAnimation(Motion.gentle(reduceMotion)) {
+                                model.setIncludesSignature(!account.includesSignature, for: account.email)
+                            }
+                        }
+                        if account.includesSignature, !account.signature.isEmpty {
+                            Text(account.signature)
+                                .font(TypeScale.caption)
+                                .foregroundStyle(palette.muted)
+                                .lineLimit(3)
+                                .transition(.opacity)
+                        }
+                    }
                 }
             }
-            .padding(.leading, Theme.accountContentIndent)
             .opacity(account.isHidden ? Theme.hiddenAccountOpacity : 1)
             .allowsHitTesting(!account.isHidden)
         }
-        // A faint rounded outline around each account; no fill, no shadow.
         .settingsGroup(palette)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
+        .animation(Motion.gentle(reduceMotion), value: account.isHidden)
+    }
+
+    /// The account's colour, its name in the heading serif, its address muted beneath; hide and remove on hover.
+    private var header: some View {
+        HStack(alignment: .top, spacing: Space.none) {
+            Circle()
+                .fill(Theme.accountColor(model.accountColorIndex(account.email), dark: palette.colorScheme == .dark))
+                .frame(width: Dot.mark, height: Dot.mark)
+                .padding(.top, Theme.accountTitleDotTop)
+                .frame(width: Theme.accountContentIndent, alignment: .leading)
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                    Text(title)
+                        .font(Theme.bodySerif(size: Theme.accountTitleSize, weight: BodySerif.headingWeight))
+                        .foregroundStyle(palette.fg)
+                        .lineLimit(1)
+                    if DemoData.isDemo(account.email) { Tag(text: "Demo") }
+                }
+                if !account.nickname.isEmpty {
+                    Text(account.email).font(TypeScale.small).foregroundStyle(palette.muted).lineLimit(1)
+                }
+            }
+            .opacity(account.isHidden ? Theme.hiddenAccountOpacity : 1)
+            Spacer(minLength: Space.s)
+            // Revealed on hover (always reachable from the keyboard); a hidden account keeps its eye showing.
+            HStack(spacing: Space.none) {
+                Button { withAnimation(Motion.flow(reduceMotion)) { model.setHidden(!account.isHidden, for: account.email) } } label: {
+                    ChromeIcon(systemName: account.isHidden ? "eye.slash" : "eye")
+                }
+                .buttonStyle(ChromeIconButtonStyle())
+                .opacity(hovering || account.isHidden ? 1 : 0)
+                .help(account.isHidden ? "Show this account" : "Hide this account (it stays signed in)")
+                .accessibilityLabel(account.isHidden ? "Show \(account.email)" : "Hide \(account.email)")
+                Button(action: onRemove) { ChromeIcon(systemName: "trash") }
+                    .buttonStyle(ChromeIconButtonStyle())
+                    .opacity(hovering ? 1 : 0)
+                    .help("Remove this account")
+                    .accessibilityLabel("Remove \(account.email)")
+            }
+            .padding(.top, -Theme.accountIconsLift)
+        }
+    }
+
+    private func row<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.none) {
+            Text(label)
+                .font(TypeScale.caption)
+                .foregroundStyle(palette.muted)
+                .frame(width: Form.labelWidth, alignment: .leading)
+            value()
+        }
+        .padding(.leading, Theme.accountContentIndent)
     }
 }
 
@@ -643,8 +663,6 @@ struct AccountColorPicker: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        // Lines up with the address's first letter (its ink, not its frame).
-        .padding(.leading, Theme.textInkInset)
     }
 }
 

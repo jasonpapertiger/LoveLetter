@@ -34,3 +34,68 @@ extension View {
         panelSurface(palette, radius: Radius.popup, fill: palette.bg)
     }
 }
+
+/// A small switch in the app's tones: a soft track that fills with ink when on, its knob gliding across.
+struct QuietSwitch: View {
+    let title: String
+    let isOn: Bool
+    let toggle: () -> Void
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: Space.s) {
+                Capsule()
+                    .fill(isOn ? palette.fg.opacity(Tone.marker) : palette.navTint)
+                    .frame(width: Switch.width, height: Switch.height)
+                    .overlay(alignment: isOn ? .trailing : .leading) {
+                        Circle().fill(palette.bg)
+                            .frame(width: Switch.knob, height: Switch.knob)
+                            .padding(.horizontal, (Switch.height - Switch.knob) / 2)
+                    }
+                Text(title)
+                    .font(TypeScale.ui)
+                    .foregroundStyle(hovering || isOn ? palette.fg : palette.muted)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(Motion.flow(reduceMotion), value: isOn)
+        .animation(Motion.hover, value: hovering)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityValue(isOn ? "On" : "Off")
+    }
+}
+
+/// A borderless form field: plain text at rest, a faint underline on hover, the warm line on focus (animating in).
+struct FormField: View {
+    let text: String
+    let placeholder: String
+    let onChange: (String) -> Void
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovering = false
+    @State private var focused = false
+
+    var body: some View {
+        PlainTextField(text: text, color: NSColor(palette.fg), autoFocus: false,
+                       placeholder: placeholder, placeholderColor: NSColor(palette.muted),
+                       onFocus: { focused = $0 }, onChange: onChange)
+            // The field's text sits inset in its frame: pull the frame back so the text starts on the value edge.
+            .padding(.leading, -Theme.fieldTextOffset)
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(palette.muted)
+                    .frame(height: Line.hairline)
+                    .opacity(focused ? Form.focusLine : hovering ? Form.hoverLine : 0)
+                    .scaleEffect(x: focused || hovering ? 1 : 0, anchor: .leading)
+                    .offset(y: Space.xxs)
+            }
+            .onHover { hovering = $0 }
+            .animation(Motion.gentle(reduceMotion), value: focused)
+            .animation(Motion.hover, value: hovering)
+    }
+}

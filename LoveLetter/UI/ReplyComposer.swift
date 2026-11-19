@@ -829,6 +829,7 @@ struct PlainTextField: NSViewRepresentable {
     var font: NSFont = Theme.composerFieldNSFont
     var onEscape: (() -> Void)? = nil
     var onSubmit: (() -> Void)? = nil
+    var onFocus: ((Bool) -> Void)? = nil
     let onChange: (String) -> Void
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
@@ -856,7 +857,9 @@ struct PlainTextField: NSViewRepresentable {
             super.drawInterior(withFrame: frame, in: view)
             let editing = ((view as? NSTextField)?.currentEditor() as? NSTextView)?.string
             guard let hint, (editing ?? stringValue).isEmpty else { return }
-            hint.draw(with: titleRect(forBounds: frame), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+            // Typed text starts after the text container's own 2pt padding: the hint starts there too.
+            hint.draw(with: titleRect(forBounds: frame).offsetBy(dx: Theme.textFieldTextInset, dy: 0),
+                      options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         }
     }
 
@@ -869,8 +872,17 @@ struct PlainTextField: NSViewRepresentable {
         var highlight: NSColor = .yellow
         var focusOnAppear = false
 
+        /// Told when the field gains or loses keyboard focus (a form field draws its underline from it).
+        var onFocus: ((Bool) -> Void)?
+
+        override func textDidEndEditing(_ notification: Notification) {
+            super.textDidEndEditing(notification)
+            onFocus?(false)
+        }
+
         override func becomeFirstResponder() -> Bool {
             let became = super.becomeFirstResponder()
+            if became { onFocus?(true) }
             if let editor = currentEditor() as? NSTextView {
                 editor.insertionPointColor = caret
                 editor.selectedTextAttributes = [.backgroundColor: highlight]
@@ -916,6 +928,7 @@ struct PlainTextField: NSViewRepresentable {
         context.coordinator.onChange = onChange
         context.coordinator.onEscape = onEscape
         context.coordinator.onSubmit = onSubmit
+        field.onFocus = onFocus
         field.textColor = color
         field.caret = color
         field.highlight = NSColor(context.environment.palette.highlight)

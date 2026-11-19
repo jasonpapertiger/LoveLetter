@@ -700,18 +700,20 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(Theme.accountColors.count, 8)
     }
 
-    /// Settings › Accounts: the address, both name fields' text, the first swatch's colour and the signature
-    /// toggle's circle all start on one left edge (measured from the rendered card).
-    func testAccountRowSharesOneLeftEdge() throws {
+    /// Settings › Accounts: in the form's value column, a filled field's text, an empty field's placeholder, the
+    /// first swatch's colour and the signature switch all start on one edge (measured from the rendered card).
+    func testAccountFormValuesShareOneEdge() throws {
         let account = try XCTUnwrap(container.mainContext.fetch(FetchDescriptor<MailAccount>()).first { $0.email == DemoData.personal })
-        model.setAccountColor(3, for: account.email)     // the selection ring may sit outside the edge; measure a plain swatch first
-        let row = AccountSettingsRow(account: account) {}
-            .frame(width: 420)
+        model.setNickname("Work email", for: account.email)   // filled
+        model.setDisplayName("", for: account.email)          // placeholder
+        model.setAccountColor(3, for: account.email)          // the first swatch unselected (its ring sits outside the edge)
+        let card = AccountSettingsRow(account: account) {}
+            .frame(width: 460)
             .padding(30)
             .background(Color.white)
             .environment(model)
             .environment(\.palette, Palette.make(darkMode: false, warmth: 0))
-        let host = NSHostingView(rootView: row)
+        let host = NSHostingView(rootView: card)
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = host
@@ -723,23 +725,33 @@ final class ModelFlowTests: XCTestCase {
         func ink(_ x: Int, _ y: Int) -> Bool {
             (rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 1) < 0.9
         }
-        // Bands of rows with ink, top to bottom; in each, the leftmost ink right of the colour dot. The card's
-        // outline is skipped (its sides sit left of the dot; its top and bottom are rows of ink end to end).
-        let origin = 30 + Theme.settingsGroupPadding
-        let dotRight = Int((origin + Theme.accountDotSize + 2) * scale)
-        let innerRight = Int((30 + 420 - 4) * scale)
-        var bands: [CGFloat] = []
-        var inBand = false, left = Int.max
-        for y in 0..<rep.pixelsHigh {
-            let xs = (dotRight..<innerRight).filter { ink($0, y) }
-            if xs.count > (innerRight - dotRight) * 8 / 10 { continue }   // the outline's top or bottom
-            if let first = xs.first { inBand = true; left = min(left, first) }
-            else if inBand { bands.append(CGFloat(left) / scale - origin); inBand = false; left = .max }
+        // The form's rows, found by their labels (the label column, below the header), then each row's first
+        // ink in the value column: a filled field, a placeholder, the first swatch, the switch's track.
+        let origin = 30 + Theme.settingsGroupPadding + Theme.accountContentIndent
+        let valueEdge = origin + Form.labelWidth
+        let labelFrom = Int(origin * scale), labelTo = Int((valueEdge - 12) * scale)
+        let from = Int((valueEdge - 8) * scale), to = Int((30 + 460 - 60) * scale)
+        func dark(_ x: Int, _ y: Int, _ limit: CGFloat) -> Bool {
+            (rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 1) < limit
         }
-        NSLog("ACCOUNT EDGES %@", bands.map { String(format: "%.1f", $0) }.joined(separator: " "))
-        XCTAssertGreaterThanOrEqual(bands.count, 5, "address, account name, your name, swatches, signature")
-        let edges = Array(bands.prefix(5))
-        XCTAssertLessThanOrEqual((edges.max() ?? 0) - (edges.min() ?? 0), 0.5, "one left edge: \(edges)")
+        var labelBands: [ClosedRange<Int>] = []
+        var start: Int?
+        for y in 0..<rep.pixelsHigh {
+            let hasInk = (labelFrom..<labelTo).contains { ink($0, y) }
+            if hasInk, start == nil { start = y }
+            if !hasInk, let s0 = start { labelBands.append(s0...(y - 1)); start = nil }
+        }
+        let rows = Array(labelBands.suffix(4))   // the header's title and address come first
+        let edges: [CGFloat] = rows.map { band in
+            let pad = Int(4 * scale)
+            let ys = max(0, band.lowerBound - pad)...min(rep.pixelsHigh - 1, band.upperBound + pad)
+            let x = (from..<to).first { x in ys.contains { dark(x, $0, 0.97) } } ?? to
+            return CGFloat(x) / scale - valueEdge
+        }
+        NSLog("ACCOUNT VALUE EDGES %@", edges.map { String(format: "%.1f", $0) }.joined(separator: " "))
+        XCTAssertEqual(rows.count, 4, "account name, your name, colour, signature")
+        XCTAssertLessThanOrEqual((edges.max() ?? 0) - (edges.min() ?? 0), 0.5, "one edge: \(edges)")
+        XCTAssertEqual(edges.first ?? 99, 0, accuracy: 1.5, "on the value column's edge")
     }
 
     func testAccountNameShowsInsteadOfTheAddress() {

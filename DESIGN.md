@@ -6,6 +6,9 @@ code (`LoveLetter/UI/Theme.swift` and `LoveLetter/UI/DesignSystem/`), so change 
 
 ## Principles
 
+0. **Design like a premium designer who loves minimalism** (the standing rule for every decision). Fewer elements;
+   a clear hierarchy (one main thing per view); every control obviously usable; secondary actions revealed when
+   they're needed (on hover, never loud at rest); a generous, even rhythm; nothing decorative.
 1. **Reading first.** The email is the page. Chrome stays muted until it's needed; text gets the space.
 2. **Warm paper.** Cream, sepia and warm dark tones, never pure white or grey. A faint paper grain over everything.
 3. **No shadows.** Surfaces separate by tone and by space. Popups soften the window behind them (tint plus blur),
@@ -145,6 +148,9 @@ popups from the softened backdrop.
 | `UnreadDot` | rows and cards | 7pt, account colour, halfway between the card's edge and the avatar's |
 | `AccountColorPicker` | Settings › Accounts | swatches in a fixed box, ring never shifts the row |
 | `settingsGroup` | each account in Settings | 16 padding, hairline at 70%, radius 12, no fill |
+| Settings form | each account card | name in the heading serif, address muted beneath; labels in a fixed 104pt column (`Form.labelWidth`), values on one edge, 12pt rows; hide / remove fade in on hover |
+| `FormField` | settings text fields | borderless; placeholder muted; faint underline on hover, the line drawn in on focus |
+| `QuietSwitch` | on/off settings | a small track (26×15) that fills with ink when on, knob gliding |
 | `Tag` | "Demo" (neutral), "Draft" (warm) | capsule, 10/12pt |
 
 ## The design lint

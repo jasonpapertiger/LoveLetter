@@ -116,6 +116,22 @@ enum Tone {
     static let invisibleHitArea: Double = 0.001
 }
 
+/// Settings forms: a fixed column of small labels, values on one edge to their right.
+enum Form {
+    static let labelWidth: CGFloat = 104
+    static let rowSpacing: CGFloat = Space.m
+    /// A field's underline: none at rest, faint on hover, the warm line on focus.
+    static let hoverLine: Double = 0.45
+    static let focusLine: Double = 1
+}
+
+/// The small on/off switch: track and knob.
+enum Switch {
+    static let width: CGFloat = 26
+    static let height: CGFloat = 15
+    static let knob: CGFloat = 11
+}
+
 /// Fixed widths that aren't part of the pane layout.
 enum Width {
     /// Centred popups: Mark Spam, the Trash card (Theme.popupWidth); Remove account (compact).
