@@ -51,13 +51,13 @@ struct SidebarView: View {
     private var accountHeader: some View {
         if visibleAccounts.count > 1 {
             Button { withAnimation(Motion.flow(reduceMotion)) { pickerOpen.toggle() } } label: {
+                // As sketched: the up/down chevron first, then the account's name.
                 HStack(spacing: Space.s) {
-                    accountMark(model.sidebarScope)
-                    Text(title(model.sidebarScope)).font(TypeScale.ui).foregroundStyle(palette.fg).lineLimit(1)
-                    Spacer(minLength: Space.xs)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: Glyph.mini, weight: .semibold))
                         .foregroundStyle(palette.muted)
+                    Text(title(model.sidebarScope)).font(TypeScale.ui).foregroundStyle(palette.fg).lineLimit(1)
+                    Spacer(minLength: Space.xs)
                 }
                 .padding(.horizontal, Space.ms)
                 .frame(height: Control.rowHeight)
