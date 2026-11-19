@@ -178,8 +178,43 @@ struct ComposerView: View {
             .help("Send from another account")
     }
 
+    /// One group at the lower left, on one line: the tools (attach, send later, Draft reply), a pale divider, then
+    /// Discard and Send. The same in a new message, a reply and a forward.
     private var footer: some View {
         HStack(spacing: Theme.composerFooterSpacing) {
+            HStack(spacing: Theme.composerToolSpacing) {
+                Button { pickAttachments() } label: {
+                    ChromeIcon(systemName: "paperclip")
+                }
+                .buttonStyle(ChromeIconButtonStyle())
+                .help("Attach files")
+                .accessibilityLabel("Attach files")
+                QuietIconButton(systemName: "clock", label: showsSendLater ? "Hide send later" : "Send later") {
+                    withAnimation(Motion.flow(reduceMotion)) { showsSendLater.toggle() }
+                }
+                if model.canDraftReply { DraftReplyControl().padding(.leading, Theme.composerToolSpacing) }
+            }
+            .padding(.horizontal, -Theme.composerToolInkInset)   // design: icon ink on the text line; even gaps at the divider
+            Rectangle()
+                .fill(palette.outline)
+                .frame(width: Line.hairline, height: Theme.composerDividerHeight)
+                .accessibilityHidden(true)
+            Button("Discard") {
+                if !composer.hasContent {
+                    withAnimation(Motion.flow(reduceMotion)) { model.discardComposer() }
+                } else {
+                    confirmsDiscard = true
+                }
+            }
+            .buttonStyle(QuietTextButtonStyle())
+            HStack(spacing: Space.sm) {
+                Button("Send") { withAnimation(Motion.flow(reduceMotion)) { model.sendComposer() } }
+                    .buttonStyle(QuietTextButtonStyle(primary: true))
+                    .disabled(!composer.canSend)
+                Text("\u{2318}\u{21A9}")
+                    .font(Theme.caption)
+                    .foregroundStyle(palette.muted)
+            }
             // Late at night or early in the morning: offer to let it land at a kinder hour.
             if SendTime.isQuietHours(Date()) {
                 let morning = SendTime.nextMorning(after: Date())
@@ -190,33 +225,7 @@ struct ComposerView: View {
                 .disabled(!composer.canSend)
                 .help("It\u{2019}s late. Schedule this for \(SendTime.describe(morning)) so it doesn\u{2019}t land in the night.")
             }
-            if model.canDraftReply { DraftReplyControl() }
-            Spacer(minLength: 0)
-            Button { pickAttachments() } label: {
-                ChromeIcon(systemName: "paperclip")
-            }
-            .buttonStyle(ChromeIconButtonStyle())
-            .help("Attach files")
-            .accessibilityLabel("Attach files")
-            Button("Discard") {
-                if !composer.hasContent {
-                    withAnimation(Motion.flow(reduceMotion)) { model.discardComposer() }
-                } else {
-                    confirmsDiscard = true
-                }
-            }
-            .buttonStyle(QuietTextButtonStyle())
-            QuietIconButton(systemName: "clock", label: showsSendLater ? "Hide send later" : "Send later") {
-                withAnimation(Motion.flow(reduceMotion)) { showsSendLater.toggle() }
-            }
-            HStack(spacing: Space.sm) {
-                Button("Send") { withAnimation(Motion.flow(reduceMotion)) { model.sendComposer() } }
-                    .buttonStyle(QuietTextButtonStyle(emphasized: true))
-                    .disabled(!composer.canSend)
-                Text("\u{2318}\u{21A9}")
-                    .font(Theme.caption)
-                    .foregroundStyle(palette.muted)
-            }
+            Spacer(minLength: Space.none)
         }
     }
 
@@ -595,22 +604,27 @@ struct QuietTextButtonStyle: ButtonStyle {
     var emphasized = false
     /// A colour of its own (the warm red of Delete), instead of fg/muted.
     var tint: Color? = nil
-    func makeBody(configuration: Configuration) -> some View { TextBody(configuration: configuration, emphasized: emphasized, tint: tint) }
+    /// The one main action (Send): full ink at medium weight; when it can't be used yet, dimmed but readable.
+    var primary = false
+    func makeBody(configuration: Configuration) -> some View {
+        TextBody(configuration: configuration, emphasized: emphasized || primary, tint: tint, primary: primary)
+    }
 
     private struct TextBody: View {
         let configuration: Configuration
         let emphasized: Bool
         let tint: Color?
+        let primary: Bool
         @State private var hovering = false
         @Environment(\.palette) private var palette
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
             configuration.label
-                .font(TypeScale.ui)
+                .font(primary ? TypeScale.uiMedium : TypeScale.ui)
                 .foregroundStyle(tint.map { $0.opacity(hovering ? 1 : Tone.tintRest) }
-                                 ?? (isEnabled && (hovering || emphasized) ? palette.fg : palette.muted))
-                .opacity(isEnabled ? (configuration.isPressed ? Tone.pressed : 1) : Tone.disabled)
+                                 ?? (primary || (isEnabled && (hovering || emphasized)) ? palette.fg : palette.muted))
+                .opacity(isEnabled ? (configuration.isPressed ? Tone.pressed : 1) : (primary ? Tone.dimmed : Tone.disabled))
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
                 .animation(Motion.hover, value: hovering)

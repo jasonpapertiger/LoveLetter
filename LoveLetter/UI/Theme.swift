@@ -282,6 +282,13 @@ enum Theme {
     static let composerRuleTopSpacing: CGFloat = 40
     static let composerRuleBottomSpacing: CGFloat = 28
     static let composerFooterSpacing: CGFloat = 16
+    /// Between the composer's tool icons (their hover squares nearly touch).
+    static let composerToolSpacing: CGFloat = Space.xs
+    /// How far a tool icon's ink sits inside its hover square (the box is wider than the glyph): the composer's
+    /// tools are pulled out by it, so the first icon's ink lines up with the text and the divider sits evenly.
+    static let composerToolInkInset: CGFloat = 8
+    /// The pale rule between the composer's tools and Discard / Send.
+    static let composerDividerHeight: CGFloat = 12
     static let formatBarHeight: CGFloat = 30
     static let undoLineFont = font(12)
 

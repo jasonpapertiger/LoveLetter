@@ -120,6 +120,8 @@ enum Tone {
     static let shimmer: Double = 0.45
     /// Disabled controls; pressed controls.
     static let disabled: Double = 0.45
+    /// The main action when it can't be used yet (Send with no recipient): dimmed, still readable.
+    static let dimmed: Double = 0.55
     static let pressed: Double = 0.7
     /// A selected swatch's ring.
     static let ring: Double = 0.5
