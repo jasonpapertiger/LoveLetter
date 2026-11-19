@@ -1902,7 +1902,8 @@ final class AppModel {
         if !LaunchMode.current.inMemory { UserDefaults.standard.set(on, forKey: "WarmsNewsletters") }
     }
 
-    private(set) var showsAvatars = UserDefaults.standard.object(forKey: "ShowsAvatars") as? Bool ?? true
+    private(set) var showsAvatars = LaunchMode.current.inMemory ? true
+        : UserDefaults.standard.object(forKey: "ShowsAvatars") as? Bool ?? true
 
     func setShowsAvatars(_ on: Bool) {
         showsAvatars = on

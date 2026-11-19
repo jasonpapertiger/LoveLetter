@@ -372,6 +372,11 @@ struct ThreadRow: View {
     let action: () -> Void
     @State private var hovering = false
     /// Hovered, or the email the Mark Spam menu is about (the pointer is over the menu by then).
+    /// All accounts: the account pill shows, with a little more room at the row's left.
+    private var marks: Bool { model.showsAccountMarks }
+    private var cardInset: CGFloat { Theme.cardContentInset + (marks ? Theme.accountPillRoom(flat: false) : 0) }
+    private var flatInset: CGFloat { Theme.flatRowInset + (marks ? Theme.accountPillRoom(flat: true) : 0) }
+
     private var lit: Bool { hovering || model.spamMenu?.threadKey == thread.key }
 
     var body: some View {
@@ -456,7 +461,7 @@ struct ThreadRow: View {
                 // middle, in the account's colour (in the row's own padding: nothing moves when it goes).
                 .overlay(alignment: .leading) {
                     UnreadDot(unread: thread.isUnread, account: thread.accountEmail)
-                        .offset(x: Theme.unreadDotOffset(contentInset: Theme.flatRowInset))
+                        .offset(x: Theme.unreadDotOffset(contentInset: flatInset, pill: marks))
                 }
                 (Text(thread.subject)
                     .font(Theme.listSubject(unread: thread.isUnread))
@@ -485,7 +490,12 @@ struct ThreadRow: View {
                         .fixedSize()
                 }
             }
-            .padding(.horizontal, Theme.flatRowInset)
+            .background(alignment: .leading) {
+                AccountPill(account: thread.accountEmail)
+                    .offset(x: Theme.accountPillInset - flatInset)
+            }
+            .padding(.leading, flatInset)
+            .padding(.trailing, Theme.flatRowInset)
             .frame(height: Theme.flatRowHeight)
             .animation(Motion.gentle(reduceMotion), value: thread.isUnread)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -498,6 +508,9 @@ struct ThreadRow: View {
             // Comes on quickly, fades out slowly.
             .animation(model.listCueKey == thread.key ? Motion.hover : Motion.listCueFade,
                        value: model.listCueKey == thread.key)
+            // All accounts: the row reaches into the list's margin by the pill's room, so its text stays put.
+            .padding(.leading, marks ? -Theme.accountPillRoom(flat: true) : 0)   // design: grows into the list margin
+            .animation(Motion.gentle(reduceMotion), value: marks)
             .animation(Motion.hover, value: hovering)
             .animation(Motion.gentle(reduceMotion), value: isSelected)
             .contentShape(Rectangle())
@@ -555,7 +568,7 @@ struct ThreadRow: View {
                 // middle, in the account's colour (in the card's own padding: nothing moves when it goes).
                 .overlay(alignment: .leading) {
                     UnreadDot(unread: thread.isUnread, account: thread.accountEmail)
-                        .offset(x: Theme.unreadDotOffset(contentInset: Theme.cardContentInset))
+                        .offset(x: Theme.unreadDotOffset(contentInset: cardInset, pill: marks))
                 }
                 Text(thread.subject)
                     .font(Theme.listSubject(unread: thread.isUnread))
@@ -567,7 +580,13 @@ struct ThreadRow: View {
                     .foregroundStyle(isSelected ? palette.fgSoft : palette.muted.opacity(Tone.preview))
                     .lineLimit(1)
             }
-            .padding(.horizontal, Theme.cardContentInset)
+            .background(alignment: .leading) {
+                AccountPill(account: thread.accountEmail)
+                    .offset(x: Theme.accountPillInset - cardInset)
+            }
+            .padding(.leading, cardInset)
+            .padding(.trailing, Theme.cardContentInset)
+            .animation(Motion.gentle(reduceMotion), value: marks)
             .padding(.vertical, Space.m)
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface(isSelected: isSelected, isHovered: lit, restingFill: palette.card.opacity(Theme.cardRestOpacity),
@@ -1006,27 +1025,35 @@ struct UnreadDot: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
 
-    /// Unread: the account's colour, filled. In All accounts (two or more), a read row keeps a thin ring of it, so
-    /// every row says whose it is; elsewhere a read row shows nothing. Ring and dot morph into each other.
     var body: some View {
-        let color = Theme.accountColor(model.accountColorIndex(account), dark: palette.colorScheme == .dark)
-        let ring = !unread && model.showsAccountMarks
-        ZStack {
-            Circle()
-                .strokeBorder(color.opacity(Tone.accountRing), lineWidth: Line.accountRing)
-                .opacity(ring ? 1 : 0)
-            Circle()
-                .fill(color)
-                .scaleEffect(unread ? 1 : Dot.collapsedScale)
-                .opacity(unread ? 1 : 0)
-        }
-        .frame(width: Theme.unreadDotSize, height: Theme.unreadDotSize)
-        .animation(Motion.gentle(), value: unread)
-        .animation(Motion.gentle(), value: ring)
-        .contentShape(Circle())
-        .help(unread || ring ? model.accountTitle(account) : "")
-        .accessibilityHidden(!(unread || ring))
-        .accessibilityLabel(unread ? "New, \(model.accountTitle(account))" : model.accountTitle(account))
+        Circle()
+            .fill(Theme.accountColor(model.accountColorIndex(account), dark: palette.colorScheme == .dark))
+            .frame(width: Theme.unreadDotSize, height: Theme.unreadDotSize)
+            .scaleEffect(unread ? 1 : Dot.collapsedScale)
+            .opacity(unread ? 1 : 0)
+            .accessibilityHidden(!unread)
+            .accessibilityLabel("New")
+            .allowsHitTesting(false)
+    }
+}
+
+/// All accounts: the account's colour as a thin rounded pill at the row's left, as tall as its content. It fades
+/// in and out as the view moves between All accounts and one account; the tooltip names the account.
+struct AccountPill: View {
+    let account: String
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let shown = model.showsAccountMarks
+        Capsule()
+            .fill(Theme.accountColor(model.accountColorIndex(account), dark: palette.colorScheme == .dark))
+            .frame(width: Theme.accountPillWidth)
+            .opacity(shown ? 1 : 0)
+            .animation(Motion.gentle(), value: shown)
+            .help(shown ? model.accountTitle(account) : "")
+            .accessibilityLabel(model.accountTitle(account))
+            .accessibilityHidden(!shown)
     }
 }
 
