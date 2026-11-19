@@ -319,7 +319,8 @@ struct MessageView: View {
                 .frame(height: Theme.chromeControlHeight)
                 .fixedSize()
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { headerControlsWidth = $0 }
-                .offset(y: Theme.messageHeaderControlOffset)
+                // Centred on the left side's middle: the avatar's centre, or the name line's optical middle.
+                .offset(y: Theme.messageHeaderControlsTop(avatar: model.showsAvatars))
             }
             .padding(.bottom, Theme.readingParagraphSpacing(bodySize))
 

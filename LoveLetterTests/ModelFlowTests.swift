@@ -660,6 +660,41 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(Theme.listSubjectSize(26), 18, "never past 18")
     }
 
+    /// A message header's right-hand group (Reply, Forward, View original) centres on the avatar, as laid out:
+    /// avatar and name on a baseline row, the group overlaid at the top right and moved by the header offset.
+    func testMessageHeaderControlsCentreOnTheAvatar() throws {
+        let size = Theme.readingAvatarSize
+        let header = HStack(alignment: .firstTextBaseline, spacing: Theme.readingAvatarGap) {
+            SenderAvatar(name: "Sam Okafor", size: size)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Sam Okafor").font(Theme.readingSender)
+                Text("to me, Rowan").font(Theme.readingDate)
+            }
+            Spacer(minLength: 0)
+        }
+        .overlay(alignment: .topTrailing) {
+            Color.black.frame(width: 40, height: Theme.chromeControlHeight)
+                .offset(y: Theme.messageHeaderControlsTop(avatar: true))
+        }
+        .frame(width: 400)
+        .padding(30)
+        .background(Color.white)
+        .environment(\.palette, Palette.make(darkMode: false, warmth: 0))
+        let host = NSHostingView(rootView: header)
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+        func rows(atX x: CGFloat) -> [Int] {
+            (0..<rep.pixelsHigh).filter { (rep.colorAt(x: Int(x * scale), y: $0)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 1) < 0.97 }
+        }
+        let circle = rows(atX: 30 + size / 2), group = rows(atX: 30 + 400 - 20)
+        let circleMiddle = CGFloat(circle.first! + circle.last! + 1) / 2 / scale
+        let groupMiddle = CGFloat(group.first! + group.last! + 1) / 2 / scale
+        XCTAssertEqual(groupMiddle, circleMiddle, accuracy: 1, "the right group's middle is the avatar's middle")
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)

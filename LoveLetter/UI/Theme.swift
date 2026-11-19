@@ -393,6 +393,14 @@ enum Theme {
     static let senderNameRestOpacity = 0.86
     /// Lifts the controls on a message's sender line so they centre on its text.
     static let messageHeaderControlOffset: CGFloat = -(chromeIconBox - 17) / 2
+    /// Where a message's Reply / Forward / View original group sits (from the header's top) so its middle lines up
+    /// with the left side's: the avatar's centre (the header's tallest thing), or without avatars the sender name's
+    /// optical middle (the name's ascent less its optical middle above the baseline).
+    @MainActor static func messageHeaderControlsTop(avatar: Bool) -> CGFloat {
+        let middle = avatar ? readingAvatarSize / 2
+            : composerFieldNSFont.ascender - SenderAvatar.nameOpticalMiddle
+        return middle - chromeControlHeight / 2
+    }
     /// Space between messages (no rules between them; the sender line starts each one).
     static let readingMessageGap: CGFloat = 48
 
