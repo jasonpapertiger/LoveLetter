@@ -89,6 +89,8 @@ struct ThreadListView: View {
                             #if DEBUG
                             .modifier(LayoutProbe.FrameLogger(name: thread.key == firstKey ? "heading-first" : "heading-\(heading)"))
                             #endif
+                            // Into the first row's own top padding, so the heading sits with its email (~17pt apart).
+                            .padding(.bottom, -Space.s)   // design: overlaps the row's padding, not its text
                     }
                     ThreadRow(thread: thread,
                               isSelected: model.selectedThreadKey == thread.key,
@@ -1049,8 +1051,8 @@ struct DateGroupHeading: View {
             .foregroundStyle(palette.muted)
             .frame(maxWidth: .infinity, minHeight: Control.iconBox, maxHeight: Control.iconBox, alignment: .leading)
             .padding(.horizontal, Theme.flatRowInset)
-            // Room above each later group; none below (a row has its own air above its text).
-            .padding(.top, first ? Space.none : Space.xxl)
+            // Room above each later group (about 41pt of air from the row above: a little more than between rows).
+            .padding(.top, first ? Space.none : Space.l)
             .accessibilityAddTraits(.isHeader)
             .transition(.opacity)
     }

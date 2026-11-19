@@ -1032,12 +1032,13 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(DateGroups.label(for: day(2026, 11, 19), now: now, calendar: calendar), "Today")
         XCTAssertEqual(DateGroups.label(for: day(2026, 11, 18), now: now, calendar: calendar), "Yesterday")
         XCTAssertEqual(DateGroups.label(for: day(2026, 11, 16), now: now, calendar: calendar), "Earlier this week")
-        XCTAssertEqual(DateGroups.label(for: day(2026, 11, 3), now: now, calendar: calendar), "Earlier this month")
-        XCTAssertEqual(DateGroups.label(for: day(2026, 8, 12), now: now, calendar: calendar), "August")
-        XCTAssertEqual(DateGroups.label(for: day(2025, 7, 1), now: now, calendar: calendar), "July 2025")
+        XCTAssertEqual(DateGroups.label(for: day(2026, 11, 3), now: now, calendar: calendar), "Earlier")
+        XCTAssertEqual(DateGroups.label(for: day(2026, 1, 2), now: now, calendar: calendar), "Earlier", "the rest of this year")
+        XCTAssertEqual(DateGroups.label(for: day(2025, 7, 1), now: now, calendar: calendar), "2025")
+        XCTAssertEqual(DateGroups.label(for: day(2019, 12, 31), now: now, calendar: calendar), "2019")
         let dates = [day(2026, 11, 19), day(2026, 11, 19), day(2026, 11, 18), day(2026, 8, 2), day(2026, 8, 1)]
         let headings = DateGroups.headings(Array(dates.indices), key: { "\($0)" }, date: { dates[$0] }, now: now, calendar: calendar)
-        XCTAssertEqual(headings, ["2": "Yesterday", "3": "August"], "no heading over today's first group; one per group")
+        XCTAssertEqual(headings, ["2": "Yesterday", "3": "Earlier"], "no heading over today's first group; one per group")
     }
 
     struct FakeDrafter: ReplyDrafting {

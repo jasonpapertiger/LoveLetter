@@ -1,18 +1,14 @@
 import Foundation
 
-/// Groups a list by date, newest first, for List layout's quiet section names: Today, Yesterday, Earlier this week,
-/// Earlier this month, then month names ("August"), with the year once it isn't this year ("August 2025").
+/// Groups a list by date, newest first, for List layout's quiet section names. Few groups: Today, Yesterday,
+/// Earlier this week, Earlier (the rest of this year), then one per earlier year ("2025").
 enum DateGroups {
     static func label(for date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
         if calendar.isDate(date, inSameDayAs: now) { return "Today" }
         if calendar.isDateInYesterday(date) || isYesterday(date, now: now, calendar: calendar) { return "Yesterday" }
         if calendar.isDate(date, equalTo: now, toGranularity: .weekOfYear), date < now { return "Earlier this week" }
-        if calendar.isDate(date, equalTo: now, toGranularity: .month), date < now { return "Earlier this month" }
-        let month = DateFormatter()
-        month.calendar = calendar
-        month.locale = calendar.locale ?? .current
-        month.setLocalizedDateFormatFromTemplate(calendar.isDate(date, equalTo: now, toGranularity: .year) ? "MMMM" : "MMMM y")
-        return month.string(from: date)
+        if calendar.isDate(date, equalTo: now, toGranularity: .year) { return "Earlier" }
+        return String(calendar.component(.year, from: date))
     }
 
     private static func isYesterday(_ date: Date, now: Date, calendar: Calendar) -> Bool {
