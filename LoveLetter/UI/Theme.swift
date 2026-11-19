@@ -509,11 +509,11 @@ enum Theme {
     /// Every initials avatar: one tan (the app icon's leather, lightened), with white initials.
     static func avatarTan(dark: Bool) -> Color { Color(rgb: dark ? 0x8F6F4F : 0xB8936A) }
 
-    /// The new-mail dot, and the room either side of the list it sits in.
+    /// The new-mail dot, and its gap to the avatar (or name) it sits beside.
     static let unreadDotSize: CGFloat = 7
+    static let unreadDotGap: CGFloat = 6
     /// A card's content inset from its edges.
     static let cardContentInset: CGFloat = 18
-    static let listDotRoom: CGFloat = 6
 
     /// Small centred popups (Mark Spam, the Trash card): their width.
     static let popupWidth: CGFloat = 420

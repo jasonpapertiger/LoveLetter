@@ -106,8 +106,7 @@ struct ThreadListView: View {
                     Color.clear.frame(height: 1).onAppear(perform: onReachEnd)
                 }
             }
-            // A little room either side for the new-mail dot.
-            .padding(.horizontal, (flat ? Theme.flatListInset : Theme.cardInset) + Theme.listDotRoom)
+            .padding(.horizontal, flat ? Theme.flatListInset : Theme.cardInset)
             // List layout: the first row starts below the heading's fade, so nothing on it is faded.
             .padding(.top, flat ? Theme.flatListTopSpacing : 4)
             .padding(.bottom, Theme.columnBottomInset)
@@ -437,10 +436,12 @@ struct ThreadRow: View {
                 // The avatar adds to the sender column, so names keep their full width.
                 .frame(width: Theme.flatSenderWidth + (model.showsAvatars ? Theme.avatarSize + Theme.avatarGap : 0),
                        alignment: .leading)
-                // New mail: a dot just left of the row, in the account's colour.
+                // New mail: a dot inside the row, just left of the avatar (in the row's own padding, so
+                // nothing moves when it comes and goes), in the account's colour. A point closer than on
+                // cards: the row's padding is narrower, and the dot stays inside its hover shape.
                 .overlay(alignment: .leading) {
                     UnreadDot(unread: thread.isUnread, account: thread.accountEmail)
-                        .offset(x: -(Theme.flatRowInset + 9) - Theme.unreadDotSize / 2)
+                        .offset(x: -(Theme.unreadDotGap - 1 + Theme.unreadDotSize))
                 }
                 (Text(thread.subject)
                     .font(Theme.listSubject(model.reader.bodySize, unread: thread.isUnread))
@@ -531,10 +532,11 @@ struct ThreadRow: View {
                         .lineLimit(1)
                         .frame(width: Theme.listDateColumn, alignment: .trailing)
                 }
-                // New mail: a dot in the gutter left of the card, on the sender line, in the account's colour.
+                // New mail: a dot inside the card, just left of the avatar and centred on it (in the card's
+                // own padding, so nothing moves when it comes and goes), in the account's colour.
                 .overlay(alignment: .leading) {
                     UnreadDot(unread: thread.isUnread, account: thread.accountEmail)
-                        .offset(x: -Theme.cardContentInset - (Theme.cardInset + Theme.listDotRoom) / 2 - Theme.unreadDotSize / 2)
+                        .offset(x: -(Theme.unreadDotGap + Theme.unreadDotSize))
                 }
                 Text(thread.subject)
                     .font(Theme.listSubject(model.reader.bodySize, unread: thread.isUnread))
