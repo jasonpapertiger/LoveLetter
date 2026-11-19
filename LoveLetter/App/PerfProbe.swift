@@ -70,6 +70,20 @@ enum PerfProbe {
         }
         report("mailbox switch", switches)
 
+        // Account switches (the sidebar's picker) and Inbox / Pitches tab switches.
+        var accounts: [Double] = []
+        for email in [DemoData.work, DemoData.personal, nil, DemoData.work, nil] as [String?] {
+            accounts.append(time { model.chooseSidebarAccount(email); render() })
+            settle()
+        }
+        report("account switch", accounts)
+        var tabs: [Double] = []
+        for tab in [LabelCatalog.pitches, "INBOX", LabelCatalog.pitches, "INBOX"] {
+            tabs.append(time { model.switchInboxTab(to: tab); render() })
+            settle()
+        }
+        report("inbox/pitches tab", tabs)
+
         // Scrolling the unified inbox.
         settle()
         var scrolls: [Double] = []
@@ -93,6 +107,24 @@ enum PerfProbe {
         } else {
             log.notice("perf list scroll: no scroll view found")
         }
+        settle()
+
+        // List layout: the first frame and scrolling.
+        model.layout = .list
+        settle()
+        if let scroll = listScrollView() {
+            var flat: [Double] = []
+            for step in 1...300 {
+                flat.append(time {
+                    scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: CGFloat(step) * 45))
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                    render()
+                })
+            }
+            report("list layout scroll (300 steps x 45pt)", flat)
+            scroll.contentView.setBoundsOrigin(.zero)
+        }
+        model.layout = .sideBySide
         settle()
 
         // Opening threads: text and HTML.

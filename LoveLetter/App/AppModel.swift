@@ -141,6 +141,7 @@ final class AppModel {
                 }
                 try context.save()
                 ensureArchiveMailboxes()
+                accountOrderMemo = nil
                 await refresh()
             } catch is CancellationError {
                 // User cancelled.
@@ -160,6 +161,7 @@ final class AppModel {
     private(set) var hiddenAccounts: Set<String> = []
 
     func refreshHiddenAccounts() {
+        accountOrderMemo = nil
         let hidden = Set(((try? context.fetch(FetchDescriptor<MailAccount>())) ?? []).filter(\.isHidden).map(\.email))
         if hidden != hiddenAccounts { hiddenAccounts = hidden }
     }
@@ -186,6 +188,7 @@ final class AppModel {
                 try sync.deleteCache(for: email)
                 try context.delete(model: MailAccount.self, where: #Predicate { $0.email == email })
                 try context.save()
+                accountOrderMemo = nil
                 if selection?.accountEmail == email { selection = .unifiedInbox }
             } catch {
                 lastError = error.localizedDescription
@@ -314,11 +317,7 @@ final class AppModel {
         : UserDefaults.standard.string(forKey: "SidebarAccount")
 
     /// The accounts the picker offers (not hidden), oldest first.
-    var visibleAccountEmails: [String] {
-        _ = dataVersion
-        return ((try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? [])
-            .filter { !$0.isHidden }.map(\.email)
-    }
+    var visibleAccountEmails: [String] { accountsInOrder().visible }
 
     /// What the sidebar really shows: the one account when there's only one, else the picker's choice.
     var sidebarScope: String? {
@@ -490,7 +489,11 @@ final class AppModel {
             // Decode and parse off the main thread, and sanitize HTML there too (big newsletters take a while).
             return await Task.detached(priority: .userInitiated) {
                 let messages = (remote.messages ?? []).map { ThreadMessage(gmail: $0, me: account) }
-                for html in messages.compactMap(\.bodyHTML) { _ = HTMLSanitizer.prepared(html) }
+                for html in messages.compactMap(\.bodyHTML) {
+                    // Cleaned, scored and (for mail read as text) split ahead, so opening it doesn't on the main thread.
+                    let prepared = HTMLSanitizer.prepared(html)
+                    if !prepared.isDesigned(bulk: false) || prepared.isConversational { _ = HTMLSanitizer.split(prepared.html) }
+                }
                 return messages
             }.value
         } catch is CancellationError {
@@ -1744,8 +1747,21 @@ final class AppModel {
 
     func accountColorIndex(_ email: String) -> Int {
         if let chosen = accountColorChoices[email] { return chosen }
-        let order = ((try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? []).map(\.email)
-        return order.firstIndex(of: email) ?? 0
+        return accountOrder.firstIndex(of: email) ?? 0
+    }
+
+    /// Every account's address, oldest first (read once per store change: each list row's dot asks).
+    @ObservationIgnored private var accountOrderMemo: (version: Int, all: [String], visible: [String])?
+
+    private var accountOrder: [String] { accountsInOrder().all }
+
+    private func accountsInOrder() -> (all: [String], visible: [String]) {
+        let version = dataVersion
+        if let memo = accountOrderMemo, memo.version == version { return (memo.all, memo.visible) }
+        let accounts = (try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? []
+        let result = (all: accounts.map(\.email), visible: accounts.filter { !$0.isHidden }.map(\.email))
+        accountOrderMemo = (version, result.all, result.visible)
+        return result
     }
 
     func setAccountColor(_ index: Int, for email: String) {
@@ -1932,13 +1948,30 @@ final class AppModel {
 
     /// Unread Inbox conversations still waiting to be sorted.
     func unreadUnsorted(account: String? = nil) -> Int {
-        _ = dataVersion
         guard sortsPitches else { return 0 }
-        let token = MailThread.token("INBOX")
-        let unread = (try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate {
-            $0.isUnread && $0.labelTokens.contains(token) }))) ?? []
-        return unread.filter { (account == nil || $0.accountEmail == account) && !hiddenAccounts.contains($0.accountEmail)
-            && pitchVerdictsKnown[$0.key] == nil }.count
+        return counted("unsorted", account) {
+            let token = MailThread.token("INBOX")
+            let unread = (try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate {
+                $0.isUnread && $0.labelTokens.contains(token) }))) ?? []
+            return unread.filter { (account == nil || $0.accountEmail == account) && !hiddenAccounts.contains($0.accountEmail)
+                && pitchVerdictsKnown[$0.key] == nil }.count
+        }
+    }
+
+    // The counts every row, heading, tab and the Dock ask for, worked out once per change (not once per ask):
+    // valid while the store, the sorting and the hidden accounts are as they were.
+    @ObservationIgnored private var countMemo: [String: Int] = [:]
+    @ObservationIgnored private var countMemoStamp: [Int] = []
+
+    private func counted(_ name: String, _ account: String?, _ compute: () -> Int) -> Int {
+        // Reading these also makes the asking view follow them.
+        let stamp = [dataVersion, pitchKeys.hashValue, pitchVerdictsKnown.count, hiddenAccounts.hashValue, sortsPitches ? 1 : 0]
+        if stamp != countMemoStamp { countMemo = [:]; countMemoStamp = stamp }
+        let key = name + "|" + (account ?? "*")
+        if let value = countMemo[key] { return value }
+        let value = compute()
+        countMemo[key] = value
+        return value
     }
 
     /// Which conversations have been sorted (observed, so the count follows as sorting goes).
@@ -1946,12 +1979,13 @@ final class AppModel {
 
     /// Unread pitches (they come off the Inbox's count): one account's, or all.
     func unreadPitches(account: String? = nil) -> Int {
-        _ = dataVersion
         guard sortsPitches else { return 0 }
-        return pitchKeys.compactMap(cachedThread).filter {
-            $0.isUnread && $0.labelIds.contains("INBOX") && (account == nil || $0.accountEmail == account)
-                && !hiddenAccounts.contains($0.accountEmail)
-        }.count
+        return counted("pitches", account) {
+            pitchKeys.compactMap(cachedThread).filter {
+                $0.isUnread && $0.labelIds.contains("INBOX") && (account == nil || $0.accountEmail == account)
+                    && !hiddenAccounts.contains($0.accountEmail)
+            }.count
+        }
     }
 
     private func refreshPitchKeys() {
