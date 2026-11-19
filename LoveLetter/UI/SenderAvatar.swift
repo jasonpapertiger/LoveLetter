@@ -20,9 +20,9 @@ struct SenderAvatar: View {
             .accessibilityHidden(true)
     }
 
-    /// How far above the baseline a name (Geist 13, beside every avatar) looks centred.
+    /// How far above the baseline a name (SF Pro 13, beside every avatar) looks centred.
     static let nameOpticalMiddle: CGFloat = {
-        let font = Theme.composerFieldNSFont   // Geist 13 (system 13 without it)
+        let font = Theme.composerFieldNSFont   // SF Pro 13
         return (font.capHeight + font.xHeight) / 4
     }()
 

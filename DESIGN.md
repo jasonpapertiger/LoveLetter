@@ -62,13 +62,14 @@ No per-sender colours.
 | Subject (open email) | Source Serif 4 | body × 1.5 | 400 |
 | Mailbox heading / tabs | Source Serif 4 | subject × 0.85 (inactive tab × 0.7) | 400 |
 | List title | Source Serif 4 | 15, fixed | 400; **600 when unread** |
-| UI text (`TypeScale.ui`) | Geist | 13 | regular / medium |
-| Caption (`TypeScale.caption`) | Geist | 12 | regular |
-| Small (`TypeScale.small`) | Geist | 11 | regular |
-| Tag (`TypeScale.tag`) | Geist | 10 | medium |
+| UI text (`TypeScale.ui`) | SF Pro | 13 | regular / medium |
+| Caption (`TypeScale.caption`) | SF Pro | 12 | regular |
+| Small (`TypeScale.small`) | SF Pro | 11 | regular |
+| Tag (`TypeScale.tag`) | SF Pro | 10 | medium |
 
 Body line height is 1.4×, subjects 1.2×. Source Serif's optical size axis follows the point size (8 to 60). The
-serif is for reading and headings; Geist is for everything you operate.
+serif is for reading and headings; SF Pro (the system font) is for everything you operate. These are the only two
+families: nothing else is bundled or used.
 
 ## Spacing (`Space`)
 
@@ -91,7 +92,7 @@ with the window, list widths 280 to 360, sidebar 210, card gap 12, List row 48 h
   floating reading settings), `linkField` 180, `fieldLabel` 22, `menuIcon` 20.
 - Named sums live in `Theme` beside what they're built from (`searchLineInset`, `trashLineInset`, `tabsLineInset`,
   `replyActionsTopSpacing`, `settingsTopInset`, `cardAvatarTrailing`, `listStarHitWidth`, `headerControlsGap`…), and
-  measured optical values are named too (`textInkInset`: Geist's 1pt side bearing; `focusDotInset`; `badgeOutset`).
+  measured optical values are named too (`textInkInset`: SF Pro's side bearing; `focusDotInset`; `badgeOutset`).
 
 ## The columns' grid
 

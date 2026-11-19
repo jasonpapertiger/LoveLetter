@@ -56,7 +56,7 @@ enum Line {
     static let accountRing: CGFloat = 1.25
 }
 
-/// Interface type (Geist; system sans without it). Reading text is Source Serif 4 (Theme.bodySerif).
+/// Interface type: SF Pro (the system font). Reading text is Source Serif 4 (Theme.bodySerif). Two families, no more.
 enum TypeScale {
     /// Controls, settings, most chrome text: 13.
     static let ui = Theme.font(13)

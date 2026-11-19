@@ -6,9 +6,9 @@ import SwiftUI
 /// Design tokens. Warm paper tones made for reading. All styling lives here so it can be swapped later.
 /// Colors come from the current `Palette` in the environment (`@Environment(\.palette)`); everything else is static.
 enum Theme {
-    // Type (Geist if installed, system sans otherwise)
+    // Type: SF Pro (the system font) for the interface; Source Serif 4 for reading
     static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        Font.custom("Geist", size: size).weight(weight)
+        Font.system(size: size, weight: weight)
     }
     static let title = font(18, .medium)
     static let primary = font(14)
@@ -316,8 +316,8 @@ enum Theme {
     /// Roughly the space from the editor's last line to the bottom of the action row.
     static let composerFooterAllowance: CGFloat = 64
     static let composerFieldFont = font(13)
-    static var searchNSFont: NSFont { NSFont(name: "Geist", size: 14) ?? .systemFont(ofSize: 14) }
-    static var composerFieldNSFont: NSFont { NSFont(name: "Geist", size: 13) ?? .systemFont(ofSize: 13) }
+    static var searchNSFont: NSFont { .systemFont(ofSize: 14) }
+    static var composerFieldNSFont: NSFont { .systemFont(ofSize: 13) }
     /// The one rule left in the thread: above the composer, with room on both sides.
     static let composerRuleTopSpacing: CGFloat = 40
     static let composerRuleBottomSpacing: CGFloat = 28
@@ -490,8 +490,8 @@ enum Theme {
     /// Aa's top is set by the traffic lights' line (its box centred 16pt down), so that distance comes from Aa's ink
     /// top and is shared by Aa's right edge and the gear's left and bottom. Ink offsets inside the 28pt box are
     /// measured (Aa: 9 from the box's top, 7 from its right; the gear: 7.5 on every side).
-    static let aaInkTopInBox: CGFloat = 9
-    static let aaInkSideInBox: CGFloat = 7
+    static let aaInkTopInBox: CGFloat = 10   // SF Pro "Aa": 8.5pt of ink centred in the 28pt box
+    static let aaInkSideInBox: CGFloat = 7.25   // 13.5pt wide
     static let gearInkInBox: CGFloat = 7.5
     static let trafficLightLine: CGFloat = 16
     static let cornerInkInset: CGFloat = trafficLightLine - chromeIconBox / 2 + aaInkTopInBox
@@ -509,7 +509,7 @@ enum Theme {
     /// Every chrome icon's hit box, and the visual size (sqrt of ink width × height) its glyph is tuned to.
     static let chromeIconBox: CGFloat = 28
     static let chromeGlyphVisualSize: CGFloat = 12
-    /// "Aa": Geist 12 regular, its original size, not bold.
+    /// "Aa": SF Pro 12 regular, its original size, not bold.
     static let chromeAaFont = font(12)
     /// Boxes touch; the glyphs end up ~15pt apart.
     static let chromeIconSpacing: CGFloat = 0
@@ -633,7 +633,7 @@ enum Theme {
     static let formatBarGap: CGFloat = Space.s
     /// The n/p focus dot sits this far left of the message header.
     static let focusDotInset: CGFloat = 13
-    /// Geist's left side bearing at 13pt: text ink starts this far in from its frame (so fields and swatches line up
+    /// SF Pro's left side bearing at 13pt: text ink starts this far in from its frame (so fields and swatches line up
     /// with an address's first letter, not its frame).
     static let textInkInset: CGFloat = 1
     /// The swatch row: each colour's size, the gap between them, and how far the selected ring sits outside it.
