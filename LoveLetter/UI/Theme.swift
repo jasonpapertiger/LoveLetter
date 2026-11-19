@@ -394,8 +394,6 @@ enum Theme {
     static let readerMinimumText = 40
     /// Shown quietly in Trash.
     static let trashNote = "Gmail empties Trash after 30 days."
-    /// The list's heading ("Inbox"): the subject serif at 85%, a faded count after it, room below.
-    static let mailboxHeadingScale: Double = 0.85
     static let headingCountGap: CGFloat = 8
     static let headingCountOpacity: Double = 0.75
     /// List row hover: inset from the row's edges, softly rounded.

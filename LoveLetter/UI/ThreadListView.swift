@@ -665,7 +665,8 @@ struct MailboxHeading: View {
 
     var body: some View {
         let flat = model.layout == .list
-        let size = flat ? model.reader.bodySize * Theme.readingSubjectScale * Theme.mailboxHeadingScale : Theme.inboxTabsCardSize
+        // One size in both layouts (the card view's), whatever the text size; only its baseline follows the subject.
+        let size = Theme.inboxTabsCardSize
         HStack(alignment: .firstTextBaseline, spacing: Theme.headingCountGap) {
             if model.showsInboxTabs {
                 InboxTabs(size: size)
