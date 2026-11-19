@@ -437,9 +437,19 @@ enum Theme {
 
     // Window chrome: the top band of each column (traffic lights, refresh, "Aa"), draggable.
     static let chromeBarHeight: CGFloat = 38
-    /// The window-corner icons' box inset from the window's edge: Aa (top right, either layout) and the settings
-    /// gear (bottom left) both sit 7pt in, so their centres mirror at 21pt.
-    static let chromeTrailingInset: CGFloat = 7
+    /// The window-corner icons sit evenly in their corners: each glyph's ink is the same distance from both edges.
+    /// Aa's top is set by the traffic lights' line (its box centred 16pt down), so that distance comes from Aa's ink
+    /// top and is shared by Aa's right edge and the gear's left and bottom. Ink offsets inside the 28pt box are
+    /// measured (Aa: 9 from the box's top, 7 from its right; the gear: 7.5 on every side).
+    static let aaInkTopInBox: CGFloat = 9
+    static let aaInkSideInBox: CGFloat = 7
+    static let gearInkInBox: CGFloat = 7.5
+    static let trafficLightLine: CGFloat = 16
+    static let cornerInkInset: CGFloat = trafficLightLine - chromeIconBox / 2 + aaInkTopInBox
+    /// Aa's box from the window's right edge.
+    static let chromeTrailingInset: CGFloat = cornerInkInset - aaInkSideInBox
+    /// The gear's box from the window's left and bottom edges.
+    static let gearCornerInset: CGFloat = cornerInkInset - gearInkInBox
     /// Sidebar's refresh glyph: its right edge lines up with the thread cards' right inset (14pt; button frame adds 7).
     static let chromeSidebarTrailingInset: CGFloat = 7
     /// Side by side, the email's paper starts at the cards' right edge (cardInset in from the list's): the list's
@@ -653,9 +663,7 @@ enum Theme {
     static let sidebarFooterHeight: CGFloat = 28
     /// Puts the gear's glyph in line with the sidebar rows' text.
     static let sidebarFooterLeadingInset: CGFloat = 14
-    /// The gear's box sits this far above the window's bottom, so its centre is as far up as Aa's (on the traffic
-    /// lights' centre line, 16pt) is down from the top.
-    static let gearBottomInset: CGFloat = 16 - chromeIconBox / 2
+
     static let pillRadius: CGFloat = 8
     /// Space between the three panes, which have no dividing lines.
     static let paneGutter: CGFloat = 10

@@ -163,8 +163,9 @@ struct MailView: View {
         return VStack(spacing: Space.none) {
             // Side by side, the email's paper reaches back under the list's right edge (by PaneLayout.overlap):
             // the icons sit clear of it, right-aligned with the cards, so their hover shape is never cut off.
+            // List layout: Aa is the list's last icon, at the window's corner, so the row takes the corner inset.
             ChromeBar(trailingInset: model.layout == .sideBySide ? Theme.listChromeTrailingInset
-                                                                  : Theme.chromeSidebarTrailingInset) {
+                                                                  : Theme.chromeTrailingInset) {
                 HStack(spacing: Theme.chromeIconSpacing) {
                     if collapsed { compose }
                     // List layout: the list has the window to itself, so "Aa" lives here too (an open email

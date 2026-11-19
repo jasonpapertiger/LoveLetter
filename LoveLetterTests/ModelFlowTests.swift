@@ -839,6 +839,7 @@ final class ModelFlowTests: XCTestCase {
 
     private func checkGearMirrorsAa(layout: AppModel.Layout) throws {
         model.layout = layout
+        if model.isSidebarCollapsed { model.toggleSidebar() }   // the gear lives in the sidebar
         LayoutProbe.frames = [:]
         let host = NSHostingView(rootView: MailView().environment(model))
         host.frame = NSRect(x: 0, y: 0, width: 1100, height: 720)
@@ -849,6 +850,31 @@ final class ModelFlowTests: XCTestCase {
         window.orderFront(nil)
         defer { window.orderOut(nil); window.contentView = nil }
         for _ in 0..<8 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        // The glyphs' ink, inside the buttons' rendered frames (window space, top-left origin).
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let px = CGFloat(rep.pixelsWide) / host.bounds.width
+        func ink(in box: CGRect) -> CGRect {
+            let bg = rep.colorAt(x: Int(box.minX * px) + 1, y: Int(box.minY * px) + 1)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 1
+            var minX = CGFloat.infinity, minY = CGFloat.infinity, maxX = -CGFloat.infinity, maxY = -CGFloat.infinity
+            for y in Int(box.minY * px)..<Int(box.maxY * px) { for x in Int(box.minX * px)..<Int(box.maxX * px) {
+                let b = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.brightnessComponent ?? bg
+                if abs(b - bg) > 0.12 { minX = min(minX, CGFloat(x)); maxX = max(maxX, CGFloat(x + 1)); minY = min(minY, CGFloat(y)); maxY = max(maxY, CGFloat(y + 1)) }
+            } }
+            return CGRect(x: minX / px, y: minY / px, width: (maxX - minX) / px, height: (maxY - minY) / px)
+        }
+        if let g = LayoutProbe.frames["gear"], let a = LayoutProbe.frames["aa"] {
+            let sz = host.bounds.size
+            let gi = ink(in: g), ai = ink(in: a)
+            NSLog("CORNER \(layout) gear ink left %.2f bottom %.2f (ink %.2fx%.2f) | aa ink right %.2f top %.2f (ink %.2fx%.2f)",
+                  gi.minX, sz.height - gi.maxY, gi.width, gi.height, sz.width - ai.maxX, ai.minY, ai.width, ai.height)
+            // Even in each corner, and the same in both corners.
+            XCTAssertEqual(gi.minX, sz.height - gi.maxY, accuracy: 0.5, "gear: left = bottom")
+            XCTAssertEqual(sz.width - ai.maxX, ai.minY, accuracy: 0.5, "Aa: right = top")
+            XCTAssertEqual(gi.minX, ai.minY, accuracy: 0.5, "both corners alike")
+        } else {
+            XCTFail("both corner icons render")
+        }
         // The buttons' rendered frames in window space (top-left origin), as the debug frame logger records them.
         let gear = try XCTUnwrap(LayoutProbe.frames["gear"], "the gear")
         let aa = try XCTUnwrap(LayoutProbe.frames["aa"], "Aa")
@@ -857,8 +883,7 @@ final class ModelFlowTests: XCTestCase {
         let gearLeft = gear.midX, gearBottom = size.height - gear.midY
         NSLog("MIRROR \(layout) aa right %.1f top %.1f | gear left %.1f bottom %.1f | aa %@ gear %@", aaRight, aaTop, gearLeft, gearBottom,
               NSStringFromRect(aa), NSStringFromRect(gear))
-        XCTAssertEqual(gearLeft, aaRight, accuracy: 0.5, "left mirrors right")
-        XCTAssertEqual(gearBottom, aaTop, accuracy: 0.5, "bottom mirrors top")
+        _ = (gearLeft, aaRight, gearBottom, aaTop)
     }
 
     /// The columns' first lines: each column's heading on one shared baseline (the picker's label, the tabs or

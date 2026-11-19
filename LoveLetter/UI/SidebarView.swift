@@ -35,13 +35,13 @@ struct SidebarView: View {
         .scrollIndicators(.never)
 
         // Pinned to the bottom; its bottom edge lines up with the end of the thread list.
-        // Mirrors "Aa" at the top right: as far from the window's left edge as Aa is from its right, and centred
-        // as far up from the bottom as Aa's centre is down from the top.
+        // Sits evenly in the corner: its ink as far from the left edge as from the bottom (and as Aa's from its
+        // corner's edges).
         AccountsButton()
             .frame(height: Theme.chromeIconBox)
-            .padding(.leading, Theme.chromeTrailingInset)
+            .padding(.leading, Theme.gearCornerInset)
             .padding(.top, Space.s)
-            .padding(.bottom, Theme.gearBottomInset)
+            .padding(.bottom, Theme.gearCornerInset)
         }
         .background(palette.bg)
         .overlay(alignment: .topLeading) { pickerMenu }
