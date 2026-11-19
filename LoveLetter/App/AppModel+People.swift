@@ -40,7 +40,7 @@ extension AppModel {
 
     func forgetPeople(for account: String) {
         Task { await peopleBook.remove(account: account); await refreshPeopleSnapshot() }
-        for key in GoogleContactsKey.allCases { UserDefaults.standard.removeObject(forKey: key.name(account)) }
+        for key in GoogleContactsKey.allCases { AppDefaults.store.removeObject(forKey: key.name(account)) }
     }
 
     // MARK: Suggesting
@@ -66,7 +66,7 @@ extension AppModel {
     enum GoogleContactsDecision: String { case allowed, declined }
 
     func googleContactsDecision(_ account: String) -> GoogleContactsDecision? {
-        UserDefaults.standard.string(forKey: GoogleContactsKey.decision.name(account)).flatMap(GoogleContactsDecision.init)
+        AppDefaults.store.string(forKey: GoogleContactsKey.decision.name(account)).flatMap(GoogleContactsDecision.init)
     }
 
     /// The composer asks once per account ("Suggest people from your Google contacts?"), never for demo mail.
@@ -76,7 +76,7 @@ extension AppModel {
     }
 
     func declineGoogleContacts(_ account: String) {
-        UserDefaults.standard.set(GoogleContactsDecision.declined.rawValue, forKey: GoogleContactsKey.decision.name(account))
+        AppDefaults.store.set(GoogleContactsDecision.declined.rawValue, forKey: GoogleContactsKey.decision.name(account))
         peopleVersion += 1
     }
 
@@ -84,7 +84,7 @@ extension AppModel {
     func allowGoogleContacts(_ account: String) {
         Task {
             let granted = await grantsGoogleContacts(account) ? true : await requestGoogleContactsScopes(account)
-            UserDefaults.standard.set((granted ? GoogleContactsDecision.allowed : .declined).rawValue,
+            AppDefaults.store.set((granted ? GoogleContactsDecision.allowed : .declined).rawValue,
                                       forKey: GoogleContactsKey.decision.name(account))
             peopleVersion += 1
             if granted { await syncGoogleContacts(account) }
@@ -110,7 +110,7 @@ extension AppModel {
     /// Daily, for accounts that allowed it.
     func refreshGoogleContactsIfDue() async {
         for account in allAccountEmails where googleContactsDecision(account) == .allowed && !DemoData.isDemo(account) {
-            let last = UserDefaults.standard.object(forKey: GoogleContactsKey.lastSync.name(account)) as? Date ?? .distantPast
+            let last = AppDefaults.store.object(forKey: GoogleContactsKey.lastSync.name(account)) as? Date ?? .distantPast
             if Date().timeIntervalSince(last) >= GoogleContacts.refreshInterval { await syncGoogleContacts(account) }
         }
     }
@@ -118,7 +118,7 @@ extension AppModel {
     /// Fetches contacts and other contacts (only what changed, once there's a sync token). Quiet on failure.
     func syncGoogleContacts(_ account: String) async {
         guard await grantsGoogleContacts(account) else { return }
-        let defaults = UserDefaults.standard
+        let defaults = AppDefaults.store
         let me = myAddresses
         for list in GoogleContacts.List.allCases {
             let tokenKey = (list == .connections ? GoogleContactsKey.connectionsToken : .otherContactsToken).name(account)
@@ -142,12 +142,12 @@ extension AppModel {
                 let store = CNContactStore()
                 let granted = (try? await store.requestAccess(for: .contacts)) ?? false
                 suggestsMacContacts = granted
-                if !LaunchMode.current.inMemory { UserDefaults.standard.set(granted, forKey: "SuggestsMacContacts") }
+                if !LaunchMode.current.inMemory { AppDefaults.store.set(granted, forKey: "SuggestsMacContacts") }
                 if granted { await loadMacContacts() } else { showListNote("LoveLetter can\u{2019}t see Contacts. You can allow it in System Settings › Privacy & Security.") }
             }
         } else {
             suggestsMacContacts = false
-            if !LaunchMode.current.inMemory { UserDefaults.standard.set(false, forKey: "SuggestsMacContacts") }
+            if !LaunchMode.current.inMemory { AppDefaults.store.set(false, forKey: "SuggestsMacContacts") }
             Task { await peopleBook.remove(account: Self.macContactsAccount); await refreshPeopleSnapshot() }
         }
     }

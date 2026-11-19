@@ -42,7 +42,7 @@ final class ReaderSettings {
         didSet { defaults.set(bodySize, forKey: Key.bodySize) }
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = AppDefaults.store) {
         self.defaults = defaults
         darkMode = defaults.bool(forKey: Key.darkMode)
         paperTexture = Self.clamp(defaults.object(forKey: Key.paperTexture) as? Double ?? Self.defaultPaperTexture,

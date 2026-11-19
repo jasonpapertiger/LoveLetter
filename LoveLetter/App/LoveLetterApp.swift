@@ -125,6 +125,19 @@ enum LaunchMode {
     }
 }
 
+/// Where the app keeps its settings. Tests, demo and stress runs get a scratch suite of their own (emptied each
+/// launch), so they never read or change your real settings (text size, layout, sidebar…). Launch arguments
+/// (-PerfProbe, -ThreadProbe…) are still read from the standard defaults.
+enum AppDefaults {
+    static let store: UserDefaults = {
+        guard LaunchMode.current.inMemory else { return .standard }
+        let name = "com.papertiger.loveletter.scratch"
+        let scratch = UserDefaults(suiteName: name) ?? .standard
+        scratch.removePersistentDomain(forName: name)
+        return scratch
+    }()
+}
+
 /// Quitting inside a send's undo window sends it first (a few seconds at most), so nothing written is lost.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor static weak var model: AppModel?

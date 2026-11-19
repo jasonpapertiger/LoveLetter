@@ -67,8 +67,8 @@ final class AppModel {
 
     /// The settings section last shown. Persisted.
     var settingsSection: SettingsSection =
-        SettingsSection(rawValue: UserDefaults.standard.string(forKey: "SettingsSection") ?? "") ?? .accounts {
-        didSet { UserDefaults.standard.set(settingsSection.rawValue, forKey: "SettingsSection") }
+        SettingsSection(rawValue: AppDefaults.store.string(forKey: "SettingsSection") ?? "") ?? .accounts {
+        didSet { AppDefaults.store.set(settingsSection.rawValue, forKey: "SettingsSection") }
     }
 
     func openSettings(_ section: SettingsSection? = nil) {
@@ -77,10 +77,10 @@ final class AppModel {
     }
 
     /// Whether the left sidebar is hidden. Persisted.
-    private(set) var isSidebarCollapsed = UserDefaults.standard.bool(forKey: "SidebarCollapsed")
+    private(set) var isSidebarCollapsed = AppDefaults.store.bool(forKey: "SidebarCollapsed")
     /// Sidebar sections the user has collapsed ("unified" or an account email). Persisted.
     private(set) var collapsedSections: Set<String> =
-        Set(UserDefaults.standard.stringArray(forKey: "CollapsedSidebarSections") ?? [])
+        Set(AppDefaults.store.stringArray(forKey: "CollapsedSidebarSections") ?? [])
 
     var isConfigured: Bool { OAuthConfig.isConfigured }
 
@@ -98,7 +98,7 @@ final class AppModel {
     /// Bumped when a Google contacts choice is made (the composer's one-time question goes).
     var peopleVersion = 0
     var suggestsMacContacts = LaunchMode.current.inMemory ? false
-        : UserDefaults.standard.bool(forKey: "SuggestsMacContacts")
+        : AppDefaults.store.bool(forKey: "SuggestsMacContacts")
 
     /// Every account's address, hidden ones too.
     var allAccountEmails: [String] {
@@ -140,6 +140,9 @@ final class AppModel {
             self?.recordPeople(threads.flatMap { $0.messages ?? [] }, account: email)
         }
         if !LaunchMode.current.inMemory { startPeople() }
+        #if DEBUG
+        Self.probeLog.notice("reader body size at launch: \(self.reader.bodySize, privacy: .public)")
+        #endif
         // Signatures can change in Gmail: fetch them again at launch.
         let signed = ((try? context.fetch(FetchDescriptor<MailAccount>())) ?? []).filter(\.includesSignature).map(\.email)
         if !signed.isEmpty { Task { for email in signed { await refreshSignature(for: email) } } }
@@ -350,7 +353,7 @@ final class AppModel {
 
     /// The account the sidebar shows, remembered (one account at a time: there's no combined view).
     private(set) var sidebarAccount: String? = LaunchMode.current.inMemory ? nil
-        : UserDefaults.standard.string(forKey: "SidebarAccount")
+        : AppDefaults.store.string(forKey: "SidebarAccount")
 
     /// The accounts the picker offers (not hidden), oldest first.
     var visibleAccountEmails: [String] { accountsInOrder().visible }
@@ -368,11 +371,11 @@ final class AppModel {
     /// What the picker's counts show beside each account.
     enum AccountCountStyle: String, CaseIterable { case unread, total }
     private(set) var accountCountStyle = LaunchMode.current.inMemory ? AccountCountStyle.unread
-        : AccountCountStyle(rawValue: UserDefaults.standard.string(forKey: "AccountCounts") ?? "") ?? .unread
+        : AccountCountStyle(rawValue: AppDefaults.store.string(forKey: "AccountCounts") ?? "") ?? .unread
 
     func setAccountCountStyle(_ style: AccountCountStyle) {
         accountCountStyle = style
-        if !LaunchMode.current.inMemory { UserDefaults.standard.set(style.rawValue, forKey: "AccountCounts") }
+        if !LaunchMode.current.inMemory { AppDefaults.store.set(style.rawValue, forKey: "AccountCounts") }
     }
 
     /// The picker's number for an account: its Inbox's new mail, or every conversation in its Inbox (pitches
@@ -396,7 +399,7 @@ final class AppModel {
     /// Picks the account (nil: all) and keeps the same mailbox open in it (Inbox if it has no such mailbox).
     func chooseSidebarAccount(_ email: String?) {
         sidebarAccount = email
-        if !LaunchMode.current.inMemory { UserDefaults.standard.set(email, forKey: "SidebarAccount") }
+        if !LaunchMode.current.inMemory { AppDefaults.store.set(email, forKey: "SidebarAccount") }
         let labelId = selection?.labelId ?? "INBOX"
         guard let scope = sidebarScope else { return select(.unified(labelId: labelId)) }
         let key = MailLabel.key(scope, labelId)
@@ -417,11 +420,11 @@ final class AppModel {
 
     /// The mailboxes past Drafts sit under "More" (remembered open or closed).
     private(set) var sidebarMoreOpen = LaunchMode.current.inMemory ? false
-        : UserDefaults.standard.bool(forKey: "SidebarMoreOpen")
+        : AppDefaults.store.bool(forKey: "SidebarMoreOpen")
 
     func toggleSidebarMore() {
         sidebarMoreOpen.toggle()
-        if !LaunchMode.current.inMemory { UserDefaults.standard.set(sidebarMoreOpen, forKey: "SidebarMoreOpen") }
+        if !LaunchMode.current.inMemory { AppDefaults.store.set(sidebarMoreOpen, forKey: "SidebarMoreOpen") }
     }
 
     func togglePanel(_ panel: FloatingPanel) { openPanel = openPanel == panel ? nil : panel }
@@ -429,7 +432,7 @@ final class AppModel {
 
     func toggleSidebar() {
         isSidebarCollapsed.toggle()
-        UserDefaults.standard.set(isSidebarCollapsed, forKey: "SidebarCollapsed")
+        AppDefaults.store.set(isSidebarCollapsed, forKey: "SidebarCollapsed")
     }
 
     /// The window is too narrow for the sidebar: it steps aside (without changing your choice) and comes back when
@@ -440,7 +443,7 @@ final class AppModel {
 
     func toggleSection(_ section: String) {
         if collapsedSections.remove(section) == nil { collapsedSections.insert(section) }
-        UserDefaults.standard.set(collapsedSections.sorted(), forKey: "CollapsedSidebarSections")
+        AppDefaults.store.set(collapsedSections.sorted(), forKey: "CollapsedSidebarSections")
     }
 
     // MARK: - Reading
@@ -692,23 +695,23 @@ final class AppModel {
     /// have been read here (demo mail has no server to remember it). Kept across launches.
     @ObservationIgnored private var conversationChoices: [String: [String: Bool]] =
         LaunchMode.current.inMemory ? [:]
-            : (UserDefaults.standard.dictionary(forKey: "ConversationChoices") as? [String: [String: Bool]] ?? [:])
+            : (AppDefaults.store.dictionary(forKey: "ConversationChoices") as? [String: [String: Bool]] ?? [:])
     @ObservationIgnored private var readMessages: Set<String> =
-        LaunchMode.current.inMemory ? [] : Set(UserDefaults.standard.stringArray(forKey: "ReadMessages") ?? [])
+        LaunchMode.current.inMemory ? [] : Set(AppDefaults.store.stringArray(forKey: "ReadMessages") ?? [])
 
     private func rememberChoice(_ expanded: Bool, for ids: [String]) {
         guard let key = conversation?.threadKey else { return }
         var choices = conversationChoices[key] ?? [:]
         for id in ids { choices[id] = expanded }
         conversationChoices[key] = choices
-        if !LaunchMode.current.inMemory { UserDefaults.standard.set(conversationChoices, forKey: "ConversationChoices") }
+        if !LaunchMode.current.inMemory { AppDefaults.store.set(conversationChoices, forKey: "ConversationChoices") }
     }
 
     private func markRead(_ ids: [String]) {
         let new = Set(ids).subtracting(readMessages)
         guard !new.isEmpty else { return }
         readMessages.formUnion(new)
-        if !LaunchMode.current.inMemory { UserDefaults.standard.set(Array(readMessages), forKey: "ReadMessages") }
+        if !LaunchMode.current.inMemory { AppDefaults.store.set(Array(readMessages), forKey: "ReadMessages") }
     }
 
     /// Unread for layout purposes: not yet read here either.
@@ -1571,9 +1574,9 @@ final class AppModel {
         var id: String { rawValue }
     }
 
-    var layout: Layout = Layout(rawValue: UserDefaults.standard.string(forKey: "Layout") ?? "") ?? .sideBySide {
+    var layout: Layout = Layout(rawValue: AppDefaults.store.string(forKey: "Layout") ?? "") ?? .sideBySide {
         didSet {
-            UserDefaults.standard.set(layout.rawValue, forKey: "Layout")
+            AppDefaults.store.set(layout.rawValue, forKey: "Layout")
             listReaderOpen = false
             composeOpenedListReader = false
         }
@@ -1786,7 +1789,7 @@ final class AppModel {
     /// By sender: asking, working, done or failed this session. Done ones are also remembered across launches.
     private(set) var unsubscribeStates: [String: UnsubscribeState] = [:]
     @ObservationIgnored private var unsubscribedSenders =
-        Set(UserDefaults.standard.stringArray(forKey: "UnsubscribedSenders") ?? [])
+        Set(AppDefaults.store.stringArray(forKey: "UnsubscribedSenders") ?? [])
 
     private func unsubscribeKey(_ message: ThreadMessage) -> String {
         (message.fromContact?.address ?? message.from).lowercased()
@@ -1827,7 +1830,7 @@ final class AppModel {
         unsubscribeStates[key] = succeeded ? .done : .failed
         if succeeded {
             unsubscribedSenders.insert(key)
-            UserDefaults.standard.set(Array(unsubscribedSenders), forKey: "UnsubscribedSenders")
+            AppDefaults.store.set(Array(unsubscribedSenders), forKey: "UnsubscribedSenders")
         }
     }
 
@@ -1885,13 +1888,13 @@ final class AppModel {
 
     // Tests and stress runs start from the defaults, not the settings of whoever runs them.
     private(set) var imagePolicy = LaunchMode.current.inMemory ? .ask
-        : ImagePolicy(rawValue: UserDefaults.standard.string(forKey: "ImagePolicy") ?? "") ?? .ask
+        : ImagePolicy(rawValue: AppDefaults.store.string(forKey: "ImagePolicy") ?? "") ?? .ask
     private(set) var alwaysImageDomains = LaunchMode.current.inMemory ? []
-        : Set(UserDefaults.standard.stringArray(forKey: "AlwaysImageDomains") ?? [])
+        : Set(AppDefaults.store.stringArray(forKey: "AlwaysImageDomains") ?? [])
 
     func setImagePolicy(_ policy: ImagePolicy) {
         imagePolicy = policy
-        if !LaunchMode.current.inMemory { UserDefaults.standard.set(policy.rawValue, forKey: "ImagePolicy") }
+        if !LaunchMode.current.inMemory { AppDefaults.store.set(policy.rawValue, forKey: "ImagePolicy") }
     }
 
     func alwaysLoadImages(from domain: String) {
@@ -1905,7 +1908,7 @@ final class AppModel {
     }
 
     private func saveImageDomains() {
-        if !LaunchMode.current.inMemory { UserDefaults.standard.set(alwaysImageDomains.sorted(), forKey: "AlwaysImageDomains") }
+        if !LaunchMode.current.inMemory { AppDefaults.store.set(alwaysImageDomains.sorted(), forKey: "AlwaysImageDomains") }
     }
 
     /// Whether a message from this sender opens with its images loaded.
@@ -1921,26 +1924,26 @@ final class AppModel {
 
     /// Round initials beside each sender (list, cards, open email). On unless turned off in Settings › Layout.
     /// Designed emails (newsletters, receipts) on a sheet warmed a little toward the paper; "See original" per email.
-    private(set) var warmsNewsletters = UserDefaults.standard.object(forKey: "WarmsNewsletters") as? Bool ?? true
+    private(set) var warmsNewsletters = AppDefaults.store.object(forKey: "WarmsNewsletters") as? Bool ?? true
 
     func setWarmsNewsletters(_ on: Bool) {
         warmsNewsletters = on
-        if !LaunchMode.current.inMemory { UserDefaults.standard.set(on, forKey: "WarmsNewsletters") }
+        if !LaunchMode.current.inMemory { AppDefaults.store.set(on, forKey: "WarmsNewsletters") }
     }
 
     private(set) var showsAvatars = LaunchMode.current.inMemory ? true
-        : UserDefaults.standard.object(forKey: "ShowsAvatars") as? Bool ?? true
+        : AppDefaults.store.object(forKey: "ShowsAvatars") as? Bool ?? true
 
     func setShowsAvatars(_ on: Bool) {
         showsAvatars = on
-        if !LaunchMode.current.inMemory { UserDefaults.standard.set(on, forKey: "ShowsAvatars") }
+        if !LaunchMode.current.inMemory { AppDefaults.store.set(on, forKey: "ShowsAvatars") }
     }
 
     // MARK: - Account colours
 
     /// Each account's colour (an index into Theme.accountColors), saved; accounts without one take the next in order.
     private(set) var accountColorChoices: [String: Int] = LaunchMode.current.inMemory ? [:]
-        : (UserDefaults.standard.dictionary(forKey: "AccountColors") as? [String: Int]) ?? [:]
+        : (AppDefaults.store.dictionary(forKey: "AccountColors") as? [String: Int]) ?? [:]
 
     func accountColorIndex(_ email: String) -> Int {
         if let chosen = accountColorChoices[email] { return chosen }
@@ -1963,7 +1966,7 @@ final class AppModel {
 
     func setAccountColor(_ index: Int, for email: String) {
         accountColorChoices[email] = index
-        if !LaunchMode.current.inMemory { UserDefaults.standard.set(accountColorChoices, forKey: "AccountColors") }
+        if !LaunchMode.current.inMemory { AppDefaults.store.set(accountColorChoices, forKey: "AccountColors") }
     }
 
     // MARK: - Drafting a reply
@@ -2077,11 +2080,11 @@ final class AppModel {
     }
 
     /// The Inbox's unread count on the Dock icon. On unless turned off in Settings › Layout.
-    private(set) var showsDockBadge = UserDefaults.standard.object(forKey: "ShowsDockBadge") as? Bool ?? true
+    private(set) var showsDockBadge = AppDefaults.store.object(forKey: "ShowsDockBadge") as? Bool ?? true
 
     func setShowsDockBadge(_ on: Bool) {
         showsDockBadge = on
-        if !LaunchMode.current.inMemory { UserDefaults.standard.set(on, forKey: "ShowsDockBadge") }
+        if !LaunchMode.current.inMemory { AppDefaults.store.set(on, forKey: "ShowsDockBadge") }
     }
 
     /// "14" on the Dock icon, or nothing (0, or turned off).
@@ -2093,11 +2096,11 @@ final class AppModel {
 
     /// Cold pitches go to their own Pitches mailbox beside the Inbox (on this Mac only). On unless turned off.
     private(set) var sortsPitches = LaunchMode.current.inMemory ? true
-        : UserDefaults.standard.object(forKey: "SortsPitches") as? Bool ?? true
+        : AppDefaults.store.object(forKey: "SortsPitches") as? Bool ?? true
 
     func setSortsPitches(_ on: Bool) {
         sortsPitches = on
-        if !LaunchMode.current.inMemory { UserDefaults.standard.set(on, forKey: "SortsPitches") }
+        if !LaunchMode.current.inMemory { AppDefaults.store.set(on, forKey: "SortsPitches") }
         if on { sortPitches() }
         if !on, selection?.labelId == LabelCatalog.pitches { select(scopeInbox) }
     }
@@ -2319,7 +2322,7 @@ final class AppModel {
 
     /// Settings › Accounts: the placeholder accounts come and go (their mail is local only).
     func setShowsDemoAccounts(_ on: Bool) {
-        if !LaunchMode.current.inMemory { UserDefaults.standard.set(on, forKey: "DemoMode") }
+        if !LaunchMode.current.inMemory { AppDefaults.store.set(on, forKey: "DemoMode") }
         showsDemoAccounts = on
         if on {
             DemoData.seedIfNeeded(context)
@@ -2340,7 +2343,7 @@ final class AppModel {
     /// nil is Everything (Gmail's largest page, 500). Demo mail isn't affected. Persisted.
     static let syncLimitChoices: [Int?] = [10, 25, 100, nil]
     private(set) var syncLimit: Int? = {
-        guard let stored = UserDefaults.standard.object(forKey: "SyncLimit") as? Int else { return 25 }
+        guard let stored = AppDefaults.store.object(forKey: "SyncLimit") as? Int else { return 25 }
         return stored > 0 ? stored : nil
     }()
 
@@ -2351,7 +2354,7 @@ final class AppModel {
     func setSyncLimit(_ limit: Int?) {
         let lowered = (limit ?? .max) < (syncLimit ?? .max)
         syncLimit = limit
-        if !LaunchMode.current.inMemory { UserDefaults.standard.set(limit ?? 0, forKey: "SyncLimit") }
+        if !LaunchMode.current.inMemory { AppDefaults.store.set(limit ?? 0, forKey: "SyncLimit") }
         if lowered, let limit {
             let accounts = ((try? context.fetch(FetchDescriptor<MailAccount>())) ?? []).map(\.email)
             for email in accounts where !DemoData.isDemo(email) { try? sync.trimCache(for: email, limit: limit) }
@@ -3064,7 +3067,7 @@ extension ThreadMessage {
 /// `-ThreadProbe YES`: opens the cached thread with the most messages and logs timings only (never content), then
 /// opens it again. Reading only: it doesn't mark anything read.
 extension AppModel {
-    private static let probeLog = Logger(subsystem: "com.papertiger.loveletter", category: "Perf")
+    static let probeLog = Logger(subsystem: "com.papertiger.loveletter", category: "Perf")
 
     func runThreadProbeIfRequested() {
         guard UserDefaults.standard.bool(forKey: "ThreadProbe") else { return }

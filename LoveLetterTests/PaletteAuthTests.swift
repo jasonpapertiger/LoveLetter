@@ -1,3 +1,4 @@
+import SwiftData
 import XCTest
 @testable import LoveLetter
 
@@ -106,6 +107,38 @@ final class PaletteAuthTests: XCTestCase {
 }
 
 extension PaletteAuthTests {
+    /// The text size (and the other reading settings) come back exactly as saved after quitting and reopening.
+    @MainActor
+    func testReaderSettingsSurviveARelaunch() throws {
+        let name = "LoveLetterTests.reader"
+        let suite = try XCTUnwrap(UserDefaults(suiteName: name))
+        suite.removePersistentDomain(forName: name)
+        defer { suite.removePersistentDomain(forName: name) }
+        let first = ReaderSettings(defaults: suite)
+        first.setBodySize(19)
+        first.setWarmth(12)
+        for _ in 0..<3 {
+            let reopened = ReaderSettings(defaults: suite)   // a relaunch: read back, nothing re-applied
+            XCTAssertEqual(reopened.bodySize, 19)
+            XCTAssertEqual(reopened.warmth, 12)
+        }
+    }
+
+    /// Tests (and demo or stress runs) keep their settings in a scratch suite: changing the text size here never
+    /// reaches the real app's settings.
+    @MainActor
+    func testTestsNeverTouchTheRealSettings() throws {
+        XCTAssertFalse(AppDefaults.store === UserDefaults.standard)
+        let before = UserDefaults.standard.object(forKey: "ReaderBodySize") as? Double
+        let container = try ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self, ReplyDraft.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let model = AppModel(container: container)
+        defer { model.stopBackgroundWork() }
+        model.increaseTextSize(); model.increaseTextSize()
+        model.layout = .list
+        XCTAssertEqual(UserDefaults.standard.object(forKey: "ReaderBodySize") as? Double, before)
+    }
+
     /// Google refuses the refresh (invalid_grant, as when a Testing-mode app's 7-day sign-in runs out): the account
     /// is signed out once, and later calls fail at once without asking Google again, until it signs in again.
     func testInvalidGrantSignsOutWithoutRetrying() async throws {
