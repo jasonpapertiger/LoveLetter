@@ -98,6 +98,10 @@ enum Control {
 enum Tone {
     /// Draft markers in the list.
     static let marker: Double = 0.9
+    /// List rows: the sender a step below full ink, the preview and message count well below the muted tone.
+    static let sender: Double = 0.85
+    static let preview: Double = 0.78
+    static let count: Double = 0.7
     /// A tinted text button at rest (it goes full strength on hover).
     static let tintRest: Double = 0.85
     /// A collapsed message line at rest, over its card tone.

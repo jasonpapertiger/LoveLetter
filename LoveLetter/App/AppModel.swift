@@ -307,6 +307,17 @@ final class AppModel {
 
     func isCollapsed(_ section: String) -> Bool { collapsedSections.contains(section) }
 
+    /// Sidebar sections whose "More" is open (everything past Inbox), remembered.
+    private(set) var openMoreSections: Set<String> =
+        Set(LaunchMode.current.inMemory ? [] : UserDefaults.standard.stringArray(forKey: "SidebarMoreOpen") ?? [])
+
+    func isMoreOpen(_ section: String) -> Bool { openMoreSections.contains(section) }
+
+    func toggleMore(_ section: String) {
+        if openMoreSections.remove(section) == nil { openMoreSections.insert(section) }
+        if !LaunchMode.current.inMemory { UserDefaults.standard.set(openMoreSections.sorted(), forKey: "SidebarMoreOpen") }
+    }
+
     func togglePanel(_ panel: FloatingPanel) { openPanel = openPanel == panel ? nil : panel }
     func closePanel() { openPanel = nil }
 

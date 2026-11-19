@@ -813,6 +813,15 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(try shownInbox(), 2, "shown again, it's all back")
     }
 
+    func testSidebarMoreOpensAndClosesPerSection() {
+        XCTAssertFalse(model.isMoreOpen("unified"), "closed by default: Inbox alone")
+        model.toggleMore("unified")
+        XCTAssertTrue(model.isMoreOpen("unified"))
+        XCTAssertFalse(model.isMoreOpen(DemoData.work), "each section on its own")
+        model.toggleMore("unified")
+        XCTAssertFalse(model.isMoreOpen("unified"))
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)

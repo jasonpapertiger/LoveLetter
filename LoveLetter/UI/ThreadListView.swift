@@ -426,11 +426,10 @@ struct ThreadRow: View {
                     }
                     Text(thread.participants.isEmpty ? " " : thread.participants)
                         .font(Theme.listSender)
-                        .foregroundStyle(isSelected ? palette.fg : palette.fgSoft)
+                        .foregroundStyle(palette.fg.opacity(isSelected ? 1 : Tone.sender))
                         .lineLimit(1)
                     if thread.messageCount > 1 {
-                        Text("\(thread.messageCount)").font(Theme.caption).foregroundStyle(palette.muted)
-                            .padding(.leading, Space.sm)
+                        ThreadCount(count: thread.messageCount)
                     }
                 }
                 // The avatar adds to the sender column, so names keep their full width.
@@ -447,7 +446,7 @@ struct ThreadRow: View {
                     .foregroundColor(palette.fg)
                  + Text("  \u{2014}  " + thread.snippet)
                     .font(Theme.caption)
-                    .foregroundColor(palette.muted))
+                    .foregroundColor(palette.muted.opacity(Tone.preview)))
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 if thread.hasDraft || thread.labelTokens.contains(",DRAFT,") {
@@ -502,12 +501,10 @@ struct ThreadRow: View {
                     }
                     Text(thread.participants.isEmpty ? " " : thread.participants)
                         .font(Theme.listSender)
-                        .foregroundStyle(isSelected ? palette.fg : palette.fgSoft)
+                        .foregroundStyle(palette.fg.opacity(isSelected ? 1 : Tone.sender))
                         .lineLimit(1)
                     if thread.messageCount > 1 {
-                        Text("\(thread.messageCount)")
-                            .font(Theme.caption)
-                            .foregroundStyle(palette.muted)
+                        ThreadCount(count: thread.messageCount)
                     }
                     Spacer(minLength: 8)
                     if thread.hasDraft || thread.labelTokens.contains(",DRAFT,") {
@@ -544,7 +541,7 @@ struct ThreadRow: View {
                     .padding(.bottom, Theme.listSubjectBottomSpacing)
                 Text(thread.snippet)
                     .font(Theme.caption)
-                    .foregroundStyle(isSelected ? palette.fg : palette.muted)
+                    .foregroundStyle(isSelected ? palette.fgSoft : palette.muted.opacity(Tone.preview))
                     .lineLimit(1)
             }
             .padding(.horizontal, Theme.cardContentInset)
@@ -1020,5 +1017,20 @@ struct UnreadDot: View {
             .accessibilityHidden(!unread)
             .accessibilityLabel("New")
             .allowsHitTesting(false)
+    }
+}
+
+/// How many messages a conversation has, beside its sender: small, faint, tabular, set a little apart so it never
+/// reads as part of the name.
+struct ThreadCount: View {
+    let count: Int
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Text("\(count)")
+            .font(TypeScale.small.monospacedDigit())
+            .foregroundStyle(palette.muted.opacity(Tone.count))
+            .padding(.leading, Space.xxs)
+            .accessibilityLabel("\(count) messages")
     }
 }

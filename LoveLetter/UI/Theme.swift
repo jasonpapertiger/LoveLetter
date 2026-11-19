@@ -583,7 +583,7 @@ enum Theme {
     /// Small centred popups (Mark Spam, the Trash card): their width.
     static let popupWidth: CGFloat = 420
     /// Inbox / Pitches tabs: the space between them, the dimmed tab, and their size above the cards.
-    static let inboxTabGap: CGFloat = 26
+    static let inboxTabGap: CGFloat = Space.x4l + Space.xs   // two tabs, clearly apart
     static let inactiveTabOpacity: Double = 0.38
     static let inboxTabsCardSize: Double = 19
     /// The tab that isn't open, a step smaller than the open one.
@@ -1009,13 +1009,13 @@ struct Hairline: View {
 }
 
 /// Uppercase small label, used for section headers.
+/// A sidebar section's name ("All accounts"): small, sentence case, muted. Calm, not a shouted caps label.
 struct SectionLabel: View {
     let text: String
     @Environment(\.palette) private var palette
     var body: some View {
-        Text(text.uppercased())
-            .font(Theme.tiny)
-            .tracking(0.9)
+        Text(text)
+            .font(TypeScale.caption)
             .foregroundStyle(palette.muted)
     }
 }

@@ -13,34 +13,22 @@ struct SidebarView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.lx) {
                 section(id: "unified", title: "All accounts") {
-                    ForEach(Array(LabelCatalog.unifiedLabels.filter { $0 != LabelCatalog.pitches }
-                        .enumerated()), id: \.element) { index, id in
-                        SidebarRow(title: LabelCatalog.displayName(for: id, fallback: id),
-                                   count: count(id, account: nil),
-                                   isSelected: model.selection == .unified(labelId: id)
-                                    || (id == "INBOX" && model.selection == .unified(labelId: LabelCatalog.pitches))) {
-                            model.select(.unified(labelId: id))
-                        }
-                        .revealRow(index: index)
-                    }
+                    mailboxRows(section: "unified", LabelCatalog.unifiedLabels.filter { $0 != LabelCatalog.pitches }.map { id in
+                        MailboxItem(id: id, title: LabelCatalog.displayName(for: id, fallback: id),
+                                    mailbox: .unified(labelId: id), count: count(id, account: nil))
+                    })
                 }
 
                 ForEach(accounts.filter { !$0.isHidden }) { account in
                     section(id: account.email, title: account.nickname.isEmpty ? account.email : account.nickname,
                             account: account.email, needsReauth: account.needsReauth) {
-                        ForEach(Array(LabelCatalog.sorted(labels.filter {
+                        mailboxRows(section: account.email, LabelCatalog.sorted(labels.filter {
                             $0.accountEmail == account.email && $0.labelId != LabelCatalog.pitches
-                        }).enumerated()), id: \.element.key) { index, label in
-                            let mailbox = Mailbox.account(email: account.email, labelId: label.labelId)
-                            SidebarRow(title: label.name,
-                                       count: count(label.labelId, account: account.email),
-                                       isSelected: model.selection == mailbox
-                                        || (label.labelId == "INBOX"
-                                            && model.selection == .account(email: account.email, labelId: LabelCatalog.pitches))) {
-                                model.select(mailbox)
-                            }
-                            .revealRow(index: index)
-                        }
+                        }).map { label in
+                            MailboxItem(id: label.labelId, title: label.name,
+                                        mailbox: .account(email: account.email, labelId: label.labelId),
+                                        count: count(label.labelId, account: account.email))
+                        })
                     }
                     .contextMenu {
                         Button("Hide \(account.nickname.isEmpty ? account.email : account.nickname)") {
@@ -65,6 +53,44 @@ struct SidebarView: View {
             .padding(.bottom, Theme.gearBottomInset)
         }
         .background(palette.bg)
+    }
+
+    struct MailboxItem {
+        let id: String
+        let title: String
+        let mailbox: Mailbox
+        let count: Int
+    }
+
+    /// Inbox always shows; everything else waits under "More" (remembered per section). The open mailbox stays
+    /// in view even when More is closed.
+    @ViewBuilder
+    private func mailboxRows(section: String, _ items: [MailboxItem]) -> some View {
+        let inbox = items.filter { $0.id == "INBOX" }, rest = items.filter { $0.id != "INBOX" }
+        let open = model.isMoreOpen(section)
+        ForEach(inbox, id: \.id) { item in row(item).revealRow(index: 0) }
+        Collapsible(isExpanded: open) {
+            VStack(alignment: .leading, spacing: Space.hair) {
+                ForEach(Array(rest.enumerated()), id: \.element.id) { index, item in
+                    row(item).revealRow(index: index + 1)
+                }
+            }
+        }
+        if !open, let current = rest.first(where: { isSelected($0) }) {
+            row(current).transition(Motion.insertion(reduceMotion))
+        }
+        MoreToggle(open: open) {
+            withAnimation(Motion.reveal(reduceMotion)) { model.toggleMore(section) }
+        }
+    }
+
+    private func isSelected(_ item: MailboxItem) -> Bool {
+        model.selection == item.mailbox || (item.id == "INBOX" && model.selection?.labelId == LabelCatalog.pitches
+            && model.selection?.accountEmail == item.mailbox.accountEmail)
+    }
+
+    private func row(_ item: MailboxItem) -> some View {
+        SidebarRow(title: item.title, count: item.count, isSelected: isSelected(item)) { model.select(item.mailbox) }
     }
 
     /// Inbox: unread, less the pitches sorted out of it. Pitches: its unread. Others: none.
@@ -191,5 +217,35 @@ struct DockBadge: View {
                 NSApp.dockTile.badgeLabel = badge
             }
             .accessibilityHidden(true)
+    }
+}
+
+/// "More" / "Fewer" under a section's Inbox: quiet text with a small chevron that turns as it opens.
+struct MoreToggle: View {
+    let open: Bool
+    let toggle: () -> Void
+    @Environment(\.palette) private var palette
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: Space.sm) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: Glyph.mini, weight: .semibold))
+                    .rotationEffect(.degrees(open ? 90 : 0))
+                Text(open ? "Fewer" : "More")
+                    .font(TypeScale.caption)
+            }
+            .foregroundStyle(hovering ? palette.fg : palette.muted)
+            .padding(.horizontal, Space.ms)
+            .frame(height: Control.height, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .accessibilityLabel(open ? "Show fewer mailboxes" : "Show more mailboxes")
     }
 }
