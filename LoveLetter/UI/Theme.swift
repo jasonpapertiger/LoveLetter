@@ -181,11 +181,29 @@ enum Theme {
          // A designed email's white sheet is dimmed a little in Dark Mode (never inverted).
          "--ll-dim": palette.colorScheme == .dark ? "\(htmlSheetDarkBrightness)" : "1",
          "--ll-warm": htmlWarmTint(warmth: warmth ?? Palette.warmthRange.lowerBound).cssHex,
-         "--ll-warm-on": warmth == nil ? "0" : "1"]
+         "--ll-warm-on": warmth == nil ? "0" : "1"].merging(htmlWarmFilter(warmth: warmth)) { $1 }
     }
 
+    /// The warming filter on a designed email's sheet: a little sepia, less saturation (blues go quiet), softer
+    /// contrast. Stronger as Warmth goes up; neutral when not warming ("See original").
+    static func htmlWarmFilter(warmth: Double?) -> [String: String] {
+        guard let warmth else { return ["--ll-sepia": "0", "--ll-sat": "1", "--ll-contrast": "1", "--ll-bright": "1"] }
+        let range = Palette.warmthRange
+        let t = max(0, min(1, (warmth - range.lowerBound) / (range.upperBound - range.lowerBound)))
+        func f(_ x: Double) -> String { String(format: "%.3f", x) }
+        return ["--ll-sepia": f(htmlWarmSepia.lowerBound + (htmlWarmSepia.upperBound - htmlWarmSepia.lowerBound) * t),
+                "--ll-sat": f(htmlWarmSaturation.upperBound - (htmlWarmSaturation.upperBound - htmlWarmSaturation.lowerBound) * t),
+                "--ll-contrast": f(htmlWarmContrast), "--ll-bright": f(htmlWarmBrightness)]
+    }
+
+    /// Warming, from the least Warmth to the most.
+    static let htmlWarmSepia = 0.18...0.32
+    static let htmlWarmSaturation = 0.72...0.82
+    static let htmlWarmContrast = 0.93
+    static let htmlWarmBrightness = 1.01
+
     /// How far a warmed sheet's white moves toward the (light) paper's card tone: a little lighter than the card.
-    static let htmlWarmStrength = 0.7
+    static let htmlWarmStrength = 1.0
 
     /// The tint a warmed sheet is multiplied by: white becomes it, colours keep their hue. Always from the light
     /// paper (in Dark Mode the sheet stays a dimmed light page), at the reader's Warmth.
@@ -267,7 +285,10 @@ enum Theme {
             .ll-img { display: inline-flex; align-items: center; justify-content: center; max-width: 100%;
                       box-sizing: border-box; padding: 6px; vertical-align: middle; overflow: hidden;
                       background: #efe9df; color: #8c8273; font: 12px -apple-system, sans-serif; text-align: center; }
-            html { background: #ffffff; filter: brightness(var(--ll-dim)); overflow: hidden;
+            html { background: #ffffff; overflow: hidden;
+                   filter: brightness(calc(var(--ll-dim) * var(--ll-bright))) sepia(var(--ll-sepia))
+                           saturate(var(--ll-sat)) contrast(var(--ll-contrast));
+                   transition: filter 0.35s ease;
                    padding: \(Int(htmlSheetPadding))px !important; }
             body { margin: 0 !important; overflow: hidden; border-radius: \(Int(htmlSheetInnerRadius))px;
                    clip-path: inset(0 round \(Int(htmlSheetInnerRadius))px); }
