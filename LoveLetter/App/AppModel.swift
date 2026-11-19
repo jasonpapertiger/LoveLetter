@@ -91,6 +91,20 @@ final class AppModel {
     private var autoRefreshTask: Task<Void, Never>?
     private var threadLoadTask: Task<Void, Never>?
 
+    // Recipient suggestions (see AppModel+People).
+    /// Everyone in the people book, per account; matched as you type.
+    @ObservationIgnored var peopleSnapshot: [String: [Person]] = [:]
+    @ObservationIgnored var peopleBook = PeopleBook.shared
+    /// Bumped when a Google contacts choice is made (the composer's one-time question goes).
+    var peopleVersion = 0
+    var suggestsMacContacts = LaunchMode.current.inMemory ? false
+        : UserDefaults.standard.bool(forKey: "SuggestsMacContacts")
+
+    /// Every account's address, hidden ones too.
+    var allAccountEmails: [String] {
+        ((try? context.fetch(FetchDescriptor<MailAccount>())) ?? []).map(\.email)
+    }
+
     init(container: ModelContainer) {
         context = container.mainContext
         sync = SyncEngine(context: container.mainContext)
@@ -120,6 +134,10 @@ final class AppModel {
                 MainActor.assumeIsolated { self?.saveTriageForQuit() }
             }
         }
+        sync.onThreads = { [weak self] email, threads in
+            self?.recordPeople(threads.flatMap { $0.messages ?? [] }, account: email)
+        }
+        if !LaunchMode.current.inMemory { startPeople() }
         // Signatures can change in Gmail: fetch them again at launch.
         let signed = ((try? context.fetch(FetchDescriptor<MailAccount>())) ?? []).filter(\.includesSignature).map(\.email)
         if !signed.isEmpty { Task { for email in signed { await refreshSignature(for: email) } } }
@@ -193,6 +211,7 @@ final class AppModel {
     func removeAccount(_ email: String) {
         Task {
             await TokenProvider.shared.remove(email)
+            forgetPeople(for: email)
             do {
                 try sync.deleteCache(for: email)
                 try context.delete(model: MailAccount.self, where: #Predicate { $0.email == email })
@@ -279,6 +298,7 @@ final class AppModel {
         }
         if context.hasChanges { try? context.save() }
         sortPitches()
+        if !LaunchMode.current.inMemory { Task { await refreshGoogleContactsIfDue() } }
     }
 
     /// ⌘R: a refresh that shows itself quietly (the shimmer at the top of the list).
@@ -599,6 +619,7 @@ final class AppModel {
                 return Self.messages(from: remote, account: account, opening: opens)
             }.value
             if !messages.isEmpty { remember(key, historyId: remote.historyId ?? "", messages) }
+            recordPeople(remote.messages ?? [], account: account)
             return messages
         } catch is CancellationError {
             return []

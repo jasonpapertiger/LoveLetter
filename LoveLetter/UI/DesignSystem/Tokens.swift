@@ -98,6 +98,10 @@ enum Control {
     static let rowHeight: CGFloat = 32
     /// A keycap in the shortcuts list (its height, and its narrowest width).
     static let keycap: CGFloat = 20
+    /// A recipient chip in To / Cc.
+    static let chip: CGFloat = 22
+    /// The small avatar in a recipient suggestion.
+    static let suggestionAvatar: CGFloat = 20
 }
 
 /// Named opacities (colours themselves live in Palette).
@@ -154,6 +158,10 @@ enum Width {
     static let fieldLabel: CGFloat = 22
     /// A Mark Spam row's icon column.
     static let menuIcon: CGFloat = 20
+    /// The recipient suggestions panel under a To / Cc field.
+    static let suggestions: CGFloat = 340
+    /// The narrowest the typing area beside recipient chips gets before it wraps to its own line.
+    static let recipientInput: CGFloat = 120
 }
 
 /// Elevation: there is none. Surfaces separate by tone (Palette.card, cardHover, cardSelected) and by space,

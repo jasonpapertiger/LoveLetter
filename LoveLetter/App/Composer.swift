@@ -108,3 +108,48 @@ struct PendingSend: Equatable {
     let threadKey: String
     let messageId: String
 }
+
+
+/// A To / Cc field's text: whole addresses (shown as chips) and what's still being typed after them.
+enum RecipientText {
+    /// Splits on commas and semicolons outside quotes and angle brackets. The last piece, if it isn't a whole
+    /// address yet, is what's being typed.
+    static func split(_ text: String) -> (contacts: [EmailContact], pending: String) {
+        var pieces: [String] = []
+        var current = ""
+        var inQuotes = false, inAngle = false
+        for char in text {
+            switch char {
+            case "\"": inQuotes.toggle(); current.append(char)
+            case "<": inAngle = true; current.append(char)
+            case ">": inAngle = false; current.append(char)
+            case ",", ";":
+                if inQuotes || inAngle { current.append(char) } else { pieces.append(current); current = "" }
+            default: current.append(char)
+            }
+        }
+        pieces.append(current)
+        let trimmed = pieces.map { $0.trimmingCharacters(in: .whitespaces) }
+        var contacts: [EmailContact] = []
+        var pending = ""
+        for (index, piece) in trimmed.enumerated() where !piece.isEmpty {
+            if let contact = contact(piece) { contacts.append(contact) } else if index == trimmed.count - 1 { pending = piece }
+        }
+        return (contacts, pending)
+    }
+
+    static func join(_ contacts: [EmailContact], pending: String) -> String {
+        (contacts.map(\.headerValue) + (pending.isEmpty ? [] : [pending])).joined(separator: ", ")
+    }
+
+    /// One whole address ("ana@x.com", "Ana Ruiz <ana@x.com>"), or nil.
+    static func contact(_ text: String) -> EmailContact? {
+        let found = EmailContact.list(text)
+        guard found.count == 1, let contact = found.first, isWholeAddress(contact.address) else { return nil }
+        return contact
+    }
+
+    static func isWholeAddress(_ address: String) -> Bool {
+        address.range(of: "^[^\\s@<>]+@[^\\s@<>]+\\.[a-zA-Z]{2,}$", options: .regularExpression) != nil
+    }
+}

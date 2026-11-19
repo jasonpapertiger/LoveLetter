@@ -605,6 +605,14 @@ struct PrivacySettings: View {
                 .foregroundStyle(palette.muted)
                 .padding(.top, Space.xs)
                 .padding(.bottom, Space.l)
+            QuietCheck(title: "Suggest people from Contacts on this Mac", isOn: model.suggestsMacContacts) {
+                withAnimation(Motion.gentle(reduceMotion)) { model.setSuggestsMacContacts(!model.suggestsMacContacts) }
+            }
+            Text("Addresses are always suggested from your mail. Everything stays on this Mac.")
+                .font(TypeScale.caption)
+                .foregroundStyle(palette.muted)
+                .padding(.top, Space.xs)
+                .padding(.bottom, Space.l)
             Text("Remote images can tell a sender that you opened their email, and when.")
                 .font(TypeScale.ui)
                 .foregroundStyle(palette.muted)

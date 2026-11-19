@@ -28,6 +28,21 @@ enum DemoData {
 
     static func isDemo(_ email: String) -> Bool { accountEmails.contains(email) }
 
+    /// The demo's people, for recipient suggestions (made-up names and addresses).
+    static let people: [Person] = {
+        let now = Date()
+        func person(_ name: String, sent: Int, received: Int, days: Double) -> Person {
+            let contact = EmailContact.named(name)
+            let date = now.addingTimeInterval(-days * 86_400)
+            return Person(email: contact.address, name: name, sent: sent, received: received,
+                          lastSent: sent > 0 ? date : nil, lastReceived: received > 0 ? date : nil)
+        }
+        return [person("Mara Ellison", sent: 6, received: 7, days: 1), person("Rowan Hale", sent: 3, received: 6, days: 2),
+                person("Theo Park", sent: 2, received: 4, days: 5), person("Sam Okafor", sent: 2, received: 4, days: 3),
+                person("Ana Ruiz", sent: 4, received: 4, days: 4), person("Lena Fischer", sent: 0, received: 2, days: 12),
+                person("Lena Brooks", sent: 1, received: 1, days: 30)]
+    }()
+
     @MainActor
     static func seedIfNeeded(_ context: ModelContext) {
         let personal = personal

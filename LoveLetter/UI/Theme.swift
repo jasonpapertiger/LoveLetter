@@ -633,6 +633,8 @@ enum Theme {
     static let inboxTabsCardSize: Double = 19
     /// The tab that isn't open, a step smaller than the open one.
     static let inactiveTabScale: Double = 0.7
+    /// The gap between a To / Cc field and its suggestions.
+    static let suggestionsGap: CGFloat = Space.xs
     /// A draft's words read a little quieter than sent mail.
     static let draftBodyOpacity: Double = 0.72
     static let cardGap: CGFloat = 12
@@ -680,6 +682,10 @@ enum Theme {
 /// Named animations. Everything that changes on screen moves with one of these, so the app feels of a piece.
 /// Each takes `reduceMotion` and falls back to a short plain fade when Reduce Motion is on.
 enum Motion {
+    /// A recipient chip grows in from a little smaller.
+    static let chipScale: CGFloat = 0.9
+    /// After a recipient field loses focus, its suggestions wait this long (a click on one still lands).
+    static let suggestionsLinger: Double = 0.2
     /// Springy, flowing: sidebar sections, scroll to newest, text size reflow.
     static func flow(_ reduceMotion: Bool = false) -> Animation {
         reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.55, dampingFraction: 0.86)

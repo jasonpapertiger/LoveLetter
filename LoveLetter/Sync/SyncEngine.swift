@@ -44,6 +44,8 @@ final class SyncEngine {
 
     /// Threads to leave alone during a sync (an archive/delete waiting out its undo window).
     var protectedKeys: Set<String> = []
+    /// Told about every thread fetched (the people in its headers feed recipient suggestions).
+    var onThreads: ((String, [GmailThread]) -> Void)?
     /// Where thread lists and threads come from (Gmail; tests use a fake).
     var makeSource: (String) -> any GmailThreadSource = { GmailClient(email: $0) }
 
@@ -62,6 +64,7 @@ final class SyncEngine {
             return cached.historyId != history
         }
         let threads = try await fetchThreads(stale.map(\.id), client: client)
+        onThreads?(email, threads)
         // The account may have been removed while we were waiting on the network.
         guard try context.fetchCount(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == email })) > 0 else {
             return []

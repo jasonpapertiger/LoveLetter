@@ -136,12 +136,15 @@ struct ComposerView: View {
         if composer.showsFields {
             VStack(alignment: .leading, spacing: Space.sm) {
                 RecipientField(label: "To", text: composer.toText,
-                               autoFocus: composer.mode == .forward || composer.mode == .new, onEscape: collapse) {
+                               autoFocus: composer.mode == .forward || composer.mode == .new,
+                               fromAccount: composer.accountEmail, onEscape: collapse) {
                     model.setComposerRecipients(to: $0)
                 }
-                RecipientField(label: "Cc", text: composer.ccText, autoFocus: false, onEscape: collapse) {
+                RecipientField(label: "Cc", text: composer.ccText, autoFocus: false,
+                               fromAccount: composer.accountEmail, onEscape: collapse) {
                     model.setComposerRecipients(cc: $0)
                 }
+                GoogleContactsQuestion(account: composer.accountEmail)
             }
             .transition(.opacity)
         } else {
@@ -247,26 +250,276 @@ struct ComposerView: View {
     }
 }
 
-/// A plain To/Cc field: label, text, hairline only while it's being edited.
+/// A To / Cc field: the people on it as quiet chips, then the address being typed. Suggestions appear under it from
+/// the first letter (people from your mail and contacts, the From account's first); ↑ ↓ move, Return or Tab
+/// accepts, Esc closes them, a comma (or a space after a whole address) turns what's typed into a chip, and Delete
+/// in an empty field removes the last chip.
 struct RecipientField: View {
     let label: String
+    /// The field's addresses as a header value ("Ana Ruiz <ana@x.com>, theo@y.com"), plus anything half typed.
     let text: String
     let autoFocus: Bool
+    let fromAccount: String
     var onEscape: (() -> Void)? = nil
     let onChange: (String) -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var typed = ""
+    @State private var suggestions: [Person] = []
+    @State private var highlighted = 0
+    @State private var focused = false
+    @State private var loaded = false
+
+    private var contacts: [EmailContact] { RecipientText.split(text).contacts }
+    private var showsSuggestions: Bool { focused && !suggestions.isEmpty }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Text(label)
+                .font(Theme.composerFieldFont)
+                .foregroundStyle(palette.muted)
+                .frame(width: Width.fieldLabel, alignment: .leading)
+            FlowLayout {
+                ForEach(Array(contacts.enumerated()), id: \.offset) { index, contact in
+                    RecipientChip(contact: contact) { remove(at: index) }
+                        .transition(.opacity.combined(with: .scale(scale: Motion.chipScale)))
+                }
+                PlainTextField(text: typed, color: NSColor(palette.fg), autoFocus: autoFocus, onEscape: onEscape,
+                               onFocus: { inside in
+                                   guard !inside else { focused = true; return }
+                                   DispatchQueue.main.asyncAfter(deadline: .now() + Motion.suggestionsLinger) {
+                                       focused = false
+                                       commitTyped(onlyWhole: true)
+                                   }
+                               },
+                               onCommand: handle, followsTextWhileEditing: true, onChange: typedChanged)
+            }
+            .animation(Motion.gentle(reduceMotion), value: contacts.count)
+        }
+        .overlay(alignment: .bottomLeading) {
+            if showsSuggestions {
+                SuggestionPanel(people: suggestions, query: typed, highlighted: highlighted) { accept($0) }
+                    .padding(.leading, Width.fieldLabel + Space.s)
+                    // Its top just under the field.
+                    .alignmentGuide(.bottom) { $0[.top] - Theme.suggestionsGap }
+                    .transition(Motion.panel(reduceMotion, anchor: .top))
+            }
+        }
+        .zIndex(showsSuggestions ? 1 : 0)
+        .animation(Motion.flow(reduceMotion), value: showsSuggestions)
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            typed = RecipientText.split(text).pending
+        }
+    }
+
+    // MARK: Editing
+
+    private func publish(_ contacts: [EmailContact], pending: String) {
+        onChange(RecipientText.join(contacts, pending: pending))
+    }
+
+    private func typedChanged(_ value: String) {
+        // A comma or semicolon (or pasting a list) turns each whole address into a chip.
+        if value.contains(",") || value.contains(";") {
+            var pieces = value.components(separatedBy: CharacterSet(charactersIn: ",;"))
+            let rest = pieces.removeLast()
+            var added = contacts
+            for piece in pieces {
+                let trimmed = piece.trimmingCharacters(in: .whitespaces)
+                if let contact = RecipientText.contact(trimmed) {
+                    added.append(contact)
+                } else if !trimmed.isEmpty, let person = suggestions.indices.contains(highlighted) ? suggestions[highlighted] : nil {
+                    added.append(EmailContact(name: person.name, address: person.email))
+                }
+            }
+            typed = rest.trimmingCharacters(in: .whitespaces)
+            publish(added, pending: typed)
+        } else if value.hasSuffix(" "), let contact = RecipientText.contact(value.trimmingCharacters(in: .whitespaces)),
+                  !value.trimmingCharacters(in: .whitespaces).contains(" ") {
+            // A space after a whole address (not while typing a name).
+            typed = ""
+            publish(contacts + [contact], pending: "")
+        } else {
+            typed = value
+            publish(contacts, pending: value)
+        }
+        refreshSuggestions()
+    }
+
+    private func refreshSuggestions() {
+        let found = model.recipientSuggestions(typed, fromAccount: fromAccount, excluding: contacts)
+        suggestions = found
+        highlighted = min(highlighted, max(0, found.count - 1))
+        if typed.isEmpty { highlighted = 0 }
+    }
+
+    private func accept(_ person: Person) {
+        typed = ""
+        suggestions = []
+        highlighted = 0
+        publish(contacts + [EmailContact(name: person.name, address: person.email)], pending: "")
+    }
+
+    /// Leaving the field (or Return with no suggestion): a whole address becomes a chip.
+    private func commitTyped(onlyWhole: Bool) {
+        guard let contact = RecipientText.contact(typed.trimmingCharacters(in: .whitespaces)) else { return }
+        typed = ""
+        suggestions = []
+        publish(contacts + [contact], pending: "")
+    }
+
+    private func remove(at index: Int) {
+        var list = contacts
+        guard list.indices.contains(index) else { return }
+        list.remove(at: index)
+        publish(list, pending: typed)
+    }
+
+    private func handle(_ selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.moveDown(_:)) where showsSuggestions:
+            highlighted = min(highlighted + 1, suggestions.count - 1); return true
+        case #selector(NSResponder.moveUp(_:)) where showsSuggestions:
+            highlighted = max(highlighted - 1, 0); return true
+        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
+            if showsSuggestions, suggestions.indices.contains(highlighted) { accept(suggestions[highlighted]); return true }
+            if RecipientText.contact(typed.trimmingCharacters(in: .whitespaces)) != nil {
+                commitTyped(onlyWhole: true)
+                return selector == #selector(NSResponder.insertNewline(_:))
+            }
+            return false
+        case #selector(NSResponder.cancelOperation(_:)) where showsSuggestions:
+            suggestions = []; return true
+        case #selector(NSResponder.deleteBackward(_:)) where typed.isEmpty && !contacts.isEmpty:
+            remove(at: contacts.count - 1); return true
+        default:
+            return false
+        }
+    }
+}
+
+/// Asked once per account, the first time you write after the update: suggest people from Google contacts too?
+struct GoogleContactsQuestion: View {
+    let account: String
+    @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.none) {
-            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                Text(label)
-                    .font(Theme.composerFieldFont)
+        let _ = model.peopleVersion
+        if model.asksAboutGoogleContacts(account) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+                Text("Suggest people from your Google contacts?")
+                    .font(TypeScale.caption)
                     .foregroundStyle(palette.muted)
-                    .frame(width: Width.fieldLabel, alignment: .leading)
-                PlainTextField(text: text, color: NSColor(palette.fg), autoFocus: autoFocus, onEscape: onEscape,
-                               onChange: onChange)
+                Button("Allow") { model.allowGoogleContacts(account) }
+                    .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                Button("Not now") { model.declineGoogleContacts(account) }
+                    .buttonStyle(QuietTextButtonStyle())
+            }
+            .padding(.leading, Width.fieldLabel + Space.s)
+            .transition(.opacity)
+        }
+    }
+}
+
+/// A recipient on a To / Cc line: their name (or address) in a quiet pill; × to remove shows on hover.
+struct RecipientChip: View {
+    let contact: EmailContact
+    let onRemove: () -> Void
+    @Environment(\.palette) private var palette
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            Text(contact.displayName)
+                .font(Theme.composerFieldFont)
+                .foregroundStyle(palette.fg)
+                .lineLimit(1)
+            Button(action: onRemove) {
+                Image(systemName: "xmark").font(.system(size: Glyph.tiny, weight: .semibold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(palette.muted)
+            .opacity(hovering ? 1 : 0)
+            .frame(width: hovering ? nil : 0)
+            .accessibilityLabel("Remove \(contact.displayName)")
+        }
+        .padding(.horizontal, Space.s)
+        .frame(height: Control.chip)
+        .background(Capsule().fill(hovering ? palette.cardHover : palette.card))
+        .help(contact.address)
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(contact.displayName), \(contact.address)")
+    }
+}
+
+/// Up to six people under the field, in the app's popup style: name, address muted, a small avatar. What's typed
+/// is set a little heavier in the name.
+struct SuggestionPanel: View {
+    let people: [Person]
+    let query: String
+    let highlighted: Int
+    let onPick: (Person) -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.hair) {
+            ForEach(Array(people.enumerated()), id: \.element.email) { index, person in
+                Button { onPick(person) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                        SenderAvatar(name: person.name.isEmpty ? person.email : person.name, size: Control.suggestionAvatar)
+                        Text(highlightedName(person))
+                            .foregroundStyle(palette.fg)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                        Text(person.email)
+                            .font(TypeScale.caption)
+                            .foregroundStyle(palette.muted)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: Space.none)
+                    }
+                    .padding(.horizontal, Space.s)
+                    .frame(height: Control.rowHeight)
+                    .background(RoundedRectangle(cornerRadius: Radius.pill, style: .continuous)
+                        .fill(index == highlighted ? palette.cardHover : .clear))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(person.name.isEmpty ? person.email : person.name), \(person.email)")
             }
         }
+        .padding(Space.xs)
+        .frame(width: Width.suggestions, alignment: .leading)
+        .panelSurface(palette, radius: Radius.panel, fill: palette.bg)
+    }
+
+    /// The name with the typed words' matching starts a step heavier (or the address, when there's no name).
+    private func highlightedName(_ person: Person) -> AttributedString {
+        let shown = person.name.isEmpty ? person.email : person.name
+        var text = AttributedString(shown)
+        text.font = TypeScale.ui
+        let words = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        let lower = shown.lowercased()
+        for word in words where !word.isEmpty {
+            var start = lower.startIndex
+            while let range = lower.range(of: word, range: start..<lower.endIndex) {
+                let atWordStart = range.lowerBound == lower.startIndex
+                    || !(lower[lower.index(before: range.lowerBound)].isLetter || lower[lower.index(before: range.lowerBound)].isNumber)
+                if atWordStart, let lowerBound = AttributedString.Index(range.lowerBound, within: text),
+                   let upperBound = AttributedString.Index(range.upperBound, within: text) {
+                    text[lowerBound..<upperBound].font = TypeScale.uiMedium
+                    break
+                }
+                start = range.upperBound
+            }
+        }
+        return text
     }
 }
 
@@ -843,18 +1096,25 @@ struct PlainTextField: NSViewRepresentable {
     var onEscape: (() -> Void)? = nil
     var onSubmit: (() -> Void)? = nil
     var onFocus: ((Bool) -> Void)? = nil
+    /// Sees editing commands first (arrows, Return, Tab, Esc, Delete); true means handled.
+    var onCommand: ((Selector) -> Bool)? = nil
+    /// Let `text` replace what's in the field even while it's being edited (a recipient field clears itself when
+    /// an address becomes a chip).
+    var followsTextWhileEditing = false
     let onChange: (String) -> Void
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var onChange: (String) -> Void = { _ in }
         var onEscape: (() -> Void)?
         var onSubmit: (() -> Void)?
+        var onCommand: ((Selector) -> Bool)?
         func controlTextDidChange(_ note: Notification) {
             guard let field = note.object as? NSTextField else { return }
             field.needsDisplay = true   // the placeholder goes as soon as there's text
             onChange(field.stringValue)
         }
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if let onCommand, onCommand(selector) { return true }
             if selector == #selector(NSResponder.cancelOperation(_:)), let onEscape { onEscape(); return true }
             if selector == #selector(NSResponder.insertNewline(_:)), let onSubmit { onSubmit(); return true }
             return false
@@ -941,6 +1201,7 @@ struct PlainTextField: NSViewRepresentable {
         context.coordinator.onChange = onChange
         context.coordinator.onEscape = onEscape
         context.coordinator.onSubmit = onSubmit
+        context.coordinator.onCommand = onCommand
         field.onFocus = onFocus
         field.textColor = color
         field.caret = color
@@ -951,7 +1212,14 @@ struct PlainTextField: NSViewRepresentable {
             if field.hint != hint { field.hint = hint }
         }
         (field.currentEditor() as? NSTextView)?.insertionPointColor = color
-        if field.currentEditor() == nil, field.stringValue != text { field.stringValue = text }
+        if let editor = field.currentEditor() as? NSTextView {
+            if followsTextWhileEditing, editor.string != text {
+                editor.string = text
+                editor.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+            }
+        } else if field.stringValue != text {
+            field.stringValue = text
+        }
     }
 }
 

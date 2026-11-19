@@ -99,3 +99,53 @@ struct FormField: View {
             .animation(Motion.hover, value: hovering)
     }
 }
+
+
+/// Lays its children out in rows, wrapping to the next row when one doesn't fit (recipient chips and the field
+/// typed into after them). The last child takes what's left of its row, at least `minLastWidth`.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = Space.xs
+    var lineSpacing: CGFloat = Space.xs
+    var minLastWidth: CGFloat = Width.recipientInput
+
+    private func rows(_ width: CGFloat, _ subviews: Subviews) -> [[(index: Int, size: CGSize)]] {
+        var rows: [[(index: Int, size: CGSize)]] = [[]]
+        var x: CGFloat = 0
+        for index in subviews.indices {
+            let isLast = index == subviews.count - 1
+            var size = subviews[index].sizeThatFits(.unspecified)
+            if isLast { size.width = max(minLastWidth, size.width) }
+            size.width = min(size.width, width)
+            if x > 0, x + size.width > width {
+                rows.append([]); x = 0
+            }
+            rows[rows.count - 1].append((index, size))
+            x += size.width + spacing
+        }
+        return rows
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let laid = rows(width, subviews)
+        let height = laid.map { $0.map(\.size.height).max() ?? 0 }.reduce(0, +) + lineSpacing * CGFloat(max(0, laid.count - 1))
+        return CGSize(width: proposal.width ?? laid.map { $0.map(\.size.width).reduce(0, +) }.max() ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(bounds.width, subviews) {
+            let height = row.map(\.size.height).max() ?? 0
+            var x = bounds.minX
+            for item in row {
+                let isLast = item.index == subviews.count - 1
+                // The field fills the rest of its row.
+                let width = isLast ? max(item.size.width, bounds.maxX - x) : item.size.width
+                subviews[item.index].place(at: CGPoint(x: x, y: y + height / 2), anchor: .leading,
+                                           proposal: ProposedViewSize(width: width, height: item.size.height))
+                x += width + spacing
+            }
+            y += height + lineSpacing
+        }
+    }
+}
