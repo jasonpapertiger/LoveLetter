@@ -31,4 +31,15 @@ final class PaneLayoutTests: XCTestCase {
         XCTAssertEqual(layout.readingMargin, PaneLayout.marginMin)
         XCTAssertEqual(layout.paneWidth - 2 * layout.readingMargin, PaneLayout.readingMin, accuracy: 0.5)
     }
+
+    /// An open message's reveal clips only at its bottom: a header icon's hover square reaching above the message
+    /// (or beside it) isn't cut off.
+    func testCollapsibleClipsOnlyAtTheBottom() {
+        let rect = CGRect(x: 0, y: 0, width: 400, height: 120)
+        let clip = BottomClip(bleed: Theme.chromeIconBox).path(in: rect).boundingRect
+        XCTAssertEqual(clip.maxY, rect.maxY, "the bottom edge is where the content ends")
+        XCTAssertLessThanOrEqual(clip.minY, rect.minY - Theme.chromeIconBox / 2, "room above for a hover square")
+        XCTAssertLessThan(clip.minX, rect.minX)
+        XCTAssertGreaterThan(clip.maxX, rect.maxX)
+    }
 }

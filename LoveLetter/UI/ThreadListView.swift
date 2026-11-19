@@ -89,6 +89,7 @@ struct ThreadListView: View {
                             #if DEBUG
                             .modifier(LayoutProbe.FrameLogger(name: thread.key == firstKey ? "heading-first" : "heading-\(heading)"))
                             #endif
+                            .padding(.bottom, Space.s)   // a little room before the group's first row
                     }
                     ThreadRow(thread: thread,
                               isSelected: model.selectedThreadKey == thread.key,
@@ -683,6 +684,7 @@ struct MailboxHeading: View {
             } else {
             Text(model.mailboxTitle)
                 .font(Theme.bodySerif(size: size, weight: Theme.readingSubjectWeight))
+                .tracking(Theme.displayTracking(size))
                 .foregroundStyle(palette.fg)
                 .lineLimit(1)
                 #if DEBUG
@@ -984,6 +986,7 @@ struct TabLabel: View, Animatable {
         HStack(alignment: .firstTextBaseline, spacing: Theme.headingCountGap * scale) {
             Text(title)
                 .font(Theme.bodySerif(size: titleSize, weight: Theme.readingSubjectWeight))
+                .tracking(Theme.displayTracking(titleSize))
                 .foregroundStyle(palette.fg)
                 #if DEBUG
                 .modifier(LayoutProbe.BaselineLogger(name: "baseline-tab-\(title)"))
@@ -1047,7 +1050,8 @@ struct DateGroupHeading: View {
             .foregroundStyle(palette.muted)
             .frame(maxWidth: .infinity, minHeight: Control.iconBox, maxHeight: Control.iconBox, alignment: .leading)
             .padding(.horizontal, Theme.flatRowInset)
-            .padding(.top, first ? Space.none : Space.l)
+            // Room above each later group (the gap below is added where the heading is placed).
+            .padding(.top, first ? Space.none : Space.x4l)
             .accessibilityAddTraits(.isHeader)
             .transition(.opacity)
     }

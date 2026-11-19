@@ -34,7 +34,25 @@ enum Theme {
     /// How far the subject's capitals sit above the middle of its line box, as a fraction of its size (measured:
     /// 2.25pt at 25.5pt). Icons on the subject line centre on the capitals.
     static let subjectCapCentreLift: CGFloat = 0.088
-    static let readingSubjectLineHeight: Double = 1.2
+    /// Display line height (the open email's subject, which can wrap): tighter than the body's 1.4.
+    static let readingSubjectLineHeight: Double = 1.14
+
+    /// Display tracking: large serif type set a touch tighter, in proportion to its size. None at list titles
+    /// (15pt) and body sizes, -0.5% at the 19pt headings, -1.2% at the ~40pt subject (and no tighter beyond).
+    static let displayTrackingStart: Double = 15
+    static let displayTrackingHeading: (size: Double, amount: Double) = (19, -0.005)
+    static let displayTrackingLarge: (size: Double, amount: Double) = (40, -0.012)
+
+    /// The tracking (in points) for serif type at this size.
+    static func displayTracking(_ size: Double) -> CGFloat {
+        let (s1, a1) = displayTrackingHeading, (s2, a2) = displayTrackingLarge
+        let amount: Double
+        if size <= displayTrackingStart { amount = 0 }
+        else if size <= s1 { amount = a1 * (size - displayTrackingStart) / (s1 - displayTrackingStart) }
+        else if size <= s2 { amount = a1 + (a2 - a1) * (size - s1) / (s2 - s1) }
+        else { amount = a2 }
+        return CGFloat(size * amount)
+    }
     static let readingSender = font(13, .medium)
     static let readingDate = font(12)
     /// Message bodies: Source Serif 4 at weight 375 (variable axis), New York if it isn't available.
@@ -130,6 +148,7 @@ enum Theme {
             .font: font,
             .foregroundColor: NSColor(palette.fg),
             .paragraphStyle: style,
+            .kern: displayTracking(size),
         ])
     }
 
@@ -1391,6 +1410,14 @@ extension View {
     }
 }
 
+/// A clip that only bites at the bottom: it reaches `bleed` beyond the top and sides.
+struct BottomClip: Shape {
+    let bleed: CGFloat
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX - bleed, y: rect.minY - bleed, width: rect.width + bleed * 2, height: rect.height + bleed))
+    }
+}
+
 /// Content that unrolls open and rolls closed: its height animates between 0 and its natural height,
 /// clipped at the bottom, so it never overlaps what follows and everything below moves in step.
 struct Collapsible<Content: View>: View {
@@ -1403,7 +1430,9 @@ struct Collapsible<Content: View>: View {
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { naturalHeight = $0 }
             .frame(height: isExpanded ? naturalHeight : 0, alignment: .top)
-            .clipped()
+            // Clipped at the bottom only (that's what the reveal needs): hover squares and the like that reach a
+            // little above or beside the content (a message's header icons) aren't cut off.
+            .clipShape(BottomClip(bleed: Theme.chromeIconBox))
             .environment(\.sectionExpanded, isExpanded)
             .allowsHitTesting(isExpanded)
             .accessibilityHidden(!isExpanded)

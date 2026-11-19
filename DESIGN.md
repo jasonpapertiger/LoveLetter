@@ -67,7 +67,9 @@ No per-sender colours.
 | Small (`TypeScale.small`) | SF Pro | 11 | regular |
 | Tag (`TypeScale.tag`) | SF Pro | 10 | medium |
 
-Body line height is 1.4×, subjects 1.2×. Source Serif's optical size axis follows the point size (8 to 60). The
+Body line height is 1.4×; display type (the open email's subject) 1.14× (`readingSubjectLineHeight`). **Display
+tracking** (`Theme.displayTracking(size)`): serif type tightens with size, none at 15pt (list titles, body), −0.5% at
+the 19pt headings and tabs, −1.2% at the ~40pt subject and beyond. Source Serif's optical size axis follows the point size (8 to 60). The
 serif is for reading and headings; SF Pro (the system font) is for everything you operate. These are the only two
 families: nothing else is bundled or used.
 
