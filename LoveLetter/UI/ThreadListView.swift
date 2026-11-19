@@ -106,7 +106,8 @@ struct ThreadListView: View {
                     Color.clear.frame(height: 1).onAppear(perform: onReachEnd)
                 }
             }
-            .padding(.horizontal, flat ? Theme.flatListInset : Theme.cardInset)
+            // A little room either side for the new-mail dot.
+            .padding(.horizontal, (flat ? Theme.flatListInset : Theme.cardInset) + Theme.listDotRoom)
             // List layout: the first row starts below the heading's fade, so nothing on it is faded.
             .padding(.top, flat ? Theme.flatListTopSpacing : 4)
             .padding(.bottom, Theme.columnBottomInset)
@@ -425,8 +426,8 @@ struct ThreadRow: View {
                         SenderAvatar(name: avatarName).padding(.trailing, Theme.avatarGap)
                     }
                     Text(thread.participants.isEmpty ? " " : thread.participants)
-                        .font(thread.isUnread ? Theme.listSenderUnread : Theme.listSender)
-                        .foregroundStyle(thread.isUnread || isSelected ? palette.fg : palette.fgSoft)
+                        .font(Theme.listSender)
+                        .foregroundStyle(isSelected ? palette.fg : palette.fgSoft)
                         .lineLimit(1)
                     if thread.messageCount > 1 {
                         Text("\(thread.messageCount)").font(Theme.caption).foregroundStyle(palette.muted)
@@ -436,9 +437,14 @@ struct ThreadRow: View {
                 // The avatar adds to the sender column, so names keep their full width.
                 .frame(width: Theme.flatSenderWidth + (model.showsAvatars ? Theme.avatarSize + Theme.avatarGap : 0),
                        alignment: .leading)
+                // New mail: a dot just left of the row, in the account's colour.
+                .overlay(alignment: .leading) {
+                    UnreadDot(unread: thread.isUnread, account: thread.accountEmail)
+                        .offset(x: -(Theme.flatRowInset + 9) - Theme.unreadDotSize / 2)
+                }
                 (Text(thread.subject)
                     .font(Theme.listSubject(model.reader.bodySize, unread: thread.isUnread))
-                    .foregroundColor(thread.isUnread || isSelected ? palette.fg : palette.fgSoft)
+                    .foregroundColor(palette.fg)
                  + Text("  \u{2014}  " + thread.snippet)
                     .font(Theme.caption)
                     .foregroundColor(palette.muted))
@@ -462,6 +468,7 @@ struct ThreadRow: View {
             }
             .padding(.horizontal, Theme.flatRowInset)
             .frame(height: Theme.flatRowHeight)
+            .animation(Motion.gentle(reduceMotion), value: thread.isUnread)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: Theme.flatRowHoverRadius, style: .continuous)
@@ -494,8 +501,8 @@ struct ThreadRow: View {
                         SenderAvatar(name: avatarName, size: Theme.cardAvatarSize).padding(.trailing, Theme.avatarGap - 8)
                     }
                     Text(thread.participants.isEmpty ? " " : thread.participants)
-                        .font(thread.isUnread ? Theme.listSenderUnread : Theme.listSender)
-                        .foregroundStyle(thread.isUnread || isSelected ? palette.fg : palette.fgSoft)
+                        .font(Theme.listSender)
+                        .foregroundStyle(isSelected ? palette.fg : palette.fgSoft)
                         .lineLimit(1)
                     if thread.messageCount > 1 {
                         Text("\(thread.messageCount)")
@@ -524,9 +531,14 @@ struct ThreadRow: View {
                         .lineLimit(1)
                         .frame(width: Theme.listDateColumn, alignment: .trailing)
                 }
+                // New mail: a dot in the gutter left of the card, on the sender line, in the account's colour.
+                .overlay(alignment: .leading) {
+                    UnreadDot(unread: thread.isUnread, account: thread.accountEmail)
+                        .offset(x: -Theme.cardContentInset - (Theme.cardInset + Theme.listDotRoom) / 2 - Theme.unreadDotSize / 2)
+                }
                 Text(thread.subject)
                     .font(Theme.listSubject(model.reader.bodySize, unread: thread.isUnread))
-                    .foregroundStyle(thread.isUnread || isSelected ? palette.fg : palette.fgSoft)
+                    .foregroundStyle(palette.fg)
                     .lineLimit(1)
                     .padding(.bottom, Theme.listSubjectBottomSpacing)
                 Text(thread.snippet)
@@ -534,7 +546,7 @@ struct ThreadRow: View {
                     .foregroundStyle(isSelected ? palette.fg : palette.muted)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, Theme.cardContentInset)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface(isSelected: isSelected, isHovered: lit, restingFill: palette.card.opacity(Theme.cardRestOpacity),
@@ -988,5 +1000,24 @@ struct TabLabel: View, Animatable {
             }
         }
         .fixedSize()
+    }
+}
+
+/// New mail: a small dot in the account's colour. Grows in when an email is new, fades away once it's read.
+struct UnreadDot: View {
+    let unread: Bool
+    let account: String
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Circle()
+            .fill(Theme.accountColor(model.accountColorIndex(account), dark: palette.colorScheme == .dark))
+            .frame(width: Theme.unreadDotSize, height: Theme.unreadDotSize)
+            .scaleEffect(unread ? 1 : 0.3)
+            .opacity(unread ? 1 : 0)
+            .accessibilityHidden(!unread)
+            .accessibilityLabel("New")
+            .allowsHitTesting(false)
     }
 }

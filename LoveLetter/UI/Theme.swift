@@ -487,6 +487,34 @@ enum Theme {
     // Thread list cards
     static let cardRadius: CGFloat = 12
     static let cardInset: CGFloat = 14
+    // MARK: Accounts and new mail
+
+    /// Account colours (the new-mail dot, the sidebar): warm, in the app's family. Light and dark variants.
+    static let accountColors: [(name: String, light: UInt32, dark: UInt32)] = [
+        ("Honey", 0xC8902E, 0xD9A548),
+        ("Terracotta", 0xB8603F, 0xCF7A59),
+        ("Sage", 0x6F8A5A, 0x8CA676),
+        ("Slate blue", 0x5D7894, 0x7F9AB5),
+        ("Plum", 0x86597A, 0xA77B9B),
+        ("Rose", 0xC0727A, 0xD48E95),
+        ("Olive", 0x8A8434, 0xA9A24E),
+        ("Ink", 0x3E3A36, 0xC9C1B5),
+    ]
+
+    static func accountColor(_ index: Int, dark: Bool) -> Color {
+        let entry = accountColors[((index % accountColors.count) + accountColors.count) % accountColors.count]
+        return Color(rgb: dark ? entry.dark : entry.light)
+    }
+
+    /// Every initials avatar: one tan (the app icon's leather, lightened), with white initials.
+    static func avatarTan(dark: Bool) -> Color { Color(rgb: dark ? 0x8F6F4F : 0xB8936A) }
+
+    /// The new-mail dot, and the room either side of the list it sits in.
+    static let unreadDotSize: CGFloat = 7
+    /// A card's content inset from its edges.
+    static let cardContentInset: CGFloat = 18
+    static let listDotRoom: CGFloat = 6
+
     /// Small centred popups (Mark Spam, the Trash card): their width.
     static let popupWidth: CGFloat = 420
     /// Inbox / Pitches tabs: the space between them, the dimmed tab, and their size above the cards.
@@ -1499,5 +1527,13 @@ struct PaneLayout: Equatable {
     /// List layout: just the margins (the email has the whole area).
     static func margin(forArea width: CGFloat) -> CGFloat {
         min(max((width - readingMin) / 2, marginMin), marginMax).rounded()
+    }
+}
+
+extension Color {
+    /// 0xRRGGBB, sRGB.
+    init(rgb: UInt32) {
+        self.init(.sRGB, red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255,
+                  blue: Double(rgb & 0xFF) / 255, opacity: 1)
     }
 }

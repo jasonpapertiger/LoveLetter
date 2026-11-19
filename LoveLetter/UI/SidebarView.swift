@@ -79,6 +79,10 @@ struct SidebarView: View {
                     HStack(spacing: 6) {
                         DisclosureChevron(isExpanded: !collapsed)
                         if title.contains("@") {
+                            // The account's colour, as on its new-mail dots.
+                            Circle()
+                                .fill(Theme.accountColor(model.accountColorIndex(title), dark: palette.colorScheme == .dark))
+                                .frame(width: 6, height: 6)
                             Text(title).font(Theme.caption).foregroundStyle(palette.muted).lineLimit(1)
                         } else {
                             SectionLabel(text: title)

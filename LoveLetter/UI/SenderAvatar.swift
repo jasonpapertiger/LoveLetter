@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The sender's initials on a coloured circle, beside their name: 24 pt in the list, 20 pt on cards, 35 pt on an open email.
+/// The sender's initials, white on the app's tan, beside their name: 24 pt in the list, 20 pt on cards, 35 pt on an open email.
 /// Hidden from VoiceOver, since the name sits right beside it. Settings › Layout turns these off.
 struct SenderAvatar: View {
     let name: String
@@ -10,9 +10,9 @@ struct SenderAvatar: View {
     var body: some View {
         Text(SenderAvatar.initials(name))
             .font(Theme.font(size * 0.4, .semibold))
-            .foregroundStyle(palette.avatarText)
+            .foregroundStyle(Color.white)
             .frame(width: size, height: size)
-            .background(Circle().fill(SenderAvatar.fill(for: name, in: palette)))
+            .background(Circle().fill(Theme.avatarTan(dark: palette.colorScheme == .dark)))
             // In a baseline-aligned row the circle's middle sits on the name's optical middle: halfway between the
             // middle of its capitals and of its lowercase (names are mostly lowercase after a capital). This
             // follows the name's font, not the circle's size, so every avatar size centres the same way.

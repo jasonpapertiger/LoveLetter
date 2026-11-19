@@ -285,6 +285,8 @@ struct AccountSettingsRow: View {
                 model.setDisplayName($0, for: account.email)
             }
             .accessibilityLabel("Name shown to recipients for \(account.email)")
+            AccountColorPicker(email: account.email)
+                .padding(.top, 8)
             QuietCheck(title: DemoData.isDemo(account.email) ? "Include my signature" : "Include my Gmail signature",
                        isOn: account.includesSignature) {
                 withAnimation(Motion.gentle()) { model.setIncludesSignature(!account.includesSignature, for: account.email) }
@@ -544,6 +546,37 @@ extension AppModel.ImagePolicy {
         case .ask: "Ask"
         case .always: "Always"
         case .never: "Never"
+        }
+    }
+}
+
+/// An account's colour (its new-mail dot): a row of swatches from the app's warm palette.
+struct AccountColorPicker: View {
+    let email: String
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let chosen = model.accountColorIndex(email)
+        HStack(spacing: 8) {
+            Text("Colour").font(Theme.font(12)).foregroundStyle(palette.muted)
+                .padding(.trailing, 4)
+            ForEach(Theme.accountColors.indices, id: \.self) { index in
+                let selected = index == chosen
+                Button { withAnimation(Motion.gentle(reduceMotion)) { model.setAccountColor(index, for: email) } } label: {
+                    Circle()
+                        .fill(Theme.accountColor(index, dark: palette.colorScheme == .dark))
+                        .frame(width: 14, height: 14)
+                        .padding(3)
+                        .overlay(Circle().strokeBorder(selected ? palette.fg.opacity(0.55) : .clear, lineWidth: 1.5))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(Theme.accountColors[index].name)
+                .accessibilityLabel(Theme.accountColors[index].name)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
         }
     }
 }

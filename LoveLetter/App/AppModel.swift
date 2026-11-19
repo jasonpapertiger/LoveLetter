@@ -1643,6 +1643,23 @@ final class AppModel {
         if !LaunchMode.current.inMemory { UserDefaults.standard.set(on, forKey: "ShowsAvatars") }
     }
 
+    // MARK: - Account colours
+
+    /// Each account's colour (an index into Theme.accountColors), saved; accounts without one take the next in order.
+    private(set) var accountColorChoices: [String: Int] = LaunchMode.current.inMemory ? [:]
+        : (UserDefaults.standard.dictionary(forKey: "AccountColors") as? [String: Int]) ?? [:]
+
+    func accountColorIndex(_ email: String) -> Int {
+        if let chosen = accountColorChoices[email] { return chosen }
+        let order = ((try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? []).map(\.email)
+        return order.firstIndex(of: email) ?? 0
+    }
+
+    func setAccountColor(_ index: Int, for email: String) {
+        accountColorChoices[email] = index
+        if !LaunchMode.current.inMemory { UserDefaults.standard.set(accountColorChoices, forKey: "AccountColors") }
+    }
+
     // MARK: - Unread count
 
     /// Unread conversations in the Inbox (Gmail's own count, kept current locally as mail is read or archived):

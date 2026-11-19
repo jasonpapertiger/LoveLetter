@@ -695,6 +695,14 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(groupMiddle, circleMiddle, accuracy: 1, "the right group's middle is the avatar's middle")
     }
 
+    func testAccountColoursDefaultInOrderAndCanBeChosen() {
+        XCTAssertEqual(model.accountColorIndex(DemoData.personal), 0, "the first account takes the first colour")
+        XCTAssertEqual(model.accountColorIndex(DemoData.work), 1, "the next takes the next")
+        model.setAccountColor(4, for: DemoData.work)
+        XCTAssertEqual(model.accountColorIndex(DemoData.work), 4)
+        XCTAssertEqual(Theme.accountColors.count, 8)
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)
