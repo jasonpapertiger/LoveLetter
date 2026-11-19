@@ -62,17 +62,19 @@ struct SidebarView: View {
         let count: Int
     }
 
-    /// Inbox always shows; everything else waits under "More" (remembered per section). The open mailbox stays
-    /// in view even when More is closed.
+    /// The everyday mailboxes always show; the rest (Scheduled, Archive, Spam, Trash, labels) wait under "More",
+    /// remembered per section. The open mailbox stays in view even when More is closed.
+    static let alwaysShown: Set<String> = ["INBOX", "STARRED", "IMPORTANT", "SENT", "DRAFT"]
+
     @ViewBuilder
     private func mailboxRows(section: String, _ items: [MailboxItem]) -> some View {
-        let inbox = items.filter { $0.id == "INBOX" }, rest = items.filter { $0.id != "INBOX" }
+        let shown = items.filter { Self.alwaysShown.contains($0.id) }, rest = items.filter { !Self.alwaysShown.contains($0.id) }
         let open = model.isMoreOpen(section)
-        ForEach(inbox, id: \.id) { item in row(item).revealRow(index: 0) }
+        ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in row(item).revealRow(index: index) }
         Collapsible(isExpanded: open) {
             VStack(alignment: .leading, spacing: Space.hair) {
                 ForEach(Array(rest.enumerated()), id: \.element.id) { index, item in
-                    row(item).revealRow(index: index + 1)
+                    row(item).revealRow(index: shown.count + index)
                 }
             }
         }
@@ -230,9 +232,8 @@ struct MoreToggle: View {
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: Space.sm) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: Glyph.mini, weight: .semibold))
-                    .rotationEffect(.degrees(open ? 90 : 0))
+                // The same chevron as the section headings, so the arrows match.
+                DisclosureChevron(isExpanded: open)
                 Text(open ? "Fewer" : "More")
                     .font(TypeScale.caption)
             }
