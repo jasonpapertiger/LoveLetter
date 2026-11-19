@@ -35,6 +35,8 @@ enum Radius {
     static let cardInner: CGFloat = Theme.cardRadius - Space.xxs
     /// Miniatures (the Settings layout preview's cards).
     static let thumb: CGFloat = 3
+    /// Keycaps in the shortcuts list.
+    static let key: CGFloat = 5
     /// Centred popups: Settings, Mark Spam, the Trash card.
     static let popup: CGFloat = Theme.settingsRadius
 }
@@ -63,6 +65,8 @@ enum TypeScale {
     static let small = Theme.font(11)
     /// Tags ("Demo"): 10 medium.
     static let tag = Theme.font(10, .medium)
+    /// A keycap's label in the shortcuts list.
+    static let key = Theme.font(11, .medium)
     /// The composer's "B" (bold) button.
     static let captionBold = Theme.font(12, .bold)
 }
@@ -92,6 +96,8 @@ enum Control {
     static let segmentRow: CGFloat = 26
     static let iconBox: CGFloat = Theme.chromeIconBox
     static let rowHeight: CGFloat = 32
+    /// A keycap in the shortcuts list (its height, and its narrowest width).
+    static let keycap: CGFloat = 20
 }
 
 /// Named opacities (colours themselves live in Palette).

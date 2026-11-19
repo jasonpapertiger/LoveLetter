@@ -135,99 +135,123 @@ struct AccountsSettings: View {
     }
 }
 
-/// Every shortcut, key in a small muted capsule beside what it does.
+/// Every shortcut: what it does on the left, its keys at the row's end, each key its own small keycap (a combo is
+/// one cap; alternatives read "J or ↓"). Two balanced columns; the swipe gestures in a quiet line at the foot.
 struct ShortcutsLegend: View {
     @Environment(\.palette) private var palette
 
-    static let groups: [(String, [(String, String)])] = [
+    struct Row {
+        let action: String
+        /// Each entry is one keycap; more than one are alternatives.
+        let keys: [String]
+    }
+
+    static let groups: [(String, [Row])] = [
         ("Moving around", [
-            ("J  \u{2193}", "Next"),
-            ("K  \u{2191}", "Previous"),
-            ("\u{21A9}  O", "Open"),
-            ("\u{2303}\u{2318}S", "Sidebar"),
-            ("\u{2318}R", "Refresh"),
-            ("?", "This list"),
-            ("\u{2318},", "Settings"),
-        ]),
-        ("Triage", [
-            ("E", "Archive"),
-            ("#", "Delete"),
-            ("S", "Star"),
-            ("U", "Read / unread"),
-            ("\u{2318}!", "Mark spam"),
-            ("\u{21E7}P", "Pitch, or not a pitch"),
-            ("\u{2318}Z", "Undo"),
+            Row(action: "Next", keys: ["J", "\u{2193}"]),
+            Row(action: "Previous", keys: ["K", "\u{2191}"]),
+            Row(action: "Open", keys: ["\u{21A9}", "O"]),
+            Row(action: "Inbox or Pitches", keys: ["Tab"]),
+            Row(action: "Account", keys: ["\u{2318}0\u{2013}9"]),
+            Row(action: "Sidebar", keys: ["\u{2303}\u{2318}S"]),
+            Row(action: "Refresh", keys: ["\u{2318}R"]),
+            Row(action: "Settings", keys: ["\u{2318},"]),
+            Row(action: "This list", keys: ["?"]),
         ]),
         ("Writing", [
-            ("R  A  F", "Reply · all · forward"),
-            ("C  \u{2318}N", "New message"),
-            ("\u{2318}\u{21A9}", "Send"),
-            ("\u{2318}B  \u{2318}I", "Bold, italic"),
-            ("\u{2318}K", "Link"),
-            ("Esc", "Close, keep draft"),
+            Row(action: "New message", keys: ["C", "\u{2318}N"]),
+            Row(action: "Reply", keys: ["R"]),
+            Row(action: "Reply all", keys: ["A"]),
+            Row(action: "Forward", keys: ["F"]),
+            Row(action: "Send", keys: ["\u{2318}\u{21A9}"]),
+            Row(action: "Bold", keys: ["\u{2318}B"]),
+            Row(action: "Italic", keys: ["\u{2318}I"]),
+            Row(action: "Link", keys: ["\u{2318}K"]),
+            Row(action: "Close, keep the draft", keys: ["Esc"]),
+        ]),
+        ("Triage", [
+            Row(action: "Archive", keys: ["E"]),
+            Row(action: "Delete", keys: ["#"]),
+            Row(action: "Star", keys: ["S"]),
+            Row(action: "Read or unread", keys: ["U"]),
+            Row(action: "Mark spam", keys: ["\u{2318}!", "!"]),
+            Row(action: "Pitch, or not", keys: ["\u{21E7}P"]),
+            Row(action: "Undo", keys: ["\u{2318}Z"]),
         ]),
         ("Conversation", [
-            ("N  P", "Next, previous"),
-            ("\u{21A9}  Space", "Open or close it"),
-            ("\u{21E7}E", "Open or close all"),
-            ("\u{2325}-click", "Open all"),
-            ("Esc", "Close the email"),
+            Row(action: "Next message", keys: ["N"]),
+            Row(action: "Previous message", keys: ["P"]),
+            Row(action: "Open or close it", keys: ["\u{21A9}", "Space"]),
+            Row(action: "Open or close all", keys: ["\u{21E7}E"]),
+            Row(action: "Close the email", keys: ["Esc"]),
         ]),
         ("Reading", [
-            ("\u{2318}+  \u{2318}\u{2212}", "Text size"),
-            ("\u{21E7}\u{2318}D", "Dark mode"),
-            ("/  \u{2318}F", "Search"),
+            Row(action: "Bigger text", keys: ["\u{2318}+"]),
+            Row(action: "Smaller text", keys: ["\u{2318}\u{2212}"]),
+            Row(action: "Dark mode", keys: ["\u{21E7}\u{2318}D"]),
+            Row(action: "Search", keys: ["/", "\u{2318}F"]),
         ]),
     ]
 
-    /// Moving around + Writing on the left; Triage, Conversation and Reading on the right.
-    private static var columns: ([(String, [(String, String)])], [(String, [(String, String)])]) {
-        (groups.filter { ["Moving around", "Writing"].contains($0.0) },
-         groups.filter { !["Moving around", "Writing"].contains($0.0) })
+    /// Moving around and Writing on the left (18 rows); Triage, Conversation and Reading on the right (16 rows and
+    /// one more heading): about the same height.
+    private static let leftGroups: Set<String> = ["Moving around", "Writing"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.none) {
+            SettingsHeading(text: "Keyboard shortcuts")
+            HStack(alignment: .top, spacing: Theme.shortcutColumnGap) {
+                column(Self.groups.filter { Self.leftGroups.contains($0.0) })
+                column(Self.groups.filter { !Self.leftGroups.contains($0.0) })
+            }
+            Text("Swipe a conversation right to archive it, left to delete it. \u{2325}-click a message to open them all.")
+                .font(TypeScale.caption)
+                .foregroundStyle(palette.muted)
+                .padding(.top, Space.xxl)
+        }
     }
 
-    private func column(_ groups: [(String, [(String, String)])]) -> some View {
+    private func column(_ groups: [(String, [Row])]) -> some View {
         VStack(alignment: .leading, spacing: Theme.shortcutGroupGap) {
             ForEach(groups, id: \.0) { group in
                 VStack(alignment: .leading, spacing: Space.none) {
-                    SectionLabel(text: group.0)
-                        .padding(.bottom, Space.sm)
-                    ForEach(group.1, id: \.1) { key, description in
-                        HStack(spacing: Space.m) {
-                            Text(key)
-                                .font(TypeScale.caption)
-                                .foregroundStyle(palette.muted)
-                                .lineLimit(1)
-                                .frame(width: Theme.keyCapWidth, height: Theme.keyCapHeight)
-                                .background(Capsule().fill(palette.card))
-                            Text(description)
-                                .font(TypeScale.ui)
-                                .foregroundStyle(palette.fg)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
+                    Text(group.0)
+                        .font(TypeScale.caption)
+                        .foregroundStyle(palette.muted)
+                        .padding(.bottom, Space.xs)
+                    ForEach(group.1, id: \.action) { row in
+                        HStack(spacing: Space.s) {
+                            Text(row.action).font(TypeScale.ui).foregroundStyle(palette.fg).lineLimit(1)
+                            Spacer(minLength: Space.s)
+                            ForEach(Array(row.keys.enumerated()), id: \.offset) { index, key in
+                                if index > 0 { Text("or").font(TypeScale.small).foregroundStyle(palette.muted) }
+                                KeyCap(text: key)
+                            }
                         }
                         .frame(height: Theme.shortcutRowHeight)
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+/// One key (or one combo, "⌘N"): a small cap with a faint warm outline, no fill.
+struct KeyCap: View {
+    let text: String
+    @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.none) {
-            SettingsHeading(text: "Keyboard shortcuts")
-            Text("Swipe right on a conversation to archive it, left to delete.")
-                .font(TypeScale.ui)
-                .foregroundStyle(palette.muted)
-                .padding(.bottom, Space.xl)
-            // Two balanced columns of groups; every key pill is the same width, so every label starts on one line.
-            HStack(alignment: .top, spacing: Theme.shortcutColumnGap) {
-                column(Self.columns.0)
-                column(Self.columns.1)
-            }
-
-        }
+        Text(text)
+            .font(TypeScale.key)
+            .monospacedDigit()
+            .foregroundStyle(palette.fg)
+            .padding(.horizontal, Space.sm)
+            .frame(minWidth: Control.keycap, minHeight: Control.keycap, maxHeight: Control.keycap)
+            .overlay(RoundedRectangle(cornerRadius: Radius.key, style: .continuous)
+                .strokeBorder(palette.outline, lineWidth: Line.hairline))
     }
 }
 

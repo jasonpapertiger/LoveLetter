@@ -513,10 +513,8 @@ enum Theme {
     // Settings window
     static let settingsSize = CGSize(width: 760, height: 640)
     /// Keyboard shortcuts: one key-pill width for all, roomy rows, space between groups and columns.
-    static let keyCapWidth: CGFloat = 86
-    static let keyCapHeight: CGFloat = 22
-    static let shortcutRowHeight: CGFloat = 30
-    static let shortcutGroupGap: CGFloat = 26
+    static let shortcutRowHeight: CGFloat = 26
+    static let shortcutGroupGap: CGFloat = 22
     static let shortcutColumnGap: CGFloat = 28
     static let settingsFadeHeight: CGFloat = 24
     static let layoutTileSize = CGSize(width: 200, height: 124)
