@@ -328,7 +328,11 @@ final class AppModel {
 
     func select(_ mailbox: Mailbox?) {
         if searchQuery != nil { closeSearch() }
-        guard mailbox != selection else { return }
+        // The mailbox that's already open: back to its list (the open email closes, as with Esc).
+        guard mailbox != selection else {
+            if showsListReader { backToList() } else if openThread != nil { closeThread() }
+            return
+        }
         let tabs: Set<String> = ["INBOX", LabelCatalog.pitches]
         if !(tabs.contains(selection?.labelId ?? "") && tabs.contains(mailbox?.labelId ?? "")) { tabDirection = 0 }
         selection = mailbox

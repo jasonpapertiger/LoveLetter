@@ -26,6 +26,17 @@ final class ModelFlowTests: XCTestCase {
         container = nil
     }
 
+    /// Clicking the mailbox that's already open (in the sidebar) closes the open email: back to its list.
+    func testClickingTheOpenMailboxReturnsToItsList() {
+        model.select(.unifiedInbox)
+        model.showThread(key("demo-25"))
+        XCTAssertNotNil(model.openThread)
+        model.select(.unifiedInbox)
+        XCTAssertNil(model.openThread)
+        XCTAssertNil(model.selectedThreadKey)
+        XCTAssertEqual(model.selection, .unifiedInbox)
+    }
+
     /// All accounts (two or more): rows and open emails say whose they are; one account's view doesn't.
     func testAccountMarksOnlyInAllAccounts() {
         model.select(.unifiedInbox)

@@ -220,6 +220,7 @@ struct SidebarView: View {
         }
         if !rest.isEmpty {
             MoreToggle(open: open) { withAnimation(Motion.reveal(reduceMotion)) { model.toggleSidebarMore() } }
+                .padding(.top, Space.sm)   // a little apart from the mailboxes above
             Collapsible(isExpanded: open) {
                 VStack(alignment: .leading, spacing: Space.hair) {
                     ForEach(Array(rest.enumerated()), id: \.element.id) { index, item in
@@ -239,7 +240,9 @@ struct SidebarView: View {
     }
 
     private func row(_ item: MailboxItem) -> some View {
-        SidebarRow(title: item.title, count: item.count, isSelected: isSelected(item)) { model.select(item.mailbox) }
+        SidebarRow(title: item.title, count: item.count, isSelected: isSelected(item)) {
+            withAnimation(Motion.flow(reduceMotion)) { model.select(item.mailbox) }
+        }
     }
 
     /// Inbox: unread, less the pitches sorted out of it. Pitches: its unread. Others: none.
