@@ -515,9 +515,13 @@ enum Theme {
     /// fill gives them less contrast: 2.7:1 in light, 5.2:1 in dark).
     static func avatarTan(dark: Bool) -> Color { Color(rgb: dark ? 0x7A6A59 : 0xAE9A84) }
 
-    /// The new-mail dot, and its gap to the avatar (or name) it sits beside.
+    /// The new-mail dot.
     static let unreadDotSize: CGFloat = 7
-    static let unreadDotGap: CGFloat = 6
+    /// The rule for its place: centred halfway between the card's (or row's) left edge and the avatar's left
+    /// edge, which sits `contentInset` in. As an offset from the content's leading edge, for the dot's leading.
+    static func unreadDotOffset(contentInset: CGFloat) -> CGFloat {
+        -(contentInset / 2) - unreadDotSize / 2
+    }
     /// Settings › Accounts: the colour dot's size and the indent everything under the address shares, the rhythm
     /// inside an account and the space between accounts, the swatch box and gap, and a text field's own inset.
     static let accountDotSize: CGFloat = 8

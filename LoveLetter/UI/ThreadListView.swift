@@ -434,12 +434,11 @@ struct ThreadRow: View {
                 // The avatar adds to the sender column, so names keep their full width.
                 .frame(width: Theme.flatSenderWidth + (model.showsAvatars ? Theme.avatarSize + Theme.avatarGap : 0),
                        alignment: .leading)
-                // New mail: a dot inside the row, just left of the avatar (in the row's own padding, so
-                // nothing moves when it comes and goes), in the account's colour. A point closer than on
-                // cards: the row's padding is narrower, and the dot stays inside its hover shape.
+                // New mail: a dot centred between the row's left edge and the avatar's, on the avatar's
+                // middle, in the account's colour (in the row's own padding: nothing moves when it goes).
                 .overlay(alignment: .leading) {
                     UnreadDot(unread: thread.isUnread, account: thread.accountEmail)
-                        .offset(x: -(Theme.unreadDotGap - 1 + Theme.unreadDotSize))
+                        .offset(x: Theme.unreadDotOffset(contentInset: Theme.flatRowInset))
                 }
                 (Text(thread.subject)
                     .font(Theme.listSubject(unread: thread.isUnread))
@@ -530,11 +529,11 @@ struct ThreadRow: View {
                         .lineLimit(1)
                         .frame(width: Theme.listDateColumn, alignment: .trailing)
                 }
-                // New mail: a dot inside the card, just left of the avatar and centred on it (in the card's
-                // own padding, so nothing moves when it comes and goes), in the account's colour.
+                // New mail: a dot centred between the card's left edge and the avatar's, on the avatar's
+                // middle, in the account's colour (in the card's own padding: nothing moves when it goes).
                 .overlay(alignment: .leading) {
                     UnreadDot(unread: thread.isUnread, account: thread.accountEmail)
-                        .offset(x: -(Theme.unreadDotGap + Theme.unreadDotSize))
+                        .offset(x: Theme.unreadDotOffset(contentInset: Theme.cardContentInset))
                 }
                 Text(thread.subject)
                     .font(Theme.listSubject(unread: thread.isUnread))

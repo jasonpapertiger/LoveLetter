@@ -750,6 +750,40 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(model.accountTitle(DemoData.work), DemoData.work)
     }
 
+    /// The new-mail dot's centre sits halfway between the card's left edge and the avatar's, on the avatar's middle.
+    func testUnreadDotSitsHalfwayToTheAvatar() throws {
+        let thread = try XCTUnwrap(self.thread(key("demo-25")))
+        XCTAssertTrue(thread.isUnread)
+        let card = ThreadRow(thread: thread, isSelected: false, swipe: SwipeController(), flat: false) {}
+            .frame(width: 360)
+            .padding(40)
+            .background(Color.white)
+            .environment(model)
+            .environment(\.palette, Palette.make(darkMode: false, warmth: 0))
+        let host = NSHostingView(rootView: card)
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        for _ in 0..<4 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+        func color(_ x: Int, _ y: Int) -> NSColor { rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) ?? .white }
+        // The dot: the most saturated pixels (the account colour); the avatar: the oat, less saturated, darker.
+        var dotXs: [Int] = [], dotYs: [Int] = []
+        for y in 0..<rep.pixelsHigh { for x in 0..<Int(80 * scale) where color(x, y).saturationComponent > 0.5 { dotXs.append(x); dotYs.append(y) } }
+        let dotCentre = CGFloat(dotXs.min()! + dotXs.max()! + 1) / 2 / scale
+        let dotY = (dotYs.min()! + dotYs.max()!) / 2
+        let avatarLeft = CGFloat((0..<rep.pixelsWide).first { x in
+            let c = color(x, dotY); return c.brightnessComponent < 0.8 && c.saturationComponent < 0.5 && c.saturationComponent > 0.1
+        }!) / scale
+        // The card's edge: where the card's tone starts on the dot's line (the page is white).
+        let cardLeft = CGFloat((0..<rep.pixelsWide).first { x in color(x, dotY).brightnessComponent < 0.995 }!) / scale
+        XCTAssertEqual(dotCentre, (cardLeft + avatarLeft) / 2, accuracy: 0.5,
+                       "card \(cardLeft), avatar \(avatarLeft), dot centre \(dotCentre)")
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)
