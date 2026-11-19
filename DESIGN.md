@@ -1,0 +1,146 @@
+# LoveLetter design system
+
+LoveLetter is a mail app for reading. Everything here serves that: warm paper, generous type, quiet chrome, and
+motion that flows instead of snapping. This file is the reference for every visual decision; the values live in
+code (`LoveLetter/UI/Theme.swift` and `LoveLetter/UI/DesignSystem/`), so change them there and keep this in step.
+
+## Principles
+
+1. **Reading first.** The email is the page. Chrome stays muted until it's needed; text gets the space.
+2. **Warm paper.** Cream, sepia and warm dark tones, never pure white or grey. A faint paper grain over everything.
+3. **No shadows.** Surfaces separate by tone and by space. Popups soften the window behind them (tint plus blur),
+   they don't float on a shadow.
+4. **Open layout, few lines.** Space does the grouping. When a line is truly needed it is one hairline in the warm
+   outline colour (a settings group, a popup's edge, the rule between List rows).
+5. **Flowy motion.** Every visual change animates, with springs and smooth curves, and every animation respects
+   Reduce Motion (it falls back to a short fade).
+6. **One way to say a thing.** New mail is a dot plus a bolder title, nothing else. Destructive actions ask once,
+   on a centred card. Undo is offered for anything that moves mail.
+
+## Colour
+
+All colours come from `Palette` (`Theme.swift`), made from the Text size panel's Warmth (0 to 24) and Dark Mode.
+Light interpolates cream to sepia; dark interpolates neutral to warm.
+
+| Stop | Background | Text | Muted | Line |
+|---|---|---|---|---|
+| Light, cream (warmth 0) | `#F4EEE2` | `#2E2922` | `#8C8273` | `#E4DACA` |
+| Light, sepia (warmth 24) | `#E9DABF` | `#3A2E21` | `#85725A` | `#D6C3A2` |
+| Dark, neutral | `#1C1B19` | `#DFDAD2` | `#8C8780` | `#32302D` |
+| Dark, warm | `#1D1711` | `#EBD3AC` | `#957F63` | `#3B2F23` |
+
+Derived surfaces (all from those): `card` (background lifted a step), `cardHover`, `cardSelected` (one more
+step), `outline` (the hairline colour), `scrim` (behind popups), `navTint` (tag and pill fills), `paper` (the
+email's sheet), `highlight` (selection), `star` (honey), `alert` (warm red, for Delete and drafts).
+
+**Account colours** (`Theme.accountColors`): the new-mail dot and the account's mark in the sidebar and Settings.
+Chosen per account in Settings › Accounts, assigned in this order by default. Closest pair is ΔE2000 22 (light) /
+21 (dark); all at least 27 from the page.
+
+| Name | Light | Dark |
+|---|---|---|
+| Honey | `#C99A2E` | `#DDB04A` |
+| Terracotta | `#B4473A` | `#D06455` |
+| Sage | `#6E9459` | `#8CB077` |
+| Blue | `#3B6FC4` | `#6C98E4` |
+| Plum | `#8B4A8F` | `#B574B8` |
+| Rose | `#DE9DB0` | `#ECB4C4` |
+| Teal | `#2B8C8C` | `#4AABAA` |
+| Ink | `#3B3936` | `#D4CCBF` |
+
+**Avatars** (`Theme.avatarTan`): one soft oat for everyone, `#AE9A84` light / `#7A6A59` dark, white bold initials.
+No per-sender colours.
+
+## Type
+
+| Role | Face | Size | Weight |
+|---|---|---|---|
+| Email body | Source Serif 4 | 14 to 26 (Text size; default 17) | 375 |
+| Subject (open email) | Source Serif 4 | body × 1.5 | 400 |
+| Mailbox heading / tabs | Source Serif 4 | subject × 0.85 (inactive tab × 0.7) | 400 |
+| List title | Source Serif 4 | 15, fixed | 400; **600 when unread** |
+| UI text (`TypeScale.ui`) | Geist | 13 | regular / medium |
+| Caption (`TypeScale.caption`) | Geist | 12 | regular |
+| Small (`TypeScale.small`) | Geist | 11 | regular |
+| Tag (`TypeScale.tag`) | Geist | 10 | medium |
+
+Body line height is 1.4×, subjects 1.2×. Source Serif's optical size axis follows the point size (8 to 60). The
+serif is for reading and headings; Geist is for everything you operate.
+
+## Spacing (`Space`)
+
+A 4pt rhythm with 2pt half-steps for tight optical spacing:
+`none 0 · hair 1 · xxs 2 · xs 4 · sm 6 · s 8 · ms 10 · m 12 · ml 14 · l 16 · lx 18 · xl 20 · xxl 24 · x3l 28 · x4l 32`.
+
+Larger layout measures are named in `Theme` and `PaneLayout`: reading column 620 wide, reading margins that grow
+with the window, list widths 280 to 360, sidebar 210, card gap 12, List row 48 high, toast 30 high.
+
+## Radii (`Radius`) and lines (`Line`)
+
+- `pill` 8: List-row hover fill, sidebar pills.
+- `card` 12: thread cards, settings groups (each account).
+- `panel` 14: small in-window panels ("Aa").
+- `popup` 16: centred popups (Settings, Mark Spam, the Trash card, Remove account).
+- HTML email sheet: 22.
+- `Line.hairline` 1pt in `palette.outline`; settings groups at 70% of it.
+
+## Icons
+
+Chrome icons are SF Symbols through `ChromeIcon`, sized optically by `ChromeGlyph` so each one reads at about 12pt
+of ink, in a 28pt square hit box (`ChromeIconButtonStyle`: muted, darker with a soft fill on hover). Every top-row
+icon sits on the traffic lights' centre line. The settings gear mirrors "Aa": as far from the left edge as Aa is
+from the right, centred as far up from the bottom as Aa is down from the top. Inline glyphs use `Glyph` sizes
+(8 to 12). A hover square must never be clipped (side by side, the list's icons stop short of the email's paper).
+
+## Motion (`Motion`)
+
+Approved; don't retune without a reason.
+
+| Name | Curve | Use |
+|---|---|---|
+| `flow` | spring 0.55 / 0.86 | panels, popups, composer, list triage |
+| `gentle` | smooth 0.45 | selection, read state, counts, mailbox switches |
+| `palette` | smooth 0.5 | Dark Mode and Warmth crossfades |
+| `hover` | ease out 0.2 | hover tones |
+| `reveal` | = flow | expanding sections and messages |
+| `insertion` | fade + 8pt drop | rows and lines appearing |
+| `panel` | fade + scale 0.96–0.98 | popups and panels opening |
+| `tabSwitch` | fade + 28pt slide from the tab's side | Inbox ⇄ Pitches |
+
+With Reduce Motion on, each becomes a 0.15 to 0.2s ease or a plain fade.
+
+## Elevation
+
+None. No shadows anywhere. Hierarchy comes from tone (`card` → `cardHover` → `cardSelected`), from space, and for
+popups from the softened backdrop.
+
+## Components
+
+| Component | Where | Notes |
+|---|---|---|
+| `QuietIconButton` / `ChromeIconButtonStyle` | top rows, card actions | 28pt square, muted → ink on hover |
+| `QuietTextButtonStyle` | text actions (Undo, Delete, Add account) | muted → ink; `tint:` for warm red |
+| `QuietCheck` | on/off settings | small circle that fills |
+| `ListToast` | bottom of the list | "Archived · Undo", "Message sent · Undo ×", quiet notes |
+| Popup (`popupSurface` + scrim) | Settings, Mark Spam, Trash card, Remove account | centred, page fill, outline, backdrop closes it |
+| `InboxTabs` | top of Inbox / Pitches | open tab full size; the other 70% and dimmed |
+| `SenderAvatar` | rows (24), cards (20), open email (35) | oat with white initials, centred on the name's optical middle |
+| `UnreadDot` | rows and cards | 7pt, account colour, halfway between the card's edge and the avatar's |
+| `AccountColorPicker` | Settings › Accounts | swatches in a fixed box, ring never shifts the row |
+| `settingsGroup` | each account in Settings | 16 padding, hairline at 70%, radius 12, no fill |
+| `Tag` | "Demo" (neutral), "Draft" (warm) | capsule, 10/12pt |
+
+## Do and don't
+
+- **Do** derive positions from the layout (insets, optical middles), not magic offsets, and measure alignment in a
+  test when it matters (the avatar centring, the account card's left edge, the unread dot, the subject field).
+- **Do** keep one left edge in a group: labels, fields, swatches and toggles start on the same x.
+- **Do** animate everything that changes, and give Reduce Motion a fade.
+- **Do** confirm destructive actions on the app's own centred card, with Delete in warm red and Esc to cancel.
+- **Do** offer Undo for anything that moves mail (archive, delete, spam, pitches, send).
+- **Don't** add shadows, heavy borders or system alerts.
+- **Don't** show unread any other way than the dot and the 600 title (no bold senders, tints or bars).
+- **Don't** use per-sender colours; colour belongs to accounts.
+- **Don't** let text truncate where it can wrap (confirmations, notes).
+- **Don't** put an icon where its hover square can be clipped.
+- **Don't** change Gmail when the change is LoveLetter's own (Pitches, hidden accounts, scheduled sends).

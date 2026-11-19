@@ -115,7 +115,7 @@ struct MessageSlot: View {
         let current = model.conversation?.threadKey == threadKey
         let materialized = current ? model.isMaterialized(message.id) : expanded
         let focused = current && model.focusedMessageId == message.id && canCollapse
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Space.none) {
             if !expanded {
                 CollapsedLine(message: message, focused: focused) { optionClick in
                     if optionClick {
@@ -150,7 +150,7 @@ struct CollapsedLine: View {
 
     var body: some View {
         Button { open(NSEvent.modifierFlags.contains(.option)) } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.ms) {
                 Text(message.from)
                     .font(Theme.collapsedSender)
                     .foregroundStyle(palette.fg)
@@ -202,8 +202,8 @@ struct EarlierLine: View {
 
     var body: some View {
         Button(action: reveal) {
-            HStack(spacing: 8) {
-                Image(systemName: "rectangle.stack").font(.system(size: 11))
+            HStack(spacing: Space.s) {
+                Image(systemName: "rectangle.stack").font(.system(size: Glyph.compact))
                 Text("\(count) earlier messages").font(Theme.collapsedSnippet)
                 Spacer(minLength: 0)
             }

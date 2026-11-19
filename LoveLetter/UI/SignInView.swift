@@ -5,7 +5,7 @@ struct SignInView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: Space.ml) {
             Text("LoveLetter").font(Theme.title)
 
             if !model.isConfigured {

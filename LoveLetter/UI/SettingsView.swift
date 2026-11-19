@@ -17,8 +17,8 @@ struct SettingsPanel: View {
 
     var body: some View {
         // Two tones, no rule: the section list on a slightly deeper tint, the content on the page tone.
-        HStack(alignment: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .top, spacing: Space.none) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
                 ForEach(AppModel.SettingsSection.allCases) { section in
                     SidebarRow(title: section.title, count: 0, isSelected: model.settingsSection == section) {
                         withAnimation(Motion.flow(reduceMotion)) { model.settingsSection = section }
@@ -53,7 +53,7 @@ struct SettingsPanel: View {
             .scrollIndicators(.never)
             // If a small window still can't fit a section, it fades out at the bottom instead of being cut.
             .mask(
-                VStack(spacing: 0) {
+                VStack(spacing: Space.none) {
                     Color.black
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
                         .frame(height: Theme.settingsFadeHeight)
@@ -62,7 +62,7 @@ struct SettingsPanel: View {
         }
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .topTrailing) {
-            Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .medium)) }
+            Button(action: close) { Image(systemName: "xmark").font(.system(size: Glyph.compact, weight: .medium)) }
                 .buttonStyle(ReaderControlButtonStyle())
                 .help("Close (Esc)")
                 .accessibilityLabel("Close settings")
@@ -80,7 +80,7 @@ struct SettingsHeading: View {
         Text(text)
             .font(Theme.settingsTitle)
             .foregroundStyle(palette.fg)
-            .padding(.bottom, 20)
+            .padding(.bottom, Space.xl)
     }
 }
 
@@ -92,21 +92,21 @@ struct AccountsSettings: View {
     @State private var pendingRemoval: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Space.none) {
             SettingsHeading(text: "Accounts")
             Text("Your name is what people see when you write to them.")
-                .font(Theme.font(13))
+                .font(TypeScale.ui)
                 .foregroundStyle(palette.muted)
                 .padding(.top, -8)
-                .padding(.bottom, 16)
+                .padding(.bottom, Space.l)
             VStack(alignment: .leading, spacing: Theme.accountGroupSpacing) {
                 ForEach(accounts) { account in
                     AccountSettingsRow(account: account) { pendingRemoval = account.email }
                 }
             }
             Button { model.addAccount() } label: {
-                HStack(spacing: 0) {
-                    Image(systemName: "plus").font(.system(size: 11, weight: .medium))
+                HStack(spacing: Space.none) {
+                    Image(systemName: "plus").font(.system(size: Glyph.compact, weight: .medium))
                         .frame(width: Theme.accountContentIndent, alignment: .leading)
                     Text("Add account")
                 }
@@ -117,9 +117,9 @@ struct AccountsSettings: View {
             QuietCheck(title: "Show demo accounts", isOn: model.showsDemoAccounts) {
                 withAnimation(Motion.gentle()) { model.setShowsDemoAccounts(!model.showsDemoAccounts) }
             }
-            .padding(.top, 32)
+            .padding(.top, Space.x4l)
             SyncLimitPicker()
-                .padding(.top, 28)
+                .padding(.top, Space.x3l)
         }
         .overlay {
             if let email = pendingRemoval {
@@ -189,19 +189,19 @@ struct ShortcutsLegend: View {
     private func column(_ groups: [(String, [(String, String)])]) -> some View {
         VStack(alignment: .leading, spacing: Theme.shortcutGroupGap) {
             ForEach(groups, id: \.0) { group in
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: Space.none) {
                     SectionLabel(text: group.0)
-                        .padding(.bottom, 6)
+                        .padding(.bottom, Space.sm)
                     ForEach(group.1, id: \.1) { key, description in
-                        HStack(spacing: 12) {
+                        HStack(spacing: Space.m) {
                             Text(key)
-                                .font(Theme.font(12))
+                                .font(TypeScale.caption)
                                 .foregroundStyle(palette.muted)
                                 .lineLimit(1)
                                 .frame(width: Theme.keyCapWidth, height: Theme.keyCapHeight)
                                 .background(Capsule().fill(palette.card))
                             Text(description)
-                                .font(Theme.font(13))
+                                .font(TypeScale.ui)
                                 .foregroundStyle(palette.fg)
                                 .lineLimit(1)
                             Spacer(minLength: 0)
@@ -215,13 +215,13 @@ struct ShortcutsLegend: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Space.none) {
             SettingsHeading(text: "Keyboard shortcuts")
             Text("Swipe right on a conversation to archive it, left to delete.")
-                .font(Theme.font(13))
+                .font(TypeScale.ui)
                 .foregroundStyle(palette.muted)
                 .padding(.top, -8)
-                .padding(.bottom, 20)
+                .padding(.bottom, Space.xl)
             // Two balanced columns of groups; every key pill is the same width, so every label starts on one line.
             HStack(alignment: .top, spacing: Theme.shortcutColumnGap) {
                 column(Self.columns.0)
@@ -243,17 +243,17 @@ struct AboutSettings: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.s) {
             Text("LoveLetter")
                 .font(Theme.settingsTitle)
                 .foregroundStyle(palette.fg)
             Text(version)
-                .font(Theme.font(13))
+                .font(TypeScale.ui)
                 .foregroundStyle(palette.muted)
             Text("Mail, made for reading.")
-                .font(Theme.font(13))
+                .font(TypeScale.ui)
                 .foregroundStyle(palette.muted)
-                .padding(.top, 8)
+                .padding(.top, Space.s)
         }
     }
 }
@@ -269,32 +269,26 @@ struct AccountSettingsRow: View {
     var body: some View {
         // The account's colour dot leads its address; everything under it shares the address's left edge.
         VStack(alignment: .leading, spacing: Theme.accountRowSpacing) {
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.none) {
                 Circle()
                     .fill(Theme.accountColor(model.accountColorIndex(account.email), dark: palette.colorScheme == .dark))
                     .frame(width: Theme.accountDotSize, height: Theme.accountDotSize)
                     .alignmentGuide(.firstTextBaseline) { $0.height / 2 + SenderAvatar.nameOpticalMiddle }
                     .frame(width: Theme.accountContentIndent, alignment: .leading)
                 Text(account.nickname.isEmpty ? account.email : account.nickname)
-                    .font(Theme.font(13))
+                    .font(TypeScale.ui)
                     .foregroundStyle(palette.fg)
                     .lineLimit(1)
                     .opacity(account.isHidden ? Theme.hiddenAccountOpacity : 1)
                 if !account.nickname.isEmpty {
                     Text(account.email)
-                        .font(Theme.font(12))
+                        .font(TypeScale.caption)
                         .foregroundStyle(palette.muted)
                         .lineLimit(1)
-                        .padding(.leading, 8)
+                        .padding(.leading, Space.s)
                 }
                 if DemoData.isDemo(account.email) {
-                    Text("Demo")
-                        .font(Theme.font(10, .medium))
-                        .foregroundStyle(palette.muted)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(palette.navTint))
-                        .padding(.leading, 8)
+                    Tag(text: "Demo").padding(.leading, Space.s)
                 }
                 Spacer(minLength: 8)
                 // Hide (keeps it signed in, out of sight) and remove, at the card's top right.
@@ -345,9 +339,7 @@ struct AccountSettingsRow: View {
             .allowsHitTesting(!account.isHidden)
         }
         // A faint rounded outline around each account; no fill, no shadow.
-        .padding(Theme.settingsGroupPadding)
-        .overlay(RoundedRectangle(cornerRadius: Theme.settingsGroupRadius, style: .continuous)
-            .strokeBorder(palette.outline.opacity(Theme.settingsGroupLineOpacity), lineWidth: 1))
+        .settingsGroup(palette)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
@@ -366,10 +358,10 @@ struct QuietCheck: View {
         Button(action: toggle) {
             HStack(spacing: 7) {
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 12))
+                    .font(.system(size: Glyph.regular))
                     .foregroundStyle(isOn ? palette.fg : palette.muted)
                 Text(title)
-                    .font(Theme.font(13))
+                    .font(TypeScale.ui)
                     .foregroundStyle(hovering ? palette.fg : palette.muted)
             }
             .contentShape(Rectangle())
@@ -389,13 +381,13 @@ struct LayoutSettings: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Space.none) {
             SettingsHeading(text: "Layout")
             Text("How the list and your email share the window.")
-                .font(Theme.font(13))
+                .font(TypeScale.ui)
                 .foregroundStyle(palette.muted)
                 .padding(.top, -8)
-                .padding(.bottom, 24)
+                .padding(.bottom, Space.xxl)
             HStack(alignment: .top, spacing: Theme.layoutTileGap) {
                 tile(.sideBySide, title: "Side by side", caption: "The list beside the email.")
                 tile(.list, title: "List", caption: "A stacked list; emails open full width.")
@@ -403,11 +395,11 @@ struct LayoutSettings: View {
             QuietCheck(title: "Show sender avatars", isOn: model.showsAvatars) {
                 withAnimation(Motion.gentle(reduceMotion)) { model.setShowsAvatars(!model.showsAvatars) }
             }
-            .padding(.top, 28)
+            .padding(.top, Space.x3l)
             QuietCheck(title: "Show unread count on the Dock icon", isOn: model.showsDockBadge) {
                 withAnimation(Motion.gentle(reduceMotion)) { model.setShowsDockBadge(!model.showsDockBadge) }
             }
-            .padding(.top, 10)
+            .padding(.top, Space.ms)
         }
     }
 
@@ -416,14 +408,14 @@ struct LayoutSettings: View {
         return Button {
             withAnimation(Motion.flow(reduceMotion)) { model.layout = layout }
         } label: {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.ms) {
                 LayoutIllustration(layout: layout, selected: selected)
                     .frame(width: Theme.layoutTileSize.width, height: Theme.layoutTileSize.height)
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 12))
+                        .font(.system(size: Glyph.regular))
                         .foregroundStyle(selected ? palette.fg : palette.muted)
-                    Text(title).font(Theme.font(13, .medium)).foregroundStyle(palette.fg)
+                    Text(title).font(TypeScale.uiMedium).foregroundStyle(palette.fg)
                 }
                 Text(caption).font(Theme.caption).foregroundStyle(palette.muted)
             }
@@ -459,7 +451,7 @@ struct LayoutIllustration: View {
                 switch layout {
                 case .sideBySide:
                     let list = w * 0.3
-                    VStack(spacing: 4) {
+                    VStack(spacing: Space.xs) {
                         ForEach(0..<4, id: \.self) { _ in
                             RoundedRectangle(cornerRadius: 3).fill(palette.bg).frame(width: list, height: (h - 2 * inset - 12) / 4)
                         }
@@ -474,7 +466,7 @@ struct LayoutIllustration: View {
                     .padding(.leading, inset + sidebar + list + 10).padding(.top, inset + 6)
                 case .list:
                     let list = w - sidebar - 2 * inset - 10
-                    VStack(spacing: 4) {
+                    VStack(spacing: Space.xs) {
                         ForEach(0..<5, id: \.self) { _ in
                             RoundedRectangle(cornerRadius: 3).fill(palette.bg).frame(width: list * 0.8, height: (h - 2 * inset - 16) / 5)
                         }
@@ -494,18 +486,18 @@ struct SyncLimitPicker: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Sync limit").font(Theme.font(13, .medium)).foregroundStyle(palette.fg)
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.s) {
+            Text("Sync limit").font(TypeScale.uiMedium).foregroundStyle(palette.fg)
+            HStack(spacing: Space.sm) {
                 ForEach(AppModel.syncLimitChoices, id: \.self) { choice in
                     let selected = model.syncLimit == choice
                     Button(choice.map(String.init) ?? "Everything") {
                         withAnimation(Motion.gentle(reduceMotion)) { model.setSyncLimit(choice) }
                     }
                     .buttonStyle(.plain)
-                    .font(Theme.font(13))
+                    .font(TypeScale.ui)
                     .foregroundStyle(selected ? palette.fg : palette.muted)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, Space.ms)
                     .frame(height: 24)
                     .background(Capsule().fill(selected ? palette.cardSelected : .clear))
                     .contentShape(Capsule())
@@ -529,7 +521,7 @@ struct PrivacySettings: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Space.none) {
             SettingsHeading(text: "Privacy")
             QuietCheck(title: "Sort cold pitches into Pitches", isOn: model.sortsPitches) {
                 withAnimation(Motion.gentle(reduceMotion)) { model.setSortsPitches(!model.sortsPitches) }
@@ -537,25 +529,25 @@ struct PrivacySettings: View {
             Text(PitchClassifier.modelAvailable
                  ? "Decided on this Mac with Apple Intelligence. Nothing is sent anywhere, and nothing changes in Gmail."
                  : "Decided on this Mac from common sales phrases. Nothing is sent anywhere, and nothing changes in Gmail.")
-                .font(Theme.font(12))
+                .font(TypeScale.caption)
                 .foregroundStyle(palette.muted)
-                .padding(.top, 4)
-                .padding(.bottom, 24)
+                .padding(.top, Space.xs)
+                .padding(.bottom, Space.xxl)
             Text("Remote images can tell a sender that you opened their email, and when.")
-                .font(Theme.font(13))
+                .font(TypeScale.ui)
                 .foregroundStyle(palette.muted)
                 .padding(.top, -8)
-                .padding(.bottom, 20)
-            Text("Load remote images").font(Theme.font(13, .medium)).foregroundStyle(palette.fg)
-                .padding(.bottom, 8)
-            HStack(spacing: 6) {
+                .padding(.bottom, Space.xl)
+            Text("Load remote images").font(TypeScale.uiMedium).foregroundStyle(palette.fg)
+                .padding(.bottom, Space.s)
+            HStack(spacing: Space.sm) {
                 ForEach(AppModel.ImagePolicy.allCases, id: \.self) { policy in
                     let selected = model.imagePolicy == policy
                     Button(policy.title) { withAnimation(Motion.gentle(reduceMotion)) { model.setImagePolicy(policy) } }
                         .buttonStyle(.plain)
-                        .font(Theme.font(13))
+                        .font(TypeScale.ui)
                         .foregroundStyle(selected ? palette.fg : palette.muted)
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, Space.ms)
                         .frame(height: 24)
                         .background(Capsule().fill(selected ? palette.cardSelected : .clear))
                         .contentShape(Capsule())
@@ -563,15 +555,15 @@ struct PrivacySettings: View {
                 }
             }
             if model.imagePolicy == .ask {
-                Text("Always load images from").font(Theme.font(13, .medium)).foregroundStyle(palette.fg)
-                    .padding(.top, 24).padding(.bottom, 6)
+                Text("Always load images from").font(TypeScale.uiMedium).foregroundStyle(palette.fg)
+                    .padding(.top, Space.xxl).padding(.bottom, Space.sm)
                 if model.alwaysImageDomains.isEmpty {
                     Text("No senders yet. Choose \u{201C}Always for\u{2026}\u{201D} on an email that\u{2019}s mostly images.")
                         .font(Theme.caption).foregroundStyle(palette.muted)
                 } else {
                     ForEach(model.alwaysImageDomains.sorted(), id: \.self) { domain in
                         HStack {
-                            Text(domain).font(Theme.font(13)).foregroundStyle(palette.fg)
+                            Text(domain).font(TypeScale.ui).foregroundStyle(palette.fg)
                             Spacer(minLength: 8)
                             Button("Remove") {
                                 withAnimation(Motion.gentle(reduceMotion)) { model.stopAlwaysLoadingImages(from: domain) }

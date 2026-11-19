@@ -33,7 +33,7 @@ struct SentUndoLine: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Space.sm) {
             Text("Sent").foregroundStyle(palette.muted)
             Text("\u{00B7}").foregroundStyle(palette.muted)
             Button("Undo") { withAnimation(Motion.flow(reduceMotion)) { model.undoSend() } }
@@ -63,10 +63,10 @@ struct ComposerView: View {
     @State private var showsSendLater = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Space.none) {
             if composer.isNewMessage {
                 fromLine
-                    .padding(.bottom, 10)
+                    .padding(.bottom, Space.ms)
             } else {
                 Hairline()
                     .padding(.bottom, Theme.composerRuleBottomSpacing)
@@ -97,7 +97,7 @@ struct ComposerView: View {
                 AttachmentChips(urls: composer.attachments) { url in
                     withAnimation(Motion.gentle(reduceMotion)) { model.removeAttachment(url) }
                 }
-                .padding(.top, 14)
+                .padding(.top, Space.ml)
             }
 
             footer
@@ -109,11 +109,11 @@ struct ComposerView: View {
                 SendLaterRow(canSend: composer.canSend) { date in
                     withAnimation(Motion.flow(reduceMotion)) { model.scheduleComposer(at: date) }
                 }
-                .padding(.top, 12)
+                .padding(.top, Space.m)
                 .transition(Motion.insertion(reduceMotion))
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, Space.xs)
         .background(
             RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
                 .fill(isDropTargeted ? palette.cardHover : .clear)
@@ -134,7 +134,7 @@ struct ComposerView: View {
     @ViewBuilder
     private var recipients: some View {
         if composer.showsFields {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.sm) {
                 RecipientField(label: "To", text: composer.toText,
                                autoFocus: composer.mode == .forward || composer.mode == .new, onEscape: collapse) {
                     model.setComposerRecipients(to: $0)
@@ -160,7 +160,7 @@ struct ComposerView: View {
     private var fromLine: some View {
         let title = model.accountTitle(composer.accountEmail)
         return Button { model.cycleComposerAccount() } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: Space.sm) {
                 Text("From \(title)")
                 if title != composer.accountEmail {
                     Text(composer.accountEmail).foregroundStyle(palette.muted)
@@ -201,7 +201,7 @@ struct ComposerView: View {
             QuietIconButton(systemName: "clock", label: showsSendLater ? "Hide send later" : "Send later") {
                 withAnimation(Motion.flow(reduceMotion)) { showsSendLater.toggle() }
             }
-            HStack(spacing: 6) {
+            HStack(spacing: Space.sm) {
                 Button("Send") { withAnimation(Motion.flow(reduceMotion)) { model.sendComposer() } }
                     .buttonStyle(QuietTextButtonStyle(emphasized: true))
                     .disabled(!composer.canSend)
@@ -252,8 +252,8 @@ struct RecipientField: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.none) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                 Text(label)
                     .font(Theme.composerFieldFont)
                     .foregroundStyle(palette.muted)
@@ -272,21 +272,21 @@ struct AttachmentChips: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.s) {
             ForEach(urls, id: \.self) { url in
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     Text(url.lastPathComponent)
                         .font(Theme.caption)
                         .foregroundStyle(palette.muted)
                         .lineLimit(1)
                     Button { onRemove(url) } label: {
-                        Image(systemName: "xmark").font(.system(size: 8, weight: .semibold))
+                        Image(systemName: "xmark").font(.system(size: Glyph.tiny, weight: .semibold))
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(palette.muted)
                     .accessibilityLabel("Remove \(url.lastPathComponent)")
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, Space.ms)
                 .frame(height: 24)
                 .background(Capsule().fill(palette.card))
                 .transition(.opacity.combined(with: .scale(scale: 0.95)))
@@ -303,7 +303,7 @@ struct FormatBar: View {
     @FocusState private var urlFocused: Bool
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: Space.xxs) {
             if controller.isEditingLink {
                 TextField("Paste a link", text: $url)
                     .textFieldStyle(.plain)
@@ -313,20 +313,20 @@ struct FormatBar: View {
                     .onSubmit { controller.applyLink(url); url = "" }
                     .onExitCommand { controller.endLinkEditing() }
                     .onAppear { url = controller.currentLink ?? ""; DispatchQueue.main.async { urlFocused = true } }
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, Space.s)
             } else {
                 Button { controller.toggleBold() } label: { Text("B").font(Theme.font(12, .bold)) }
                     .buttonStyle(ReaderControlButtonStyle())
                     .accessibilityLabel("Bold")
-                Button { controller.toggleItalic() } label: { Text("I").font(.system(size: 12, design: .serif).italic()) }
+                Button { controller.toggleItalic() } label: { Text("I").font(.system(size: Glyph.regular, design: .serif).italic()) }
                     .buttonStyle(ReaderControlButtonStyle())
                     .accessibilityLabel("Italic")
-                Button { controller.startLinkEditing() } label: { Image(systemName: "link").font(.system(size: 11)) }
+                Button { controller.startLinkEditing() } label: { Image(systemName: "link").font(.system(size: Glyph.compact)) }
                     .buttonStyle(ReaderControlButtonStyle())
                     .accessibilityLabel("Link")
             }
         }
-        .padding(4)
+        .padding(Space.xs)
         .frame(height: Theme.formatBarHeight)
         .panelSurface(palette)
     }
@@ -349,7 +349,7 @@ struct QuietTextButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(Theme.font(13))
+                .font(TypeScale.ui)
                 .foregroundStyle(tint.map { $0.opacity(hovering ? 1 : 0.85) }
                                  ?? (isEnabled && (hovering || emphasized) ? palette.fg : palette.muted))
                 .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
@@ -799,13 +799,13 @@ struct QuotedFold: View {
     @State private var expanded = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Space.none) {
             FoldPill(expanded: expanded) {
                 withAnimation(Motion.reveal(reduceMotion)) { expanded.toggle() }
             }
 
             Collapsible(isExpanded: expanded) {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: Space.none) {
                     SelectableText(text: Theme.readingQuotedText(text, size: bodySize, palette: palette),
                                    highlight: palette.highlight)
                         .padding(.top, Theme.readingParagraphSpacing(bodySize))
@@ -939,10 +939,10 @@ struct SendLaterRow: View {
     @State private var picked = SendTime.nextMorning(after: Date())
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 10) {
+        VStack(alignment: .trailing, spacing: Space.ms) {
             HStack(spacing: Theme.composerFooterSpacing) {
                 Spacer(minLength: 0)
-                Text("Send").foregroundStyle(palette.muted).font(Theme.font(13))
+                Text("Send").foregroundStyle(palette.muted).font(TypeScale.ui)
                 ForEach(SendTime.presets(now: Date()), id: \.title) { preset in
                     Button(preset.title) { schedule(preset.date) }
                         .buttonStyle(QuietTextButtonStyle(emphasized: true))
@@ -957,7 +957,7 @@ struct SendLaterRow: View {
                     DatePicker("Send at", selection: $picked, in: Date()..., displayedComponents: [.date, .hourAndMinute])
                         .labelsHidden()
                         .datePickerStyle(.field)
-                        .font(Theme.font(13))
+                        .font(TypeScale.ui)
                     Button("Schedule") { schedule(picked) }
                         .buttonStyle(QuietTextButtonStyle(emphasized: true))
                         .disabled(!canSend || picked <= Date())
@@ -978,7 +978,7 @@ struct FoldPill: View {
     var body: some View {
         Button(action: toggle) {
             Image(systemName: "ellipsis")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: Glyph.compact, weight: .semibold))
                 .foregroundStyle(hovering || expanded ? palette.fg : palette.muted)
                 .frame(width: Theme.foldPillWidth, height: Theme.foldPillHeight)
                 // Open: a slightly darker fill, so it reads as the thing that closes it.

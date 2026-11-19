@@ -101,7 +101,7 @@ struct ThreadListView: View {
                 if labelId == "TRASH", !threads.isEmpty {
                     Text(Theme.trashNote).font(Theme.caption).foregroundStyle(palette.muted)
                         .frame(maxWidth: .infinity)
-                        .padding(.top, 18)
+                        .padding(.top, Space.lx)
                 }
                 if search == nil, cached.count >= limit {
                     // Reaching the end of what's loaded loads the next page.
@@ -134,7 +134,7 @@ struct ThreadListView: View {
                     if model.isSyncing {
                         Text("Loading\u{2026}").font(Theme.body)
                     } else {
-                        VStack(spacing: 10) {
+                        VStack(spacing: Space.ms) {
                             Text(Theme.emptyListText).font(Theme.emptyListFont)
                             if labelId == "TRASH" { Text(Theme.trashNote).font(Theme.caption) }
                         }
@@ -280,7 +280,7 @@ struct ListToast: View {
     var body: some View {
         Group {
             if let pending = model.pendingTriage {
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     Text(pending.action.pastTense).foregroundStyle(palette.muted)
                     Text("\u{00B7}").foregroundStyle(palette.muted)
                     Button("Undo") { withAnimation(Motion.flow(reduceMotion)) { model.undoTriage() } }
@@ -289,21 +289,21 @@ struct ListToast: View {
                 .id("triage-\(pending.threadKey)")
             } else if model.pendingSend != nil {
                 // New message, reply or draft: "Message sent · Undo ×" for the undo window (× sends it now).
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     Text("Message sent").foregroundStyle(palette.fg)
                     Text("\u{00B7}").foregroundStyle(palette.muted)
                     Button("Undo") { withAnimation(Motion.flow(reduceMotion)) { model.undoSend() } }
                         .buttonStyle(QuietTextButtonStyle(emphasized: true))
                     Button { withAnimation(Motion.flow(reduceMotion)) { model.sendNowFromToast() } } label: {
-                        Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
+                        Image(systemName: "xmark").font(.system(size: Glyph.mini, weight: .semibold))
                     }
                     .buttonStyle(QuietTextButtonStyle())
-                    .padding(.leading, 4)
+                    .padding(.leading, Space.xs)
                     .help("Send now")
                     .accessibilityLabel("Send now")
                 }
             } else if let error = model.lastError {
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     Text(error).foregroundStyle(palette.muted)
                     if model.lastErrorRetry {
                         Text("\u{00B7}").foregroundStyle(palette.muted)
@@ -312,7 +312,7 @@ struct ListToast: View {
                     }
                 }
             } else if let move = model.pitchMove {
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     Text(move.toPitches ? "Moved to Pitches" : "Back in the Inbox").foregroundStyle(palette.muted)
                     Text("\u{00B7}").foregroundStyle(palette.muted)
                     Button("Undo") { withAnimation(Motion.flow(reduceMotion)) { model.undoPitchMove() } }
@@ -324,7 +324,7 @@ struct ListToast: View {
             }
         }
         .font(Theme.undoLineFont)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Space.ml)
         .frame(height: Theme.toastHeight)
         .background(Capsule().fill(palette.cardSelected))
         .opacity(isEmpty ? 0 : 1)
@@ -419,8 +419,8 @@ struct ThreadRow: View {
     /// List layout: one line — sender, subject — snippet, marks, date — no card; hover and selection a soft fill.
     private var row: some View {
         Group {
-            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.ml) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.none) {
                     if model.showsAvatars {
                         SenderAvatar(name: avatarName).padding(.trailing, Theme.avatarGap)
                     }
@@ -430,7 +430,7 @@ struct ThreadRow: View {
                         .lineLimit(1)
                     if thread.messageCount > 1 {
                         Text("\(thread.messageCount)").font(Theme.caption).foregroundStyle(palette.muted)
-                            .padding(.leading, 6)
+                            .padding(.leading, Space.sm)
                     }
                 }
                 // The avatar adds to the sender column, so names keep their full width.
@@ -454,7 +454,7 @@ struct ThreadRow: View {
                     Text("Draft").font(Theme.caption).foregroundStyle(palette.alert.opacity(0.9))
                 }
                 if thread.lastFromMe {
-                    Image(systemName: "arrowshape.turn.up.left").font(.system(size: 10)).foregroundStyle(palette.muted)
+                    Image(systemName: "arrowshape.turn.up.left").font(.system(size: Glyph.small)).foregroundStyle(palette.muted)
                         .accessibilityLabel("You replied")
                 }
                 // Star and date in fixed columns, so every row's marks line up.
@@ -496,7 +496,7 @@ struct ThreadRow: View {
     private var card: some View {
         Group {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                     if model.showsAvatars {
                         SenderAvatar(name: avatarName, size: Theme.cardAvatarSize).padding(.trailing, Theme.avatarGap - 8)
                     }
@@ -518,7 +518,7 @@ struct ThreadRow: View {
                     }
                     if thread.lastFromMe {
                         Image(systemName: "arrowshape.turn.up.left")
-                            .font(.system(size: 10))
+                            .font(.system(size: Glyph.small))
                             .foregroundStyle(palette.muted)
                             .help("You replied")
                             .accessibilityLabel("You replied")
@@ -548,7 +548,7 @@ struct ThreadRow: View {
                     .lineLimit(1)
             }
             .padding(.horizontal, Theme.cardContentInset)
-            .padding(.vertical, 12)
+            .padding(.vertical, Space.m)
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface(isSelected: isSelected, isHovered: lit, restingFill: palette.card.opacity(Theme.cardRestOpacity),
                          cornerRadius: Theme.cardRadius, palette: palette)
@@ -579,14 +579,14 @@ struct SwipeBackdrop: View {
         let archiving = offset > 0
         let committed = abs(offset) >= threshold
         let action = AppModel.TriageAction.resolve(archiving ? .archive : .delete, labels: labels)
-        HStack(spacing: 6) {
+        HStack(spacing: Space.sm) {
             if !archiving { Spacer(minLength: 0) }
-            Image(systemName: action.symbol).font(.system(size: 12))
-            Text(AppModel.TriageAction.title(archiving ? .archive : .delete, labels: labels)).font(Theme.font(13))
+            Image(systemName: action.symbol).font(.system(size: Glyph.regular))
+            Text(AppModel.TriageAction.title(archiving ? .archive : .delete, labels: labels)).font(TypeScale.ui)
             if archiving { Spacer(minLength: 0) }
         }
         .foregroundStyle(committed ? (archiving ? palette.fg : palette.alert) : palette.muted)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Space.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(palette.hover))
         .opacity(min(1, abs(offset) / 40))
@@ -725,7 +725,7 @@ struct TrashActionLine: View {
         if model.emptiableFolderOpen != nil, model.listCount > 0, model.layout == .sideBySide {
             HStack { Spacer(minLength: 0); EmptyTrashButton() }
                 .padding(.horizontal, Theme.cardInset + 2)
-                .padding(.bottom, 8)
+                .padding(.bottom, Space.s)
                 .transition(.opacity)
         }
     }
@@ -755,7 +755,7 @@ struct TrashConfirmCard: View {
             if let stage { content(stage) }
         }
         .padding(.horizontal, 22)
-        .padding(.vertical, 20)
+        .padding(.vertical, Space.xl)
         .frame(width: Theme.popupWidth, alignment: .leading)
         .animation(Motion.flow(reduceMotion), value: stage)
     }
@@ -780,7 +780,7 @@ struct TrashConfirmCard: View {
     }
 
     private func question(_ title: String, confirm: @escaping () -> Void, cancel: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.xs) {
             Text(title)
                 .font(Theme.bodySerif(size: model.reader.bodySize))
                 .foregroundStyle(palette.fg)
@@ -789,14 +789,14 @@ struct TrashConfirmCard: View {
                 .font(Theme.caption)
                 .foregroundStyle(palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 16) {
+            HStack(spacing: Space.l) {
                 Spacer(minLength: 0)
                 Button("Delete") { withAnimation(Motion.flow(reduceMotion)) { confirm() } }
                     .buttonStyle(QuietTextButtonStyle(tint: palette.alert))
                 Button("Cancel") { withAnimation(Motion.flow(reduceMotion)) { cancel() } }
                     .buttonStyle(QuietTextButtonStyle())
             }
-            .padding(.top, 8)
+            .padding(.top, Space.s)
         }
     }
 }
@@ -812,7 +812,7 @@ struct SpamMenuCard: View {
 
     var body: some View {
         if let menu = model.spamMenu {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
                 ForEach(Array(menu.choices.enumerated()), id: \.offset) { index, choice in
                     row(choice, highlighted: index == menu.highlighted)
                         .onHover { if $0 { model.highlightSpamRow(index) } }
@@ -820,7 +820,7 @@ struct SpamMenuCard: View {
                         .transition(Motion.insertion(reduceMotion))
                 }
             }
-            .padding(8)
+            .padding(Space.s)
             .frame(width: Theme.popupWidth)
             .animation(Motion.gentle(reduceMotion), value: menu.choices)
             .animation(Motion.hover, value: menu.highlighted)
@@ -831,7 +831,7 @@ struct SpamMenuCard: View {
     }
 
     private func row(_ choice: AppModel.SpamMenu.Choice, highlighted: Bool) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.ms) {
             Group {
                 switch choice {
                 case .spam: ChromeIcon(systemName: "nosign")
@@ -841,13 +841,13 @@ struct SpamMenuCard: View {
             .foregroundStyle(highlighted ? palette.fg : palette.muted)
             .frame(width: 20)
             Text(title(choice))
-                .font(Theme.font(13))
+                .font(TypeScale.ui)
                 .foregroundStyle(palette.fg)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, Space.ms)
         .frame(height: 32)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(highlighted ? palette.cardHover : .clear))
         .contentShape(Rectangle())
@@ -887,7 +887,7 @@ struct BlockedEnvelopeIcon: View {
         ChromeIcon(systemName: "envelope")
             .overlay(alignment: .bottomTrailing) {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 8, weight: .semibold))
+                    .font(.system(size: Glyph.tiny, weight: .semibold))
                     .background(Circle().fill(palette.card).padding(-1))
                     .offset(x: 3, y: 3)
             }
@@ -967,7 +967,7 @@ struct InboxTabsLine: View {
             InboxTabs(size: Theme.inboxTabsCardSize)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Theme.cardInset + 6)
-                .padding(.bottom, 10)
+                .padding(.bottom, Space.ms)
                 .transition(.opacity)
         }
     }

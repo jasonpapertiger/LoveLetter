@@ -17,10 +17,10 @@ struct MailView: View {
     var body: some View {
         let layout = PaneLayout.compute(width: windowWidth, sidebarWanted: !model.isSidebarCollapsed)
         let collapsed = model.isSidebarCollapsed || layout.sidebarAutoHidden
-        HStack(spacing: 0) {
+        HStack(spacing: Space.none) {
             // Sidebar: one animated width (0 <-> sidebar + gutter) drives the collapse; the content keeps its
             // own width and is clipped, so nothing squeezes and the columns to the right move in lockstep.
-            VStack(spacing: 0) {
+            VStack(spacing: Space.none) {
                 ChromeBar(trailingInset: Theme.chromeSidebarTrailingInset) {
                     if !collapsed { compose }
                 }
@@ -130,7 +130,7 @@ struct MailView: View {
                                            height: geometry.size.height - 2 * Theme.settingsMinMargin)
                     // Centered in the window.
                     SettingsPanel(close: close, available: available)
-                        .panelSurface(palette, radius: Theme.settingsRadius, fill: palette.bg)
+                        .popupSurface(palette)
                         #if DEBUG
                         .modifier(LayoutProbe.FrameLogger(name: "settingsPanel"))
                         #endif
@@ -142,12 +142,12 @@ struct MailView: View {
             // Mark Spam and the Trash card: centred like Settings, on the same surface.
             if model.spamMenu != nil {
                 SpamMenuCard()
-                    .panelSurface(palette, radius: Theme.settingsRadius, fill: palette.bg)
+                    .popupSurface(palette)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(Motion.panel(reduceMotion, anchor: .center))
             } else if model.isTrashCardShowing {
                 TrashConfirmCard()
-                    .panelSurface(palette, radius: Theme.settingsRadius, fill: palette.bg)
+                    .popupSurface(palette)
                     .background(PanelEscapeCatcher { withAnimation(Motion.flow(reduceMotion)) { model.closeModal() } })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(Motion.panel(reduceMotion, anchor: .center))
@@ -160,7 +160,7 @@ struct MailView: View {
     /// The cards, with the compose icon and search line above them.
     private var listColumn: some View {
         let collapsed = model.sidebarHidden
-        return VStack(spacing: 0) {
+        return VStack(spacing: Space.none) {
             // Side by side, the email's paper reaches back under the list's right edge (by PaneLayout.overlap):
             // the icons sit clear of it, right-aligned with the cards, so their hover shape is never cut off.
             ChromeBar(trailingInset: model.layout == .sideBySide ? Theme.listChromeTrailingInset
@@ -181,7 +181,7 @@ struct MailView: View {
             if model.searchQuery != nil {
                 SearchLine()
                     .padding(.horizontal, Theme.cardInset + 4)
-                    .padding(.bottom, 10)
+                    .padding(.bottom, Space.ms)
                     .transition(Motion.insertion(reduceMotion))
             }
             Group {
@@ -205,7 +205,7 @@ struct MailView: View {
 
     /// The reading pane under its chrome ("Aa").
     private var readingColumn: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Space.none) {
             ReadingChrome()
             ReadingPane()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -287,9 +287,9 @@ struct SearchLine: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.s) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 12))
+                .font(.system(size: Glyph.regular))
                 .foregroundStyle(palette.muted)
             PlainTextField(text: model.searchQuery ?? "", color: NSColor(palette.fg), autoFocus: true,
                            placeholder: "Search", placeholderColor: NSColor(palette.muted),

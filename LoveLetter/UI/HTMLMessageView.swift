@@ -52,7 +52,7 @@ struct HTMLMessageView: View {
         let source = split?.main ?? prepared.html
         let variables = Theme.htmlVariables(palette: palette, size: bodySize)
         let littleText = reader && (state.readerTextLength ?? .max) < Theme.readerMinimumText
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.m) {
             // Mostly pictures, not loaded: say so, with the way to load them.
             if !reader, !state.loadImages, prepared.hasRemoteImages, state.imageShare > Theme.mostlyImagesShare,
                model.imagePolicy != .never {
@@ -64,13 +64,13 @@ struct HTMLMessageView: View {
             }
             if littleText {
                 // A designed email with little text: nothing to read in reader view.
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     Text("There isn\u{2019}t much text in this email").foregroundStyle(palette.muted)
                     Text("\u{00B7}").foregroundStyle(palette.muted)
                     Button("Show original") { withAnimation(Motion.gentle(reduceMotion)) { state.readerOverride = false } }
                         .buttonStyle(QuietTextButtonStyle(emphasized: true))
                 }
-                .font(Theme.font(13))
+                .font(TypeScale.ui)
                 .transition(.opacity)
             }
             HTMLWebView(source: source, reader: reader, imagesAllowed: state.loadImages, variables: variables,
@@ -145,8 +145,8 @@ struct MostlyImagesBanner: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "photo").font(.system(size: 11)).foregroundStyle(palette.muted)
+        HStack(spacing: Space.sm) {
+            Image(systemName: "photo").font(.system(size: Glyph.compact)).foregroundStyle(palette.muted)
             Text("This email is mostly images").foregroundStyle(palette.muted)
             Text("\u{00B7}").foregroundStyle(palette.muted)
             Button("Load images") { load(false) }.buttonStyle(QuietTextButtonStyle(emphasized: true))
@@ -156,7 +156,7 @@ struct MostlyImagesBanner: View {
             }
             Spacer(minLength: 0)
         }
-        .font(Theme.font(13))
+        .font(TypeScale.ui)
         .lineLimit(1)
     }
 }

@@ -9,9 +9,9 @@ struct SidebarView: View {
     @Query private var labels: [MailLabel]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Space.none) {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: Space.lx) {
                 section(id: "unified", title: "All accounts") {
                     ForEach(Array(LabelCatalog.unifiedLabels.filter { $0 != LabelCatalog.pitches }
                         .enumerated()), id: \.element) { index, id in
@@ -50,8 +50,8 @@ struct SidebarView: View {
                     .transition(Motion.insertion(reduceMotion))
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 12)
+            .padding(.horizontal, Space.ms)
+            .padding(.vertical, Space.m)
         }
         .scrollIndicators(.never)
 
@@ -61,7 +61,7 @@ struct SidebarView: View {
         AccountsButton()
             .frame(height: Theme.chromeIconBox)
             .padding(.leading, Theme.chromeTrailingInset)
-            .padding(.top, 8)
+            .padding(.top, Space.s)
             .padding(.bottom, Theme.gearBottomInset)
         }
         .background(palette.bg)
@@ -80,10 +80,10 @@ struct SidebarView: View {
     private func section<Content: View>(id: String, title: String, account: String? = nil, needsReauth: Bool = false,
                                         @ViewBuilder content: () -> Content) -> some View {
         let collapsed = model.isCollapsed(id)
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: Space.hair) {
             HStack {
                 Button { withAnimation(Motion.reveal(reduceMotion)) { model.toggleSection(id) } } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: Space.sm) {
                         DisclosureChevron(isExpanded: !collapsed)
                         if let account {
                             // The account's colour, as on its new-mail dots.
@@ -109,10 +109,10 @@ struct SidebarView: View {
                         .foregroundStyle(palette.alert)
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, Space.ms)
             .padding(.bottom, collapsed ? 0 : 6)
             Collapsible(isExpanded: !collapsed) {
-                VStack(alignment: .leading, spacing: 1) { content() }
+                VStack(alignment: .leading, spacing: Space.hair) { content() }
             }
         }
     }
@@ -144,7 +144,7 @@ struct SidebarRow: View {
                         .transition(.opacity)
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, Space.ms)
             .frame(height: 28)
             .cardSurface(isSelected: isSelected, isHovered: hovering, restingFill: .clear,
                          cornerRadius: Theme.pillRadius, palette: palette)

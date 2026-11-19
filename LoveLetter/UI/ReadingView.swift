@@ -123,11 +123,11 @@ struct ReadingColumn: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Space.none) {
         subjectHeader
         ScrollViewReader { proxy in
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Space.none) {
                 if thread.isLoading && thread.messages.isEmpty {
                     Text("Loading…")
                         .font(Theme.body)
@@ -184,10 +184,10 @@ struct ReadingColumn: View {
     /// Under the last message: "Sent · Undo" while a send can be undone, then the composer or the reply actions.
     @ViewBuilder
     private var replyArea: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Space.none) {
             if let pending = model.pendingSend, pending.threadKey == thread.key {
                 SentUndoLine()
-                    .padding(.top, 18)
+                    .padding(.top, Space.lx)
                     .transition(.opacity)
             }
             if let composer = model.composer, composer.threadKey == thread.key {
@@ -260,7 +260,7 @@ struct MessageView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Space.none) {
             // The name and the "to …" line open the details; anywhere else on the header closes the message.
             // The avatar centres on the name's line (its baseline guide), not on the whole header.
             HStack(alignment: .firstTextBaseline, spacing: Theme.readingAvatarGap) {
@@ -268,7 +268,7 @@ struct MessageView: View {
                 SenderAvatar(name: message.from, size: Theme.readingAvatarSize)
             }
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.ms) {
                     Button { toggleDetails() } label: {
                         Text(message.from).font(Theme.readingSender).lineLimit(1)
                     }
@@ -306,7 +306,7 @@ struct MessageView: View {
                     .clipped()
                 }
                 Collapsible(isExpanded: showsDetails) {
-                    MessageDetails(message: message).padding(.top, 6)
+                    MessageDetails(message: message).padding(.top, Space.sm)
                 }
             }
             }
@@ -381,7 +381,7 @@ struct UnsubscribeControl: View {
 
     var body: some View {
         let state = model.unsubscribeState(for: message)
-        HStack(spacing: 10) {
+        HStack(spacing: Space.ms) {
             switch state {
             case nil:
                 Button("Unsubscribe") { change { model.askToUnsubscribe(message) } }
@@ -406,7 +406,7 @@ struct UnsubscribeControl: View {
                     .buttonStyle(QuietTextButtonStyle())
             }
         }
-        .font(Theme.font(13))
+        .font(TypeScale.ui)
         .lineLimit(1)
         .focusable(false)
         .transition(.opacity)
@@ -534,7 +534,7 @@ struct ScheduledActions: View {
                 .buttonStyle(QuietTextButtonStyle())
             Spacer(minLength: 0)
         }
-        .font(Theme.font(13))
+        .font(TypeScale.ui)
     }
 }
 
@@ -557,7 +557,7 @@ struct ThreadTriageButtons: View {
                 Button("Not a pitch") { withAnimation(Motion.flow(reduceMotion)) { model.setPitch(key, false) } }
                     .buttonStyle(QuietTextButtonStyle(emphasized: true))
                     .help("Back to the Inbox, and trust this sender (\u{21E7}P)")
-                    .padding(.trailing, 6)
+                    .padding(.trailing, Space.sm)
                     .transition(.opacity)
             }
             if let key = model.openThread?.key {
@@ -604,7 +604,7 @@ struct ReaderControls: View {
 struct ReaderSettingsPanel: View {
     var body: some View {
         ReadingControls(showsPaperTexture: true)
-            .padding(20)
+            .padding(Space.xl)
             .frame(width: 300)
     }
 }
@@ -616,40 +616,40 @@ struct ReadingControls: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Space.none) {
             Button { model.toggleDarkMode() } label: {
                 Label("Dark Mode", systemImage: "circle.lefthalf.filled")
             }
             .buttonStyle(RoundToggleButtonStyle(isOn: model.reader.darkMode))
             .accessibilityAddTraits(model.reader.darkMode ? .isSelected : [])
             .frame(maxWidth: .infinity)
-            .padding(.bottom, 16)
+            .padding(.bottom, Space.l)
 
             Hairline()
-                .padding(.bottom, 16)
+                .padding(.bottom, Space.l)
 
             Text("Warmth")
                 .font(Theme.bodyStrong)
                 .foregroundStyle(palette.fg)
             ReaderSlider(value: Binding(get: { model.reader.warmth }, set: { model.setWarmth($0) }),
                          range: ReaderSettings.warmthRange, label: "Warmth")
-                .padding(.top, 14)
-                .padding(.bottom, 12)
+                .padding(.top, Space.ml)
+                .padding(.bottom, Space.m)
 
             Text("Text size")
                 .font(Theme.bodyStrong)
                 .foregroundStyle(palette.fg)
             ReaderSlider(value: Binding(get: { model.reader.bodySize }, set: { model.setTextSize($0) }),
                          range: ReaderSettings.bodySizeRange, label: "Text size")
-                .padding(.top, 14)
+                .padding(.top, Space.ml)
             if showsPaperTexture {
                 Text("Texture")
                     .font(Theme.bodyStrong)
                     .foregroundStyle(palette.fg)
-                    .padding(.top, 12)
+                    .padding(.top, Space.m)
                 ReaderSlider(value: Binding(get: { model.reader.paperTexture }, set: { model.setPaperTexture($0) }),
                              range: ReaderSettings.paperTextureRange, label: "Paper texture")
-                    .padding(.top, 14)
+                    .padding(.top, Space.ml)
             }
         }
     }
@@ -852,8 +852,8 @@ struct ReceivedAttachments: View {
     @State private var previewURL: URL?
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.attachmentChipMinWidth), spacing: 8, alignment: .leading)],
-                  alignment: .leading, spacing: 8) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.attachmentChipMinWidth), spacing: Space.s, alignment: .leading)],
+                  alignment: .leading, spacing: Space.s) {
             ForEach(attachments) { attachment in
                 ReceivedAttachmentChip(attachment: attachment, open: { open(attachment) }, save: { save(attachment) })
             }
@@ -902,17 +902,17 @@ struct ReceivedAttachmentChip: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.s) {
             Button(action: open) {
-                HStack(spacing: 8) {
-                    Image(systemName: symbol).font(.system(size: 12))
+                HStack(spacing: Space.s) {
+                    Image(systemName: symbol).font(.system(size: Glyph.regular))
                     Text(attachment.filename)
-                        .font(Theme.font(12))
+                        .font(TypeScale.caption)
                         .foregroundStyle(palette.fg)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text(MailDateText.fileSize(attachment.size))
-                        .font(Theme.font(11))
+                        .font(TypeScale.small)
                         .foregroundStyle(palette.muted)
                 }
                 .contentShape(Rectangle())
@@ -923,11 +923,11 @@ struct ReceivedAttachmentChip: View {
             Spacer(minLength: 0)
             Button("Save", action: save)
                 .buttonStyle(QuietTextButtonStyle())
-                .font(Theme.font(11))
+                .font(TypeScale.small)
                 .opacity(hovering ? 1 : 0)
                 .accessibilityLabel("Save \(attachment.filename)")
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, Space.m)
         .frame(height: 32)
         .background(Capsule().fill(hovering ? palette.cardHover : palette.card))
         .onHover { hovering = $0 }
@@ -937,15 +937,8 @@ struct ReceivedAttachmentChip: View {
 
 /// "Draft": a small warm tag beside the sender on a message saved in Gmail but not sent.
 struct DraftTag: View {
-    @Environment(\.palette) private var palette
     var body: some View {
-        Text("Draft")
-            .font(Theme.caption)
-            .foregroundStyle(palette.alert)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 1)
-            .background(Capsule().fill(palette.alert.opacity(0.1)))
-            .accessibilityLabel("Draft, not sent")
+        Tag(text: "Draft", tone: .warm).accessibilityLabel("Draft, not sent")
     }
 }
 
@@ -959,7 +952,7 @@ struct DraftActions: View {
     @State private var asking = false
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Space.sm) {
             if asking {
                 Text("Discard this draft? It can\u{2019}t be undone.").foregroundStyle(palette.muted)
                 Button("Discard") { withAnimation(Motion.flow(reduceMotion)) { model.discardGmailDraft(messageId) } }
@@ -975,7 +968,7 @@ struct DraftActions: View {
                     .buttonStyle(QuietTextButtonStyle())
             }
         }
-        .font(Theme.font(13))
+        .font(TypeScale.ui)
         .transition(.opacity)
     }
 }
