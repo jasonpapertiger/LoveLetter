@@ -514,6 +514,15 @@ enum Theme {
     /// The new-mail dot, and its gap to the avatar (or name) it sits beside.
     static let unreadDotSize: CGFloat = 7
     static let unreadDotGap: CGFloat = 6
+    /// Settings › Accounts: the colour dot's size and the indent everything under the address shares, the rhythm
+    /// inside an account and the space between accounts, the swatch box and gap, and a text field's own inset.
+    static let accountDotSize: CGFloat = 8
+    static let accountContentIndent: CGFloat = 18
+    static let accountRowSpacing: CGFloat = 9
+    static let accountGroupSpacing: CGFloat = 26
+    static let swatchBox: CGFloat = 19
+    static let swatchGap: CGFloat = 3
+    static let textFieldTextInset: CGFloat = 2
     /// A card's content inset from its edges.
     static let cardContentInset: CGFloat = 18
 

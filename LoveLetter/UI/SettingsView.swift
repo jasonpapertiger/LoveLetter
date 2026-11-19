@@ -99,17 +99,25 @@ struct AccountsSettings: View {
                 .foregroundStyle(palette.muted)
                 .padding(.top, -8)
                 .padding(.bottom, 16)
-            ForEach(accounts) { account in
-                AccountSettingsRow(account: account) { pendingRemoval = account.email }
+            VStack(alignment: .leading, spacing: Theme.accountGroupSpacing) {
+                ForEach(accounts) { account in
+                    AccountSettingsRow(account: account) { pendingRemoval = account.email }
+                }
             }
-            Button("Add account\u{2026}") { model.addAccount() }
-                .buttonStyle(QuietTextButtonStyle())
-                .disabled(model.isSigningIn)
-                .padding(.top, 16)
+            Button { model.addAccount() } label: {
+                HStack(spacing: 0) {
+                    Image(systemName: "plus").font(.system(size: 11, weight: .medium))
+                        .frame(width: Theme.accountContentIndent, alignment: .leading)
+                    Text("Add account")
+                }
+            }
+            .buttonStyle(QuietTextButtonStyle())
+            .disabled(model.isSigningIn)
+            .padding(.top, Theme.accountGroupSpacing)
             QuietCheck(title: "Show demo accounts", isOn: model.showsDemoAccounts) {
                 withAnimation(Motion.gentle()) { model.setShowsDemoAccounts(!model.showsDemoAccounts) }
             }
-            .padding(.top, 20)
+            .padding(.top, 32)
             SyncLimitPicker()
                 .padding(.top, 28)
         }
@@ -258,8 +266,14 @@ struct AccountSettingsRow: View {
     @State private var hovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
+        // The account's colour dot leads its address; everything under it shares the address's left edge.
+        VStack(alignment: .leading, spacing: Theme.accountRowSpacing) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                Circle()
+                    .fill(Theme.accountColor(model.accountColorIndex(account.email), dark: palette.colorScheme == .dark))
+                    .frame(width: Theme.accountDotSize, height: Theme.accountDotSize)
+                    .alignmentGuide(.firstTextBaseline) { $0.height / 2 + SenderAvatar.nameOpticalMiddle }
+                    .frame(width: Theme.accountContentIndent, alignment: .leading)
                 Text(account.email)
                     .font(Theme.font(13))
                     .foregroundStyle(palette.fg)
@@ -269,39 +283,40 @@ struct AccountSettingsRow: View {
                         .font(Theme.font(10, .medium))
                         .foregroundStyle(palette.muted)
                         .padding(.horizontal, 6)
-                        .frame(height: 16)
+                        .padding(.vertical, 2)
                         .background(Capsule().fill(palette.navTint))
+                        .padding(.leading, 8)
                 }
                 Spacer(minLength: 8)
                 Button("Remove", action: onRemove)
-                    .buttonStyle(.plain)
-                    .font(Theme.caption)
-                    .foregroundStyle(palette.muted)
+                    .buttonStyle(QuietTextButtonStyle())
                     .opacity(hovering ? 1 : 0)
                     .accessibilityLabel("Remove \(account.email)")
             }
-            PlainTextField(text: account.displayName, color: NSColor(palette.fg), autoFocus: false,
-                           placeholder: "Your name", placeholderColor: NSColor(palette.muted)) {
-                model.setDisplayName($0, for: account.email)
+            VStack(alignment: .leading, spacing: Theme.accountRowSpacing) {
+                PlainTextField(text: account.displayName, color: NSColor(palette.fg), autoFocus: false,
+                               placeholder: "Your name", placeholderColor: NSColor(palette.muted)) {
+                    model.setDisplayName($0, for: account.email)
+                }
+                // The field's text sits 2pt in from its frame: pull it back to the shared edge.
+                .padding(.leading, -Theme.textFieldTextInset)
+                .accessibilityLabel("Name shown to recipients for \(account.email)")
+                AccountColorPicker(email: account.email)
+                QuietCheck(title: DemoData.isDemo(account.email) ? "Include my signature" : "Include my Gmail signature",
+                           isOn: account.includesSignature) {
+                    withAnimation(Motion.gentle()) { model.setIncludesSignature(!account.includesSignature, for: account.email) }
+                }
+                if account.includesSignature, !account.signature.isEmpty {
+                    Text(account.signature)
+                        .font(Theme.caption)
+                        .foregroundStyle(palette.muted)
+                        .lineLimit(3)
+                        .padding(.leading, Theme.quietCheckTextInset)
+                        .transition(.opacity)
+                }
             }
-            .accessibilityLabel("Name shown to recipients for \(account.email)")
-            AccountColorPicker(email: account.email)
-                .padding(.top, 8)
-            QuietCheck(title: DemoData.isDemo(account.email) ? "Include my signature" : "Include my Gmail signature",
-                       isOn: account.includesSignature) {
-                withAnimation(Motion.gentle()) { model.setIncludesSignature(!account.includesSignature, for: account.email) }
-            }
-            .padding(.top, 6)
-            if account.includesSignature, !account.signature.isEmpty {
-                Text(account.signature)
-                    .font(Theme.caption)
-                    .foregroundStyle(palette.muted)
-                    .lineLimit(3)
-                    .padding(.leading, Theme.quietCheckTextInset)
-                    .transition(.opacity)
-            }
+            .padding(.leading, Theme.accountContentIndent)
         }
-        .padding(.vertical, 6)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
@@ -559,24 +574,28 @@ struct AccountColorPicker: View {
 
     var body: some View {
         let chosen = model.accountColorIndex(email)
-        HStack(spacing: 8) {
-            Text("Colour").font(Theme.font(12)).foregroundStyle(palette.muted)
-                .padding(.trailing, 4)
+        HStack(spacing: Theme.swatchGap) {
             ForEach(Theme.accountColors.indices, id: \.self) { index in
                 let selected = index == chosen
                 Button { withAnimation(Motion.gentle(reduceMotion)) { model.setAccountColor(index, for: email) } } label: {
-                    Circle()
-                        .fill(Theme.accountColor(index, dark: palette.colorScheme == .dark))
-                        .frame(width: 14, height: 14)
-                        .padding(3)
-                        .overlay(Circle().strokeBorder(selected ? palette.fg.opacity(0.55) : .clear, lineWidth: 1.5))
-                        .contentShape(Circle())
+                    // The ring lives inside a fixed box, so choosing a colour never shifts the row.
+                    ZStack {
+                        Circle()
+                            .strokeBorder(palette.fg.opacity(selected ? 0.5 : 0), lineWidth: 1.25)
+                        Circle()
+                            .fill(Theme.accountColor(index, dark: palette.colorScheme == .dark))
+                            .padding(3.5)
+                    }
+                    .frame(width: Theme.swatchBox, height: Theme.swatchBox)
+                    .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .help(Theme.accountColors[index].name)
-                .accessibilityLabel(Theme.accountColors[index].name)
+                .accessibilityLabel("Color: \(Theme.accountColors[index].name)")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
+        // The first swatch's colour lines up with the shared edge (its ring sits in the margin).
+        .padding(.leading, -3.5)
     }
 }
