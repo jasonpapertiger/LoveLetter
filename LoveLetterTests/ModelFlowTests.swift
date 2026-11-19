@@ -700,6 +700,56 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(Theme.accountColors.count, 8)
     }
 
+    /// Settings › Accounts: the address, both name fields' text, the first swatch's colour and the signature
+    /// toggle's circle all start on one left edge (measured from the rendered card).
+    func testAccountRowSharesOneLeftEdge() throws {
+        let account = try XCTUnwrap(container.mainContext.fetch(FetchDescriptor<MailAccount>()).first { $0.email == DemoData.personal })
+        model.setAccountColor(3, for: account.email)     // the selection ring may sit outside the edge; measure a plain swatch first
+        let row = AccountSettingsRow(account: account) {}
+            .frame(width: 420)
+            .padding(30)
+            .background(Color.white)
+            .environment(model)
+            .environment(\.palette, Palette.make(darkMode: false, warmth: 0))
+        let host = NSHostingView(rootView: row)
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        for _ in 0..<4 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+        func ink(_ x: Int, _ y: Int) -> Bool {
+            (rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 1) < 0.9
+        }
+        // Bands of rows with ink, top to bottom; in each, the leftmost ink right of the colour dot. The card's
+        // outline is skipped (its sides sit left of the dot; its top and bottom are rows of ink end to end).
+        let origin = 30 + Theme.settingsGroupPadding
+        let dotRight = Int((origin + Theme.accountDotSize + 2) * scale)
+        let innerRight = Int((30 + 420 - 4) * scale)
+        var bands: [CGFloat] = []
+        var inBand = false, left = Int.max
+        for y in 0..<rep.pixelsHigh {
+            let xs = (dotRight..<innerRight).filter { ink($0, y) }
+            if xs.count > (innerRight - dotRight) * 8 / 10 { continue }   // the outline's top or bottom
+            if let first = xs.first { inBand = true; left = min(left, first) }
+            else if inBand { bands.append(CGFloat(left) / scale - origin); inBand = false; left = .max }
+        }
+        NSLog("ACCOUNT EDGES %@", bands.map { String(format: "%.1f", $0) }.joined(separator: " "))
+        XCTAssertGreaterThanOrEqual(bands.count, 5, "address, account name, your name, swatches, signature")
+        let edges = Array(bands.prefix(5))
+        XCTAssertLessThanOrEqual((edges.max() ?? 0) - (edges.min() ?? 0), 0.5, "one left edge: \(edges)")
+    }
+
+    func testAccountNameShowsInsteadOfTheAddress() {
+        XCTAssertEqual(model.accountTitle(DemoData.work), DemoData.work, "no name: the address")
+        model.setNickname("  Work email ", for: DemoData.work)
+        XCTAssertEqual(model.accountTitle(DemoData.work), "Work email")
+        model.setNickname("", for: DemoData.work)
+        XCTAssertEqual(model.accountTitle(DemoData.work), DemoData.work)
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)

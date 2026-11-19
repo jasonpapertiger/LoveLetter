@@ -158,7 +158,15 @@ struct ComposerView: View {
 
     /// New message: "From me@…", click to send from another account.
     private var fromLine: some View {
-        Button("From \(composer.accountEmail)") { model.cycleComposerAccount() }
+        let title = model.accountTitle(composer.accountEmail)
+        return Button { model.cycleComposerAccount() } label: {
+            HStack(spacing: 6) {
+                Text("From \(title)")
+                if title != composer.accountEmail {
+                    Text(composer.accountEmail).foregroundStyle(palette.muted)
+                }
+            }
+        }
             .buttonStyle(QuietTextButtonStyle())
             .help("Send from another account")
     }

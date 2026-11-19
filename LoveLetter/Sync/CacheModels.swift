@@ -8,6 +8,8 @@ final class MailAccount {
     var needsReauth: Bool
     /// The name recipients see ("Name <email>"). Empty means just the address.
     var displayName: String = ""
+    /// What this account is called here ("Work email"), shown instead of the address. Empty: the address.
+    var nickname: String = ""
     /// The user typed the name here; Gmail's sendAs name no longer overwrites it.
     var nameIsLocal: Bool = false
     /// Add the Gmail signature to new messages and replies.

@@ -2109,6 +2109,20 @@ final class AppModel {
 
     // MARK: - Sender names
 
+    /// "Work email" (the account's name here), or its address when it has none.
+    func accountTitle(_ email: String) -> String {
+        _ = dataVersion
+        let nickname = (try? context.fetch(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == email })).first?.nickname) ?? ""
+        return nickname.isEmpty ? email : nickname
+    }
+
+    func setNickname(_ name: String, for email: String) {
+        guard let account = try? context.fetch(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == email })).first
+        else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        if account.nickname != trimmed { account.nickname = trimmed; try? context.save() }
+    }
+
     func setDisplayName(_ name: String, for email: String) {
         guard let account = try? context.fetch(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == email })).first
         else { return }

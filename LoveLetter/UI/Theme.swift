@@ -523,10 +523,15 @@ enum Theme {
     static let accountDotSize: CGFloat = 8
     static let accountContentIndent: CGFloat = 18
     static let accountRowSpacing: CGFloat = 9
-    static let accountGroupSpacing: CGFloat = 26
+    static let accountGroupSpacing: CGFloat = 16
+    /// A settings group (each account): a faint 1px rounded outline, no fill or shadow.
+    static let settingsGroupPadding: CGFloat = 16
+    static let settingsGroupRadius: CGFloat = 12
+    static let settingsGroupLineOpacity: Double = 0.7
     static let swatchBox: CGFloat = 19
     static let swatchGap: CGFloat = 3
     static let textFieldTextInset: CGFloat = 2
+    static let nameFieldEdgeCorrection: CGFloat = 3
     /// A card's content inset from its edges.
     static let cardContentInset: CGFloat = 18
 

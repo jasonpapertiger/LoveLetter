@@ -26,7 +26,8 @@ struct SidebarView: View {
                 }
 
                 ForEach(accounts) { account in
-                    section(id: account.email, title: account.email, needsReauth: account.needsReauth) {
+                    section(id: account.email, title: account.nickname.isEmpty ? account.email : account.nickname,
+                            account: account.email, needsReauth: account.needsReauth) {
                         ForEach(Array(LabelCatalog.sorted(labels.filter {
                             $0.accountEmail == account.email && $0.labelId != LabelCatalog.pitches
                         }).enumerated()), id: \.element.key) { index, label in
@@ -73,17 +74,18 @@ struct SidebarView: View {
     }
 
     @ViewBuilder
-    private func section<Content: View>(id: String, title: String, needsReauth: Bool = false, @ViewBuilder content: () -> Content) -> some View {
+    private func section<Content: View>(id: String, title: String, account: String? = nil, needsReauth: Bool = false,
+                                        @ViewBuilder content: () -> Content) -> some View {
         let collapsed = model.isCollapsed(id)
         VStack(alignment: .leading, spacing: 1) {
             HStack {
                 Button { withAnimation(Motion.reveal(reduceMotion)) { model.toggleSection(id) } } label: {
                     HStack(spacing: 6) {
                         DisclosureChevron(isExpanded: !collapsed)
-                        if title.contains("@") {
+                        if let account {
                             // The account's colour, as on its new-mail dots.
                             Circle()
-                                .fill(Theme.accountColor(model.accountColorIndex(title), dark: palette.colorScheme == .dark))
+                                .fill(Theme.accountColor(model.accountColorIndex(account), dark: palette.colorScheme == .dark))
                                 .frame(width: 6, height: 6)
                             Text(title).font(Theme.caption).foregroundStyle(palette.muted).lineLimit(1)
                         } else {

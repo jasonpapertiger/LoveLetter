@@ -274,10 +274,17 @@ struct AccountSettingsRow: View {
                     .frame(width: Theme.accountDotSize, height: Theme.accountDotSize)
                     .alignmentGuide(.firstTextBaseline) { $0.height / 2 + SenderAvatar.nameOpticalMiddle }
                     .frame(width: Theme.accountContentIndent, alignment: .leading)
-                Text(account.email)
+                Text(account.nickname.isEmpty ? account.email : account.nickname)
                     .font(Theme.font(13))
                     .foregroundStyle(palette.fg)
                     .lineLimit(1)
+                if !account.nickname.isEmpty {
+                    Text(account.email)
+                        .font(Theme.font(12))
+                        .foregroundStyle(palette.muted)
+                        .lineLimit(1)
+                        .padding(.leading, 8)
+                }
                 if DemoData.isDemo(account.email) {
                     Text("Demo")
                         .font(Theme.font(10, .medium))
@@ -294,12 +301,18 @@ struct AccountSettingsRow: View {
                     .accessibilityLabel("Remove \(account.email)")
             }
             VStack(alignment: .leading, spacing: Theme.accountRowSpacing) {
+                PlainTextField(text: account.nickname, color: NSColor(palette.fg), autoFocus: false,
+                               placeholder: "Account name, e.g. Work email", placeholderColor: NSColor(palette.muted)) {
+                    model.setNickname($0, for: account.email)
+                }
+                .padding(.leading, Theme.nameFieldEdgeCorrection)
+                .accessibilityLabel("Account name for \(account.email)")
                 PlainTextField(text: account.displayName, color: NSColor(palette.fg), autoFocus: false,
-                               placeholder: "Your name", placeholderColor: NSColor(palette.muted)) {
+                               placeholder: "Your name (shown to recipients)", placeholderColor: NSColor(palette.muted)) {
                     model.setDisplayName($0, for: account.email)
                 }
-                // The field's text sits 2pt in from its frame: pull it back to the shared edge.
-                .padding(.leading, -Theme.textFieldTextInset)
+                // Measured: the field draws its text left of its frame's edge; this lands it on the address's.
+                .padding(.leading, Theme.nameFieldEdgeCorrection)
                 .accessibilityLabel("Name shown to recipients for \(account.email)")
                 AccountColorPicker(email: account.email)
                 QuietCheck(title: DemoData.isDemo(account.email) ? "Include my signature" : "Include my Gmail signature",
@@ -317,6 +330,10 @@ struct AccountSettingsRow: View {
             }
             .padding(.leading, Theme.accountContentIndent)
         }
+        // A faint rounded outline around each account; no fill, no shadow.
+        .padding(Theme.settingsGroupPadding)
+        .overlay(RoundedRectangle(cornerRadius: Theme.settingsGroupRadius, style: .continuous)
+            .strokeBorder(palette.outline.opacity(Theme.settingsGroupLineOpacity), lineWidth: 1))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
@@ -595,7 +612,7 @@ struct AccountColorPicker: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        // The first swatch's colour lines up with the shared edge (its ring sits in the margin).
-        .padding(.leading, -3.5)
+        // Measured: the first swatch's colour lands on the shared edge (its ring sits in the margin).
+        .padding(.leading, -2.5)
     }
 }
