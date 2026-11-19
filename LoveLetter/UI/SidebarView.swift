@@ -82,13 +82,23 @@ struct SidebarView: View {
         }
     }
 
-    /// An account that needs signing in again: a quiet warm line above the mailboxes.
+    /// An account whose sign-in expired: one calm note above the mailboxes, with a way back in. The rest of the
+    /// account (its mail, colour, nickname, settings) stays as it was.
     @ViewBuilder
     private var reauthLine: some View {
         if let account = visibleAccounts.first(where: { $0.needsReauth && (model.sidebarScope == nil || $0.email == model.sidebarScope) }) {
-            Button("Sign in to \(title(account.email))") { model.addAccount() }
-                .buttonStyle(QuietTextButtonStyle(tint: palette.alert))
-                .padding(.horizontal, Space.ms)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(model.sidebarScope == nil ? "Sign in to \(title(account.email)) again to keep it syncing."
+                                               : "Sign in again to keep syncing.")
+                    .font(TypeScale.caption)
+                    .foregroundStyle(palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Sign in") { model.signInAgain(account.email) }
+                    .buttonStyle(QuietTextButtonStyle(tint: palette.alert))
+                    .disabled(model.isSigningIn)
+            }
+            .padding(.horizontal, Space.ms)   // on the mailbox labels' line
+            .transition(.opacity)
         }
     }
 
@@ -159,6 +169,9 @@ struct SidebarView: View {
                 accountMark(email)
                 Text(title(email)).font(TypeScale.ui).foregroundStyle(palette.fg).lineLimit(1)
                 Spacer(minLength: Space.s)
+                if let email, accounts.first(where: { $0.email == email })?.needsReauth == true {
+                    Text("Signed out").font(TypeScale.caption).foregroundStyle(palette.alert)
+                }
                 if chosen { Image(systemName: "checkmark").font(.system(size: Glyph.small, weight: .semibold)).foregroundStyle(palette.muted) }
             }
             .padding(.horizontal, Space.s)

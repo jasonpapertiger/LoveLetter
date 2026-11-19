@@ -133,10 +133,16 @@ enum GoogleOAuth {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
             let error = try? JSONDecoder().decode(ErrorResponse.self, from: data)
-            if error?.error == "invalid_grant", let email { throw AuthError.signedOut(email) }
+            // Refreshing: a refused grant (expired, revoked, or a Testing-mode app's 7-day limit) or a 400/401
+            // means the account must sign in again. Never retried.
+            if let email, Self.meansSignedOut(status: status, error: error?.error) { throw AuthError.signedOut(email) }
             throw AuthError.badResponse(error?.error_description ?? error?.error ?? "HTTP \(status)")
         }
         return try JSONDecoder().decode(TokenResponse.self, from: data)
+    }
+
+    static func meansSignedOut(status: Int, error: String?) -> Bool {
+        error == "invalid_grant" || status == 400 || status == 401
     }
 
     static func formEncode(_ params: [String: String]) -> String {

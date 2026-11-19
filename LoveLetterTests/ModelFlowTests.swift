@@ -26,6 +26,25 @@ final class ModelFlowTests: XCTestCase {
         container = nil
     }
 
+    /// An expired sign-in is quiet: no alert, the account is marked "Signed out" (and isn't synced again), and its
+    /// other state stays. Another account isn't touched.
+    func testExpiredSignInMarksAccountQuietly() throws {
+        let context = container.mainContext
+        let work = MailAccount(email: "work@example.com")
+        work.nickname = "Work"
+        context.insert(work)
+        context.insert(MailAccount(email: "home@example.com"))
+        try context.save()
+
+        model.report("Couldn\u{2019}t refresh your mail", AuthError.signedOut("work@example.com"), retry: true)
+
+        XCTAssertNil(model.lastError, "no alert for an expired sign-in")
+        let accounts = try context.fetch(FetchDescriptor<MailAccount>())
+        XCTAssertEqual(accounts.first { $0.email == "work@example.com" }?.needsReauth, true)
+        XCTAssertEqual(accounts.first { $0.email == "work@example.com" }?.nickname, "Work", "settings are kept")
+        XCTAssertEqual(accounts.first { $0.email == "home@example.com" }?.needsReauth, false)
+    }
+
     private func key(_ id: String, _ account: String = DemoData.personal) -> String { MailThread.key(account, id) }
     private func thread(_ key: String) -> MailThread? {
         try? container.mainContext.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.key == key })).first

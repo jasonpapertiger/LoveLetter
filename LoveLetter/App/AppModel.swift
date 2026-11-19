@@ -33,6 +33,11 @@ final class AppModel {
 
     /// Records an error: a plain sentence for the person, the details for the console.
     func report(_ message: String, _ error: Error, retry: Bool = false) {
+        // A sign-in that expired isn't an alert: the account shows "Sign in again" quietly instead.
+        if case AuthError.signedOut(let email) = error {
+            setNeedsReauth(true, for: email)
+            return
+        }
         Self.errorLog.error("\(message, privacy: .public): \(String(describing: error), privacy: .public)")
         lastErrorRetry = retry
         lastError = message
@@ -122,7 +127,11 @@ final class AppModel {
 
     // MARK: - Accounts
 
-    func addAccount() {
+    /// Signs in again an account whose sign-in expired: the same Google flow, suggesting that address. Its cache,
+    /// settings, colour and nickname stay as they were; syncing picks up where it left off.
+    func signInAgain(_ email: String) { addAccount(loginHint: email) }
+
+    func addAccount(loginHint: String? = nil) {
         guard signInTask == nil else { return }
         isSigningIn = true
         signInTask = Task {
@@ -131,7 +140,7 @@ final class AppModel {
                 signInTask = nil
             }
             do {
-                let result = try await GoogleOAuth.signIn()
+                let result = try await GoogleOAuth.signIn(loginHint: loginHint)
                 try await TokenProvider.shared.store(result.tokens, for: result.email)
                 let email = result.email
                 if let existing = try context.fetch(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == email })).first {
@@ -241,7 +250,8 @@ final class AppModel {
         let target = selection ?? .unifiedInbox
         let accounts = (try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? []
 
-        let emails = accounts.map(\.email)
+        // Signed-out accounts wait for the person to sign in again: no retries, no alerts.
+        let emails = accounts.filter { !$0.needsReauth }.map(\.email)
         for email in emails where (target.accountEmail == nil || target.accountEmail == email) && !isHidden(email) {
             if DemoData.isDemo(email) { continue }
             do {

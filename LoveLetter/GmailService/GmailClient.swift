@@ -192,6 +192,8 @@ struct GmailClient: Sendable {
                 _ = try await tokens.accessToken(for: email, forceRefresh: true)
                 continue
             }
+            // Still refused with a fresh token: the sign-in itself is no good any more.
+            if status == 401 { throw AuthError.signedOut(email) }
             if (status == 429 || status >= 500) && attempt < 3 {
                 attempt += 1
                 try await Task.sleep(nanoseconds: UInt64(pow(2.0, Double(attempt)) * 500_000_000))

@@ -105,6 +105,44 @@ final class PaletteAuthTests: XCTestCase {
     }
 }
 
+extension PaletteAuthTests {
+    /// Google refuses the refresh (invalid_grant, as when a Testing-mode app's 7-day sign-in runs out): the account
+    /// is signed out once, and later calls fail at once without asking Google again, until it signs in again.
+    func testInvalidGrantSignsOutWithoutRetrying() async throws {
+        let calls = Counter()
+        let provider = TokenProvider(refresher: { _, email in
+            await calls.increment()
+            throw AuthError.signedOut(email)
+        }, usesKeychain: false)
+        try await provider.store(OAuthTokens(accessToken: "old", refreshToken: "r", expiresAt: .distantPast), for: "a@x.com")
+        try await provider.store(OAuthTokens(accessToken: "ok", refreshToken: "r2", expiresAt: .distantFuture), for: "b@x.com")
+        for _ in 0..<5 {
+            do { _ = try await provider.accessToken(for: "a@x.com"); XCTFail("should throw") } catch AuthError.signedOut {} catch {
+                XCTFail("expected signedOut, got \(error)")
+            }
+        }
+        let count = await calls.value
+        XCTAssertEqual(count, 1, "no retry loop: Google is asked once")
+        let signedOut = await provider.isSignedOut("a@x.com")
+        XCTAssertTrue(signedOut)
+        // Other accounts keep working.
+        let other = try await provider.accessToken(for: "b@x.com")
+        XCTAssertEqual(other, "ok")
+        // Signing in again clears it.
+        try await provider.store(OAuthTokens(accessToken: "new", refreshToken: "r3", expiresAt: .distantFuture), for: "a@x.com")
+        let back = try await provider.accessToken(for: "a@x.com")
+        XCTAssertEqual(back, "new")
+    }
+
+    func testRefreshResponsesThatMeanSignedOut() {
+        XCTAssertTrue(GoogleOAuth.meansSignedOut(status: 400, error: "invalid_grant"))
+        XCTAssertTrue(GoogleOAuth.meansSignedOut(status: 400, error: nil))
+        XCTAssertTrue(GoogleOAuth.meansSignedOut(status: 401, error: "unauthorized_client"))
+        XCTAssertFalse(GoogleOAuth.meansSignedOut(status: 500, error: nil))
+        XCTAssertFalse(GoogleOAuth.meansSignedOut(status: 503, error: "backend_error"))
+    }
+}
+
 actor Counter {
     private(set) var value = 0
     func increment() { value += 1 }
