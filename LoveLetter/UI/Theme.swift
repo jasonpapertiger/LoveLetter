@@ -736,6 +736,8 @@ enum Motion {
     /// An undone swipe comes back from this far off its side; a toast rises this far as it appears.
     static let swipeReturnDistance: CGFloat = 140
     static let toastRise: CGFloat = 8
+    /// A soft pulse (the drafting sparkle): one way, in seconds.
+    static let pulseDuration: Double = 0.9
 
     static func insertion(_ reduceMotion: Bool) -> AnyTransition {
         reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8))

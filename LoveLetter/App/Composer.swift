@@ -81,6 +81,9 @@ final class Composer: Identifiable {
                                  || !toText.trimmingCharacters(in: .whitespaces).isEmpty))
     }
 
+    /// Set with a body replaced by a drafted reply: the editor registers one undo step back to this.
+    var undoBodyOnNextLoad: RichText?
+
     /// Replaces the body from outside the editor; the editor reloads it.
     func replaceBody(_ body: RichText) {
         self.body = body

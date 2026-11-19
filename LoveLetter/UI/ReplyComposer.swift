@@ -154,7 +154,11 @@ struct ComposerView: View {
         }
     }
 
-    private func collapse() { withAnimation(Motion.flow(reduceMotion)) { model.collapseComposer() } }
+    private func collapse() {
+        // While a draft is being written, Esc stops it (keeping what's there) rather than closing the reply.
+        if model.replyDraftState == .drafting { return model.stopDraftingReply() }
+        withAnimation(Motion.flow(reduceMotion)) { model.collapseComposer() }
+    }
 
     /// New message: "From me@…", click to send from another account.
     private var fromLine: some View {
@@ -183,6 +187,7 @@ struct ComposerView: View {
                 .disabled(!composer.canSend)
                 .help("It\u{2019}s late. Schedule this for \(SendTime.describe(morning)) so it doesn\u{2019}t land in the night.")
             }
+            if model.canDraftReply { DraftReplyControl() }
             Spacer(minLength: 0)
             Button { pickAttachments() } label: {
                 ChromeIcon(systemName: "paperclip")
@@ -460,6 +465,14 @@ struct ComposerEditor: NSViewRepresentable {
             context.coordinator.composerId = composer.id
             context.coordinator.bodyVersion = composer.bodyVersion
             view.textStorage?.setAttributedString(Theme.composerText(composer.body, size: bodySize, palette: palette))
+            // A drafted reply arrives as one undo step (⌘Z puts the body back as it was).
+            if let previous = composer.undoBodyOnNextLoad {
+                composer.undoBodyOnNextLoad = nil
+                view.undoManager?.registerUndo(withTarget: composer) { target in
+                    MainActor.assumeIsolated { target.replaceBody(previous) }
+                }
+                view.undoManager?.setActionName("Draft Reply")
+            }
             // A fresh body with a signature: write above it.
             if composer.body.isBlank { view.setSelectedRange(NSRange(location: 0, length: 0)) }
             view.editGeneration += 1
@@ -1005,5 +1018,51 @@ struct FoldPill: View {
         .animation(Motion.hover, value: expanded)
         .help(expanded ? "Hide" : "Show more")
         .accessibilityLabel(expanded ? "Hide" : "Show more")
+    }
+}
+
+/// "Draft reply": a quiet text button with a small sparkle. While it writes, the sparkle softly pulses and it reads
+/// "Drafting…" (click or Esc stops). If the reply already had words: "Replace · Add below · Cancel".
+struct DraftReplyControl: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+
+    var body: some View {
+        Group {
+            switch model.replyDraftState {
+            case .choosing:
+                HStack(spacing: Space.sm) {
+                    Button("Replace") { withAnimation(Motion.gentle(reduceMotion)) { model.applyHeldDraft(addBelow: false) } }
+                        .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                    Text("\u{00B7}").foregroundStyle(palette.muted)
+                    Button("Add below") { withAnimation(Motion.gentle(reduceMotion)) { model.applyHeldDraft(addBelow: true) } }
+                        .buttonStyle(QuietTextButtonStyle(emphasized: true))
+                    Text("\u{00B7}").foregroundStyle(palette.muted)
+                    Button("Cancel") { withAnimation(Motion.gentle(reduceMotion)) { model.dismissHeldDraft() } }
+                        .buttonStyle(QuietTextButtonStyle())
+                }
+                .font(TypeScale.ui)
+            default:
+                let drafting = model.replyDraftState == .drafting
+                Button {
+                    withAnimation(Motion.gentle(reduceMotion)) { drafting ? model.stopDraftingReply() : model.draftReply() }
+                } label: {
+                    HStack(spacing: Space.sm) {
+                        ChromeIcon(systemName: "sparkles")
+                            .opacity(drafting && pulse ? Tone.disabled : 1)
+                        Text(drafting ? "Drafting\u{2026}" : "Draft reply")
+                    }
+                }
+                .buttonStyle(QuietTextButtonStyle())
+                .help(drafting ? "Stop (Esc)" : "Write a draft of the reply, on this Mac with Apple Intelligence")
+                .onChange(of: drafting, initial: true) { _, on in
+                    guard on, !reduceMotion else { pulse = false; return }
+                    withAnimation(.easeInOut(duration: Motion.pulseDuration).repeatForever(autoreverses: true)) { pulse = true }
+                }
+            }
+        }
+        .transition(.opacity)
     }
 }

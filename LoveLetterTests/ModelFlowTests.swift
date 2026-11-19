@@ -944,6 +944,63 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(headings, ["2": "Yesterday", "3": "August"], "no heading over today's first group; one per group")
     }
 
+    struct FakeDrafter: ReplyDrafting {
+        var isAvailable = true
+        var words = ["Thanks, ", "Thanks, Friday ", "Thanks, Friday at [time] works.\n\nJason"]
+        func draft(_ request: ReplyDraftRequest) -> AsyncThrowingStream<String, Error> {
+            AsyncThrowingStream { continuation in
+                Task {
+                    for chunk in words { try? await Task.sleep(for: .milliseconds(20)); continuation.yield(chunk) }
+                    continuation.finish()
+                }
+            }
+        }
+    }
+
+    func testDraftReplyFillsAnEmptyReply() async throws {
+        model.replyDrafter = FakeDrafter()
+        model.showThread(key("demo-1"))
+        model.startComposer(.reply)
+        XCTAssertTrue(model.canDraftReply)
+        model.draftReply()
+        XCTAssertEqual(model.replyDraftState, .drafting)
+        await wait(300)
+        XCTAssertEqual(model.replyDraftState, .idle)
+        let body = try XCTUnwrap(model.composer?.body.plainText)
+        XCTAssertTrue(body.hasPrefix("Thanks, Friday at [time] works."), "the draft, unknowns as placeholders")
+        XCTAssertNotNil(model.composer?.undoBodyOnNextLoad, "one undo step back to the empty reply")
+    }
+
+    func testDraftReplyAsksWhenThereAreWordsAlready() async throws {
+        model.replyDrafter = FakeDrafter()
+        model.showThread(key("demo-1"))
+        model.startComposer(.reply)
+        model.setComposerBody(RichText(runs: [.init(text: "See you then.")]))
+        model.draftReply()
+        await wait(300)
+        XCTAssertEqual(model.replyDraftState, .choosing, "Replace or Add below")
+        XCTAssertEqual(model.composer?.body.plainText, "See you then.", "nothing changes until you choose")
+        model.applyHeldDraft(addBelow: true)
+        let body = try XCTUnwrap(model.composer?.body.plainText)
+        XCTAssertTrue(body.hasPrefix("See you then.\n\nThanks, Friday"), body)
+        XCTAssertEqual(model.replyDraftState, .idle)
+    }
+
+    func testDraftReplyIsHiddenWithoutTheModel() {
+        model.replyDrafter = FakeDrafter(isAvailable: false)
+        model.showThread(key("demo-1"))
+        model.startComposer(.reply)
+        XCTAssertFalse(model.canDraftReply)
+    }
+
+    func testDraftReplyPromptIsTrimmedAndSigned() {
+        let long = String(repeating: "word ", count: 600)
+        let request = ReplyDraftRequest(messages: [.init(from: "Theo", date: Date(), text: long)], signOff: "Jason")
+        XCTAssertLessThan(request.prompt.count, ReplyDraftRequest.messageChars + 200, "each message trimmed")
+        XCTAssertTrue(request.instructions.contains("Jason"))
+        XCTAssertTrue(request.instructions.contains("placeholder"), "no invented facts")
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)

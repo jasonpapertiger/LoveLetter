@@ -1753,6 +1753,107 @@ final class AppModel {
         if !LaunchMode.current.inMemory { UserDefaults.standard.set(accountColorChoices, forKey: "AccountColors") }
     }
 
+    // MARK: - Drafting a reply
+
+    /// "Draft reply": idle, writing (streamed into the editor, or held while you choose), or waiting for
+    /// Replace / Add below when the reply already has words.
+    enum ReplyDraftState: Equatable { case idle, drafting, choosing }
+    private(set) var replyDraftState: ReplyDraftState = .idle
+    @ObservationIgnored var replyDrafter: ReplyDrafting = AppleReplyDrafter()
+    @ObservationIgnored private var replyDraftTask: Task<Void, Never>?
+    @ObservationIgnored private var heldDraft = ""
+
+    /// The button shows for a reply or forward in a conversation, when Apple's model can run here.
+    var canDraftReply: Bool {
+        guard let composer, !composer.isNewMessage, openThread?.key == composer.threadKey else { return false }
+        return replyDrafter.isAvailable
+    }
+
+    /// Writes a draft from the conversation: into an empty reply as it comes, or held for Replace / Add below.
+    func draftReply() {
+        guard replyDraftState == .idle, let composer, let open = openThread, open.key == composer.threadKey else { return }
+        composer.syncBody()
+        let request = replyDraftRequest(open, account: composer.accountEmail)
+        let before = composer.body
+        let streamsIn = !composer.hasBodyText
+        replyDraftState = .drafting
+        heldDraft = ""
+        replyDraftTask = Task {
+            var text = ""
+            do {
+                for try await partial in replyDrafter.draft(request) {
+                    guard !Task.isCancelled, self.composer === composer else { break }
+                    text = partial
+                    if streamsIn { composer.replaceBody(Self.body(draft: text, keeping: before, addBelow: false)) }
+                }
+            } catch {
+                report("Couldn\u{2019}t draft a reply", error, retry: false)
+            }
+            guard self.composer === composer else { replyDraftState = .idle; return }
+            let draft = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if streamsIn {
+                // The finished draft as one undoable step from the empty reply.
+                if !draft.isEmpty {
+                    composer.undoBodyOnNextLoad = before
+                    composer.replaceBody(Self.body(draft: draft, keeping: before, addBelow: false))
+                } else {
+                    composer.replaceBody(before)
+                }
+                replyDraftState = .idle
+                composerDidChange()
+            } else if draft.isEmpty || Task.isCancelled {
+                replyDraftState = .idle
+            } else {
+                heldDraft = draft
+                replyDraftState = .choosing
+            }
+        }
+    }
+
+    /// Esc or a second click while it writes: keeps what's there so far.
+    func stopDraftingReply() {
+        replyDraftTask?.cancel()
+        replyDraftTask = nil
+        if replyDraftState == .choosing { replyDraftState = .idle }
+    }
+
+    /// The reply had words: put the draft in their place, or under them. Undoable as one step.
+    func applyHeldDraft(addBelow: Bool) {
+        guard replyDraftState == .choosing, let composer else { return }
+        composer.syncBody()
+        composer.undoBodyOnNextLoad = composer.body
+        composer.replaceBody(Self.body(draft: heldDraft, keeping: composer.body, addBelow: addBelow))
+        heldDraft = ""
+        replyDraftState = .idle
+        composerDidChange()
+    }
+
+    func dismissHeldDraft() { heldDraft = ""; replyDraftState = .idle }
+
+    /// The draft's words, keeping the signature (quiet runs) at the end; below the words already there if asked.
+    static func body(draft: String, keeping current: RichText, addBelow: Bool) -> RichText {
+        let signature = current.runs.filter(\.quiet)
+        var runs: [RichText.Run] = []
+        if addBelow {
+            let written = current.runs.filter { !$0.quiet }
+            runs += written
+            if !RichText(runs: written).isBlank { runs.append(.init(text: "\n\n")) }
+        }
+        runs.append(.init(text: draft))
+        return RichText(runs: runs + signature)
+    }
+
+    /// The latest few messages (trimmed) and the name to sign with.
+    private func replyDraftRequest(_ open: OpenThread, account: String) -> ReplyDraftRequest {
+        let messages = open.messages.filter { !$0.isDraft }.suffix(ReplyDraftRequest.messageLimit).map { message in
+            ReplyDraftRequest.Message(from: message.isFromMe ? "Me" : message.fromDetail.displayName, date: message.date,
+                                      text: message.paragraphs.joined(separator: "\n\n"))
+        }
+        let name = (try? context.fetch(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == account })).first?.displayName) ?? ""
+        let first = name.split(separator: " ").first.map(String.init) ?? ""
+        return ReplyDraftRequest(messages: Array(messages), signOff: first.isEmpty ? "me" : first)
+    }
+
     // MARK: - Unread count
 
     /// Unread conversations in the Inbox (Gmail's own count, kept current locally as mail is read or archived):
@@ -1796,7 +1897,11 @@ final class AppModel {
     @ObservationIgnored var pitchModelAllowed = !LaunchMode.current.inMemory
 
     /// Tests: stop sorting before the store closes.
-    func stopBackgroundWork() { pitchTask?.cancel(); pitchTask = nil }
+    func stopBackgroundWork() {
+        pitchTask?.cancel(); pitchTask = nil
+        draftSaveTask?.cancel(); draftSaveTask = nil
+        replyDraftTask?.cancel(); replyDraftTask = nil
+    }
 
     /// Inbox or Pitches is open, and Pitches is on: the list's top shows the two as tabs.
     var showsInboxTabs: Bool {
