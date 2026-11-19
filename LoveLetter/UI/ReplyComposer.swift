@@ -178,10 +178,21 @@ struct ComposerView: View {
             .help("Send from another account")
     }
 
-    /// One group at the lower left, on one line: the tools (attach, send later, Draft reply), a pale divider, then
+    /// One group at the lower right, on one line: the tools (attach, send later, Draft reply), a pale divider, then
     /// Discard and Send. The same in a new message, a reply and a forward.
     private var footer: some View {
         HStack(spacing: Theme.composerFooterSpacing) {
+            Spacer(minLength: Space.none)
+            // Late at night or early in the morning: offer to let it land at a kinder hour.
+            if SendTime.isQuietHours(Date()) {
+                let morning = SendTime.nextMorning(after: Date())
+                Button("Send at \(morning.formatted(date: .omitted, time: .shortened))?") {
+                    withAnimation(Motion.flow(reduceMotion)) { model.scheduleComposer(at: morning) }
+                }
+                .buttonStyle(QuietTextButtonStyle())
+                .disabled(!composer.canSend)
+                .help("It\u{2019}s late. Schedule this for \(SendTime.describe(morning)) so it doesn\u{2019}t land in the night.")
+            }
             HStack(spacing: Theme.composerToolSpacing) {
                 Button { pickAttachments() } label: {
                     ChromeIcon(systemName: "paperclip")
@@ -215,17 +226,6 @@ struct ComposerView: View {
                     .font(Theme.caption)
                     .foregroundStyle(palette.muted)
             }
-            // Late at night or early in the morning: offer to let it land at a kinder hour.
-            if SendTime.isQuietHours(Date()) {
-                let morning = SendTime.nextMorning(after: Date())
-                Button("Send at \(morning.formatted(date: .omitted, time: .shortened))?") {
-                    withAnimation(Motion.flow(reduceMotion)) { model.scheduleComposer(at: morning) }
-                }
-                .buttonStyle(QuietTextButtonStyle())
-                .disabled(!composer.canSend)
-                .help("It\u{2019}s late. Schedule this for \(SendTime.describe(morning)) so it doesn\u{2019}t land in the night.")
-            }
-            Spacer(minLength: Space.none)
         }
     }
 

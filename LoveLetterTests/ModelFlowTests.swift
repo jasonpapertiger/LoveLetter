@@ -26,6 +26,16 @@ final class ModelFlowTests: XCTestCase {
         container = nil
     }
 
+    /// All accounts (two or more): rows and open emails say whose they are; one account's view doesn't.
+    func testAccountMarksOnlyInAllAccounts() {
+        model.select(.unifiedInbox)
+        XCTAssertGreaterThan(model.visibleAccountEmails.count, 1)
+        XCTAssertTrue(model.showsAccountMarks)
+        let account = model.visibleAccountEmails[0]
+        model.select(.account(email: account, labelId: "INBOX"))
+        XCTAssertFalse(model.showsAccountMarks)
+    }
+
     /// An expired sign-in is quiet: no alert, the account is marked "Signed out" (and isn't synced again), and its
     /// other state stays. Another account isn't touched.
     func testExpiredSignInMarksAccountQuietly() throws {

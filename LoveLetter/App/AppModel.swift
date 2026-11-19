@@ -1112,6 +1112,16 @@ final class AppModel {
     /// The list row under the pointer (not observed: only read when a key is pressed).
     @ObservationIgnored private(set) var hoveredListKey: String?
 
+    /// All accounts view with more than one account: rows and open emails say which account they're in.
+    var showsAccountMarks: Bool {
+        selection?.accountEmail == nil && visibleAccountEmails.count > 1
+    }
+
+    /// The open conversation's account.
+    var openThreadAccount: String? {
+        openThread.flatMap { cachedThread($0.key)?.accountEmail }
+    }
+
     func reportListHover(_ key: String, _ inside: Bool) {
         if inside { hoveredListKey = key } else if hoveredListKey == key { hoveredListKey = nil }
         if inside { prefetch(key) }

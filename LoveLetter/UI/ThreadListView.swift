@@ -1006,15 +1006,27 @@ struct UnreadDot: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
 
+    /// Unread: the account's colour, filled. In All accounts (two or more), a read row keeps a thin ring of it, so
+    /// every row says whose it is; elsewhere a read row shows nothing. Ring and dot morph into each other.
     var body: some View {
-        Circle()
-            .fill(Theme.accountColor(model.accountColorIndex(account), dark: palette.colorScheme == .dark))
-            .frame(width: Theme.unreadDotSize, height: Theme.unreadDotSize)
-            .scaleEffect(unread ? 1 : Dot.collapsedScale)
-            .opacity(unread ? 1 : 0)
-            .accessibilityHidden(!unread)
-            .accessibilityLabel("New")
-            .allowsHitTesting(false)
+        let color = Theme.accountColor(model.accountColorIndex(account), dark: palette.colorScheme == .dark)
+        let ring = !unread && model.showsAccountMarks
+        ZStack {
+            Circle()
+                .strokeBorder(color.opacity(Tone.accountRing), lineWidth: Line.accountRing)
+                .opacity(ring ? 1 : 0)
+            Circle()
+                .fill(color)
+                .scaleEffect(unread ? 1 : Dot.collapsedScale)
+                .opacity(unread ? 1 : 0)
+        }
+        .frame(width: Theme.unreadDotSize, height: Theme.unreadDotSize)
+        .animation(Motion.gentle(), value: unread)
+        .animation(Motion.gentle(), value: ring)
+        .contentShape(Circle())
+        .help(unread || ring ? model.accountTitle(account) : "")
+        .accessibilityHidden(!(unread || ring))
+        .accessibilityLabel(unread ? "New, \(model.accountTitle(account))" : model.accountTitle(account))
     }
 }
 
