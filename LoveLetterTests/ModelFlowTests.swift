@@ -37,14 +37,19 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(model.selection, .unifiedInbox)
     }
 
-    /// All accounts (two or more): rows and open emails say whose they are; one account's view doesn't.
-    func testAccountMarksOnlyInAllAccounts() {
-        model.select(.unifiedInbox)
-        XCTAssertGreaterThan(model.visibleAccountEmails.count, 1)
-        XCTAssertTrue(model.showsAccountMarks)
-        let account = model.visibleAccountEmails[0]
-        model.select(.account(email: account, labelId: "INBOX"))
-        XCTAssertFalse(model.showsAccountMarks)
+    /// One account at a time: the picker shows the first account to start; its numbers are the Inbox's new mail,
+    /// or (a setting) every conversation in its Inbox, pitches aside either way.
+    func testAccountCounts() throws {
+        let account = try XCTUnwrap(model.sidebarScope)
+        XCTAssertEqual(account, model.visibleAccountEmails.first)
+        let labels = try container.mainContext.fetch(FetchDescriptor<MailLabel>())
+        let unread = model.accountCount(labels, account: account)
+        XCTAssertEqual(unread, model.inboxUnreadShown(labels, account: account))
+        model.setAccountCountStyle(.total)
+        let total = model.accountCount(labels, account: account)
+        XCTAssertGreaterThanOrEqual(total, unread)
+        XCTAssertGreaterThan(total, 0)
+        model.setAccountCountStyle(.unread)
     }
 
     /// An expired sign-in is quiet: no alert, the account is marked "Signed out" (and isn't synced again), and its
@@ -320,7 +325,7 @@ final class ModelFlowTests: XCTestCase {
     /// The real window and a real key press: hover a row (nothing open, nothing selected), press ⌘!, the menu opens
     /// for that row. Then the same with Gmail's "!".
     func testCommandBangOnAHoveredRowOpensTheMenuInTheWindow() async throws {
-        let host = NSHostingView(rootView: MailView().environment(model))
+        let host = NSHostingView(rootView: MailView().environment(model).modelContainer(container))
         host.frame = NSRect(x: 0, y: 0, width: 1100, height: 700)
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = host
@@ -418,7 +423,7 @@ final class ModelFlowTests: XCTestCase {
     /// The Subject placeholder sits on the same line as typed text, inside the field, focused or not (AppKit's own
     /// placeholder drew a third of a line high in Source Serif: clipped at the top once focused).
     func testSubjectPlaceholderIsNotClipped() throws {
-        let host = NSHostingView(rootView: MailView().environment(model))
+        let host = NSHostingView(rootView: MailView().environment(model).modelContainer(container))
         host.frame = NSRect(x: 0, y: 0, width: 1100, height: 760)
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = host
@@ -802,15 +807,14 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(model.accountTitle(DemoData.work), DemoData.work)
     }
 
-    /// The new-mail dot's centre sits halfway between the card's left edge (or, in All accounts, the account pill's
-    /// right side) and the avatar's, on the avatar's middle. The pill and the dot are 4pt apart, as are dot and avatar.
+    /// The new-mail dot's centre sits halfway between the card's left edge and the avatar's, on the avatar's middle.
     func testUnreadDotSitsHalfwayToTheAvatar() throws {
         let thread = try XCTUnwrap(self.thread(key("demo-25")))
         XCTAssertTrue(thread.isUnread)
         model.setShowsAvatars(true)   // not this Mac's own setting
-        for allAccounts in [false, true] {
-            model.select(allAccounts ? .unifiedInbox : .account(email: thread.accountEmail, labelId: "INBOX"))
-            XCTAssertEqual(model.showsAccountMarks, allAccounts)
+        let allAccounts = false
+        do {
+            model.select(.account(email: thread.accountEmail, labelId: "INBOX"))
             let card = ThreadRow(thread: thread, isSelected: false, swipe: SwipeController(), flat: false) {}
                 .frame(width: 360)
                 .padding(40)
@@ -878,17 +882,18 @@ final class ModelFlowTests: XCTestCase {
     }
 
     func testSidebarAccountPickerKeepsTheMailbox() {
-        XCTAssertNil(model.sidebarScope, "two accounts: All accounts to start")
-        model.select(.unified(labelId: "SENT"))
+        XCTAssertEqual(model.sidebarScope, model.visibleAccountEmails.first, "always one account (no combined view)")
+        model.select(.account(email: DemoData.personal, labelId: "SENT"))
         model.chooseSidebarAccount(DemoData.work)
         XCTAssertEqual(model.selection, .account(email: DemoData.work, labelId: "SENT"), "the same mailbox, in Work")
-        model.chooseSidebarAccount(nil)
-        XCTAssertEqual(model.selection, .unified(labelId: "SENT"))
-        model.setHidden(true, for: DemoData.personal)       // one account left: no picker, that account
-        XCTAssertEqual(model.sidebarScope, DemoData.work)
+        model.setHidden(true, for: DemoData.work)       // the shown account hidden: the other one
+        XCTAssertEqual(model.sidebarScope, DemoData.personal)
         model.fitSelectionToSidebar()
-        XCTAssertEqual(model.selection?.accountEmail, DemoData.work)
-        model.setHidden(false, for: DemoData.personal)
+        XCTAssertEqual(model.selection?.accountEmail, DemoData.personal)
+        model.select(.unifiedInbox)
+        model.fitSelectionToSidebar()
+        XCTAssertEqual(model.selection, .account(email: DemoData.personal, labelId: "INBOX"), "never the combined Inbox")
+        model.setHidden(false, for: DemoData.work)
         XCTAssertFalse(model.sidebarMoreOpen)
         model.toggleSidebarMore()
         XCTAssertTrue(model.sidebarMoreOpen, "More remembers being open")
@@ -905,7 +910,7 @@ final class ModelFlowTests: XCTestCase {
         model.layout = layout
         if model.isSidebarCollapsed { model.toggleSidebar() }   // the gear lives in the sidebar
         LayoutProbe.frames = [:]
-        let host = NSHostingView(rootView: MailView().environment(model))
+        let host = NSHostingView(rootView: MailView().environment(model).modelContainer(container))
         host.frame = NSRect(x: 0, y: 0, width: 1100, height: 720)
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
@@ -983,7 +988,7 @@ final class ModelFlowTests: XCTestCase {
         for layout in [AppModel.Layout.sideBySide, .list] {
             model.layout = layout
             LayoutProbe.frames = [:]
-            model.select(.unifiedInbox)
+            model.chooseSidebarAccount(DemoData.work)   // the thread's account is the one shown
             if layout == .sideBySide { model.showThread(key("demo-19", DemoData.work)) }   // one message: its avatar is the content's top
             let host = NSHostingView(rootView: MailView().environment(model).modelContainer(container))
             host.frame = NSRect(x: 0, y: 0, width: 1200, height: 760)

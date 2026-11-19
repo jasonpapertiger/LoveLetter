@@ -31,6 +31,7 @@ final class SyncEngine {
                 if cached.name != name { cached.name = name }
                 let unread = label.threadsUnread ?? cached.unreadCount
                 if cached.unreadCount != unread { cached.unreadCount = unread }
+                if let total = label.threadsTotal, cached.totalCount != total { cached.totalCount = total }
             } else {
                 context.insert(MailLabel(accountEmail: email, labelId: label.id, name: name,
                                          isSystem: label.type == "system", unreadCount: label.threadsUnread ?? 0))

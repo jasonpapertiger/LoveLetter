@@ -124,6 +124,8 @@ final class AppModel {
         startScheduleClock()
         ensureArchiveMailboxes()
         refreshHiddenAccounts()
+        // One account at a time: start in the shown account's Inbox.
+        if sidebarScope != nil { selection = scopeInbox }
         refreshPitchKeys()
         sortPitches()
         // An archive/spam/delete still in its undo window when the app quit goes to Gmail now.
@@ -203,7 +205,7 @@ final class AppModel {
         account.isHidden = hidden
         try? context.save()
         refreshHiddenAccounts()
-        if hidden, selection?.accountEmail == email { select(.unifiedInbox) }
+        if hidden, selection?.accountEmail == email { select(scopeInbox) }
         if hidden, let key = openThread?.key, cachedThread(key)?.accountEmail == email { closeThread() }
         if !hidden { Task { await refresh() } }
     }
@@ -217,7 +219,7 @@ final class AppModel {
                 try context.delete(model: MailAccount.self, where: #Predicate { $0.email == email })
                 try context.save()
                 accountOrderMemo = nil
-                if selection?.accountEmail == email { selection = .unifiedInbox }
+                if selection?.accountEmail == email { selection = scopeInbox }
             } catch {
                 lastError = error.localizedDescription
             }
@@ -346,19 +348,49 @@ final class AppModel {
 
     // MARK: Sidebar account picker
 
-    /// The account the sidebar shows (nil: All accounts), remembered.
+    /// The account the sidebar shows, remembered (one account at a time: there's no combined view).
     private(set) var sidebarAccount: String? = LaunchMode.current.inMemory ? nil
         : UserDefaults.standard.string(forKey: "SidebarAccount")
 
     /// The accounts the picker offers (not hidden), oldest first.
     var visibleAccountEmails: [String] { accountsInOrder().visible }
 
-    /// What the sidebar really shows: the one account when there's only one, else the picker's choice.
+    /// The account the sidebar shows: the picker's choice, else the first account (nil only with no accounts).
     var sidebarScope: String? {
         let visible = visibleAccountEmails
-        if visible.count == 1 { return visible[0] }
         if let chosen = sidebarAccount, visible.contains(chosen) { return chosen }
-        return nil
+        return visible.first
+    }
+
+    /// The shown account's Inbox (with no accounts, the empty combined one).
+    var scopeInbox: Mailbox { sidebarScope.map { .account(email: $0, labelId: "INBOX") } ?? .unifiedInbox }
+
+    /// What the picker's counts show beside each account.
+    enum AccountCountStyle: String, CaseIterable { case unread, total }
+    private(set) var accountCountStyle = LaunchMode.current.inMemory ? AccountCountStyle.unread
+        : AccountCountStyle(rawValue: UserDefaults.standard.string(forKey: "AccountCounts") ?? "") ?? .unread
+
+    func setAccountCountStyle(_ style: AccountCountStyle) {
+        accountCountStyle = style
+        if !LaunchMode.current.inMemory { UserDefaults.standard.set(style.rawValue, forKey: "AccountCounts") }
+    }
+
+    /// The picker's number for an account: its Inbox's new mail, or every conversation in its Inbox (pitches
+    /// aside either way).
+    func accountCount(_ labels: [MailLabel], account: String) -> Int {
+        switch accountCountStyle {
+        case .unread: return inboxUnreadShown(labels, account: account)
+        case .total:
+            let pitches = sortsPitches ? pitchKeys.filter { $0.hasPrefix(account + "|") }.count : 0
+            if DemoData.isDemo(account) || !labels.contains(where: { $0.accountEmail == account && $0.labelId == "INBOX" && $0.totalCount > 0 }) {
+                let token = MailThread.token("INBOX")
+                let local = (try? context.fetchCount(FetchDescriptor<MailThread>(
+                    predicate: #Predicate { $0.accountEmail == account && $0.labelTokens.contains(token) }))) ?? 0
+                return max(0, local - pitches)
+            }
+            let total = labels.first { $0.accountEmail == account && $0.labelId == "INBOX" }?.totalCount ?? 0
+            return max(0, total - pitches)
+        }
     }
 
     /// Picks the account (nil: all) and keeps the same mailbox open in it (Inbox if it has no such mailbox).
@@ -1115,16 +1147,6 @@ final class AppModel {
 
     /// The list row under the pointer (not observed: only read when a key is pressed).
     @ObservationIgnored private(set) var hoveredListKey: String?
-
-    /// All accounts view with more than one account: rows and open emails say which account they're in.
-    var showsAccountMarks: Bool {
-        selection?.accountEmail == nil && visibleAccountEmails.count > 1
-    }
-
-    /// The open conversation's account.
-    var openThreadAccount: String? {
-        openThread.flatMap { cachedThread($0.key)?.accountEmail }
-    }
 
     func reportListHover(_ key: String, _ inside: Bool) {
         if inside { hoveredListKey = key } else if hoveredListKey == key { hoveredListKey = nil }
@@ -2077,7 +2099,7 @@ final class AppModel {
         sortsPitches = on
         if !LaunchMode.current.inMemory { UserDefaults.standard.set(on, forKey: "SortsPitches") }
         if on { sortPitches() }
-        if !on, selection?.labelId == LabelCatalog.pitches { select(.unifiedInbox) }
+        if !on, selection?.labelId == LabelCatalog.pitches { select(scopeInbox) }
     }
 
     @ObservationIgnored private var pitchBook = PitchBook.load()
@@ -2306,7 +2328,7 @@ final class AppModel {
             ensureArchiveMailboxes()
         } else {
             if let key = selectedThreadKey, DemoData.accountEmails.contains(where: { key.hasPrefix($0) }) { closeThread() }
-            if let email = selection?.accountEmail, DemoData.isDemo(email) { selection = .unifiedInbox }
+            if let email = selection?.accountEmail, DemoData.isDemo(email) { selection = scopeInbox }
             DemoData.remove(context)
         }
         dataVersion += 1

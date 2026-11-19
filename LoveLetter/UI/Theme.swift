@@ -646,19 +646,11 @@ enum Theme {
     static let dropTargetOutset: CGFloat = Space.ms
     /// The rule for its place: centred halfway between the card's (or row's) left edge and the avatar's left
     /// edge, which sits `contentInset` in. As an offset from the content's leading edge, for the dot's leading.
-    /// Where the new-mail dot goes, from the content's leading edge: centred between the row's edge (or, in All
-    /// accounts, the account pill's right side) and the content (avatar, or sender when avatars are off).
-    static func unreadDotOffset(contentInset: CGFloat, pill: Bool = false) -> CGFloat {
-        let left = pill ? accountPillInset + accountPillWidth : 0
-        return (left + contentInset) / 2 - contentInset - unreadDotSize / 2
+    /// Where the new-mail dot goes, from the content's leading edge: centred between the row's edge and the
+    /// content (the avatar, or the sender when avatars are off).
+    static func unreadDotOffset(contentInset: CGFloat) -> CGFloat {
+        -(contentInset / 2) - unreadDotSize / 2
     }
-
-    /// All accounts: a thin rounded pill in the account's colour at each row's left, inside its edge.
-    static let accountPillWidth: CGFloat = 3
-    static let accountPillInset: CGFloat = Space.xs
-    /// The extra room rows take in All accounts so pill, dot and avatar sit evenly (4pt apart): cards move their
-    /// content in; List rows grow into the list's margin (their text stays on the headings' line).
-    static func accountPillRoom(flat: Bool) -> CGFloat { flat ? Space.s : Space.xs }
     /// Settings › Accounts: the colour dot's size and the indent everything under the address shares, the rhythm
     /// inside an account and the space between accounts, the swatch box and gap, and a text field's own inset.
     static let accountDotSize: CGFloat = unreadDotSize   // Dot.mark: the same mark as the new-mail dot

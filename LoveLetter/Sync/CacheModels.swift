@@ -34,6 +34,8 @@ final class MailLabel {
     var name: String
     var isSystem: Bool
     var unreadCount: Int
+    /// Conversations in it, from Gmail (the Inbox's only).
+    var totalCount: Int = 0
 
     init(accountEmail: String, labelId: String, name: String, isSystem: Bool, unreadCount: Int) {
         self.key = MailLabel.key(accountEmail, labelId)

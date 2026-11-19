@@ -446,6 +446,29 @@ struct LayoutSettings: View {
                 withAnimation(Motion.gentle(reduceMotion)) { model.setShowsDockBadge(!model.showsDockBadge) }
             }
             .padding(.top, Space.ms)
+            Text("Account counts").font(TypeScale.uiMedium).foregroundStyle(palette.fg)
+                .padding(.top, Space.x3l)
+                .padding(.bottom, Space.s)
+            HStack(spacing: Space.sm) {
+                ForEach(AppModel.AccountCountStyle.allCases, id: \.self) { style in
+                    let selected = model.accountCountStyle == style
+                    Button(style == .unread ? "Unread" : "Inbox total") {
+                        withAnimation(Motion.gentle(reduceMotion)) { model.setAccountCountStyle(style) }
+                    }
+                    .buttonStyle(.plain)
+                    .font(TypeScale.ui)
+                    .foregroundStyle(selected ? palette.fg : palette.muted)
+                    .padding(.horizontal, Space.ms)
+                    .frame(height: Control.height)
+                    .background(Capsule().fill(selected ? palette.cardSelected : .clear))
+                    .contentShape(Capsule())
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            Text("The number beside each account in the picker. Pitches aren\u{2019}t counted.")
+                .font(TypeScale.caption)
+                .foregroundStyle(palette.muted)
+                .padding(.top, Space.xs)
         }
     }
 

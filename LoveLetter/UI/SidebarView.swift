@@ -25,7 +25,7 @@ struct SidebarView: View {
                 VStack(alignment: .leading, spacing: Space.hair) {
                     mailboxRows(items)
                 }
-                .id(model.sidebarScope ?? "all")
+                .id(model.sidebarScope ?? "")
                 .transition(.opacity)
             }
             .animation(Motion.gentle(reduceMotion), value: model.sidebarScope)
@@ -43,6 +43,9 @@ struct SidebarView: View {
             .padding(.top, Space.s)
             .padding(.bottom, Theme.gearCornerInset)
         }
+        // The column's full width whatever it holds (the gear keeps its corner even with nothing listed).
+        // The column's full width whatever it holds (the gear keeps its corner even with nothing listed).
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.bg)
         .overlay(alignment: .topLeading) { pickerMenu }
         .onChange(of: visibleAccounts.map(\.email), initial: true) { model.fitSelectionToSidebar() }
@@ -56,13 +59,18 @@ struct SidebarView: View {
     private var accountHeader: some View {
         if !visibleAccounts.isEmpty {
             Button { withAnimation(Motion.flow(reduceMotion)) { pickerOpen.toggle() } } label: {
-                // As sketched: the up/down chevron first, then the account's name.
+                // The up/down chevron, the account's colour, then its name.
                 HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                     // Centred on the name's middle, so the row's baseline is the name's (the header band's line).
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: Glyph.mini, weight: .semibold))
                         .foregroundStyle(palette.muted)
                         .alignmentGuide(.firstTextBaseline) { $0.height / 2 + SenderAvatar.nameOpticalMiddle }
+                    if let scope = model.sidebarScope {
+                        accountMark(scope)
+                            .alignmentGuide(.firstTextBaseline) { $0.height / 2 + SenderAvatar.nameOpticalMiddle }
+                            .transition(.opacity)
+                    }
                     Text(title(model.sidebarScope)).font(TypeScale.ui).foregroundStyle(palette.fg).lineLimit(1)
                         #if DEBUG
                         .modifier(LayoutProbe.BaselineLogger(name: "baseline-picker"))
@@ -86,10 +94,9 @@ struct SidebarView: View {
     /// account (its mail, colour, nickname, settings) stays as it was.
     @ViewBuilder
     private var reauthLine: some View {
-        if let account = visibleAccounts.first(where: { $0.needsReauth && (model.sidebarScope == nil || $0.email == model.sidebarScope) }) {
+        if let account = visibleAccounts.first(where: { $0.needsReauth && $0.email == model.sidebarScope }) {
             VStack(alignment: .leading, spacing: Space.xs) {
-                Text(model.sidebarScope == nil ? "Sign in to \(title(account.email)) again to keep it syncing."
-                                               : "Sign in again to keep syncing.")
+                Text("Sign in again to keep syncing.")
                     .font(TypeScale.caption)
                     .foregroundStyle(palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -102,20 +109,16 @@ struct SidebarView: View {
         }
     }
 
-    /// The account's colour dot, or for All accounts a quiet ring.
-    @ViewBuilder
-    private func accountMark(_ email: String?) -> some View {
-        if let email {
-            Circle().fill(Theme.accountColor(model.accountColorIndex(email), dark: palette.colorScheme == .dark))
-                .frame(width: Dot.small, height: Dot.small)
-        } else {
-            Circle().strokeBorder(palette.muted, lineWidth: Line.hairline).frame(width: Dot.small, height: Dot.small)
-        }
+    /// The account's colour dot.
+    private func accountMark(_ email: String) -> some View {
+        Circle().fill(Theme.accountColor(model.accountColorIndex(email), dark: palette.colorScheme == .dark))
+            .frame(width: Dot.small, height: Dot.small)
     }
 
-    private func title(_ email: String?) -> String { email.map(model.accountTitle) ?? "All accounts" }
+    private func title(_ email: String?) -> String { email.map(model.accountTitle) ?? "" }
 
-    /// The picker's menu: an in-app panel under the select, All accounts then each account. A click outside closes it.
+    /// The picker's menu: an in-app panel under the select, each account, then "+ Add account". A click outside
+    /// closes it.
     @ViewBuilder
     private var pickerMenu: some View {
         if pickerOpen {
@@ -123,8 +126,6 @@ struct SidebarView: View {
                 Color.black.opacity(Tone.invisibleHitArea)
                     .onTapGesture { withAnimation(Motion.flow(reduceMotion)) { pickerOpen = false } }
                 VStack(alignment: .leading, spacing: Space.hair) {
-                    // All accounts only when there's more than one (with one it's the same thing).
-                    if visibleAccounts.count > 1 { pickerRow(nil) }
                     ForEach(visibleAccounts) { pickerRow($0.email) }
                     Rectangle().fill(palette.outline).frame(height: Line.hairline)
                         .padding(.vertical, Space.xs)
@@ -160,7 +161,7 @@ struct SidebarView: View {
         .buttonStyle(PickerRowStyle())
     }
 
-    private func pickerRow(_ email: String?) -> some View {
+    private func pickerRow(_ email: String) -> some View {
         let chosen = model.sidebarScope == email
         return Button {
             withAnimation(Motion.flow(reduceMotion)) { pickerOpen = false; model.chooseSidebarAccount(email) }
@@ -169,10 +170,10 @@ struct SidebarView: View {
                 accountMark(email)
                 Text(title(email)).font(TypeScale.ui).foregroundStyle(palette.fg).lineLimit(1)
                 Spacer(minLength: Space.s)
-                // Its Inbox's new mail (as the sidebar counts it: pitches aside), or that it's signed out.
-                if let email, accounts.first(where: { $0.email == email })?.needsReauth == true {
+                // Its Inbox's new mail or its total (Settings › Layout; pitches aside), or that it's signed out.
+                if accounts.first(where: { $0.email == email })?.needsReauth == true {
                     Text("Signed out").font(TypeScale.caption).foregroundStyle(palette.alert)
-                } else if case let count = model.inboxUnreadShown(labels, account: email), count > 0 {
+                } else if case let count = model.accountCount(labels, account: email), count > 0 {
                     Text("\(count)").font(TypeScale.caption.monospacedDigit()).foregroundStyle(palette.muted)
                         .contentTransition(.numericText())
                 }

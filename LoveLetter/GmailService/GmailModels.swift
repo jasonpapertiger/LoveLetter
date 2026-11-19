@@ -17,6 +17,8 @@ struct GmailLabel: Decodable, Sendable {
     let type: String?
     let threadsUnread: Int?
     var messagesTotal: Int? = nil
+    /// Conversations in the label (labels.get only; the Inbox's is fetched for its total).
+    var threadsTotal: Int? = nil
 }
 
 struct GmailMessageIdList: Decodable, Sendable {

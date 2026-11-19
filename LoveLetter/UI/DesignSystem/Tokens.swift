@@ -52,8 +52,6 @@ enum Line {
     static let shimmer: CGFloat = 1.5
     /// The knock-out ring behind a badge on a glyph.
     static let badgeKnockout: CGFloat = 1
-    /// A read row's account ring (All accounts).
-    static let accountRing: CGFloat = 1.25
 }
 
 /// Interface type: SF Pro (the system font). Reading text is Source Serif 4 (Theme.bodySerif). Two families, no more.
@@ -124,8 +122,6 @@ enum Tone {
     static let disabled: Double = 0.45
     /// The main action when it can't be used yet (Send with no recipient): dimmed, still readable.
     static let dimmed: Double = 0.55
-    /// A read row's account ring: the account colour, quieter than an unread dot.
-    static let accountRing: Double = 0.55
     static let pressed: Double = 0.7
     /// A selected swatch's ring.
     static let ring: Double = 0.5

@@ -298,15 +298,6 @@ struct MessageView: View {
                             .foregroundStyle(palette.muted)
                             .lineLimit(1)
                     }
-                    // All accounts: which of yours it came to.
-                    if model.showsAccountMarks, let account = model.openThreadAccount {
-                        Text("to " + model.accountTitle(account))
-                            .font(Theme.readingDate)
-                            .foregroundStyle(palette.muted.opacity(Tone.count))
-                            .lineLimit(1)
-                            .help(account)
-                            .transition(.opacity)
-                    }
                     Spacer(minLength: 0)
                 }
                 // Leave room for the controls on the right of this line (they float over it).
