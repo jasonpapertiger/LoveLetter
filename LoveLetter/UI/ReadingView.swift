@@ -58,7 +58,10 @@ struct ReadingPane: View {
             // Details, then the email: back to the list, or (side by side) closed.
             return withAnimation(Motion.flow(reduceMotion)) { model.handleEscape() }
         case (_, "E"):
-            withAnimation(Motion.reveal(reduceMotion)) { model.toggleExpandAll() }
+            Task { @MainActor in
+                            await model.prepareToggleExpandAll()
+                            withAnimation(Motion.reveal(reduceMotion)) { model.toggleExpandAll() }
+                        }
         default:
             return false
         }

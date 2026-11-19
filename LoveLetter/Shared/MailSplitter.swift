@@ -27,7 +27,14 @@ enum MailSplitter {
         "//*[contains(concat(' ', normalize-space(@class), ' '), ' moz-signature ')]",
     ]
 
+    /// How many text nodes after "From:" may hold "Sent:" in Outlook's header block.
+    static let sentLookahead = 8
+
     static func split(_ html: String) -> Split {
+        autoreleasepool { splitNow(html) }
+    }
+
+    private static func splitNow(_ html: String) -> Split {
         guard let document = try? XMLDocument(xmlString: "<html><body>\(html)</body></html>",
                                               options: [.documentTidyHTML]),
               let body = (try? document.nodes(forXPath: "//body"))?.first as? XMLElement
@@ -45,12 +52,16 @@ enum MailSplitter {
         var candidates: [XMLNode] = markerXPaths.flatMap { (try? body.nodes(forXPath: $0)) ?? [] }
             .filter { !isForward($0) }
         // Text markers: "On … wrote:", "-----Original Message-----", Outlook's "From: … Sent: …", the "-- " delimiter.
-        for text in (try? body.nodes(forXPath: ".//text()")) ?? [] {
-            let line = (text.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let texts = (try? body.nodes(forXPath: ".//text()")) ?? []
+        let lines = texts.map { ($0.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        for (i, text) in texts.enumerated() {
+            let line = lines[i]
             if isQuoteIntro(line) || line == "--" || line == "-- " {
                 candidates.append(text)
             } else if line.hasPrefix("From:"), let parent = text.parent,
-                      (parent.parent?.stringValue ?? parent.stringValue ?? "").contains("Sent:") {
+                      // Outlook's header block: "Sent:" within the next few lines (checked line by line, not by
+                      // reading the whole enclosing block, which made long threads quadratic).
+                      line.contains("Sent:") || lines[(i + 1)..<min(i + 1 + Self.sentLookahead, lines.count)].contains(where: { $0.hasPrefix("Sent:") || $0.contains("Sent:") }) {
                 candidates.append(parent)
             }
         }

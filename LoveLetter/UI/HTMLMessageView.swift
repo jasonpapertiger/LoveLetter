@@ -286,7 +286,15 @@ struct HTMLWebView: NSViewRepresentable {
     /// One ephemeral data store for every message, so the web views can share a web content process.
     @MainActor static let dataStore = WKWebsiteDataStore.nonPersistent()
 
+    #if DEBUG
+    /// How many web views have been made (the thread probe reports it).
+    @MainActor static var made = 0
+    #endif
+
     func makeNSView(context: Context) -> WKWebView {
+        #if DEBUG
+        Self.made += 1
+        #endif
         let configuration = WKWebViewConfiguration()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         configuration.websiteDataStore = Self.dataStore

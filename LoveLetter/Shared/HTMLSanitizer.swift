@@ -75,19 +75,58 @@ enum HTMLSanitizer {
     /// table or fixed-width wrapper, background colours, several tables. A logo in a signature or a single
     /// table isn't enough on its own.
     static func designScore(_ html: String) -> Int {
-        func has(_ pattern: String) -> Bool { html.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
-        func count(_ pattern: String) -> Int {
-            (try? NSRegularExpression(pattern: pattern, options: .caseInsensitive))?
-                .numberOfMatches(in: html, range: NSRange(html.startIndex..., in: html)) ?? 0
+        // Lowercased once and searched for literal anchors, with each pattern tried only on the short stretch after
+        // an anchor: a whole-body case-insensitive regex took most of a long thread's open time.
+        let text = html.lowercased() as NSString
+        let all = NSRange(location: 0, length: text.length)
+        func anchors(_ needle: String) -> [Int] {
+            var found: [Int] = []
+            var range = all
+            while true {
+                let hit = text.range(of: needle, options: .literal, range: range)
+                if hit.location == NSNotFound { return found }
+                found.append(hit.location)
+                let next = hit.location + hit.length
+                range = NSRange(location: next, length: all.length - next)
+            }
         }
+        /// The stretch from an anchor: to the end of its tag, or a few dozen characters.
+        func stretch(_ at: Int, toTagEnd: Bool) -> String {
+            let limit = min(text.length - at, toTagEnd ? designTagLimit : designWindow)
+            var piece = text.substring(with: NSRange(location: at, length: limit))
+            if toTagEnd, let end = piece.firstIndex(of: ">") { piece = String(piece[..<end]) }
+            return piece
+        }
+        func matches(_ piece: String, _ pattern: String) -> Bool { piece.range(of: pattern, options: [.regularExpression, .anchored]) != nil }
+
         var score = 0
-        if has("mailchimp|mcusercontent|list-manage\\.com|klaviyo|substack|sendgrid|hubspot|hs-email|campaign-archive|mailjet|constantcontact|convertkit") { score += 2 }
-        if has("<table\\b[^>]*(width\\s*=\\s*[\"']?(100%|[4-9][0-9]{2})|max-width\\s*:\\s*[4-9][0-9]{2}px|width\\s*:\\s*[4-9][0-9]{2}px)")
-            || has("max-width\\s*:\\s*[5-7][0-9]{2}px") { score += 1 }
-        if has("\\bbgcolor\\s*=") || count("background(-color)?\\s*:\\s*#") >= 3 { score += 1 }
-        if count("<table\\b") >= 3 { score += 1 }
+        if designMarkers.contains(where: { text.range(of: $0, options: .literal).location != NSNotFound }) { score += 2 }
+        let tables = anchors("<table").filter { at in
+            let after = at + "<table".utf16.count
+            guard after < text.length else { return true }
+            let next = text.character(at: after)
+            return !(CharacterSet.alphanumerics.contains(Unicode.Scalar(next) ?? " ") || next == UInt16(UInt8(ascii: "_")))
+        }
+        let wideTable = tables.contains { matches(stretch($0, toTagEnd: true),
+            "<table\\b[^>]*(width\\s*=\\s*[\"']?(100%|[4-9][0-9]{2})|max-width\\s*:\\s*[4-9][0-9]{2}px|width\\s*:\\s*[4-9][0-9]{2}px)") }
+        let wideWrapper = anchors("max-width").contains { matches(stretch($0, toTagEnd: false), "max-width\\s*:\\s*[5-7][0-9]{2}px") }
+        if wideTable || wideWrapper { score += 1 }
+        let bgcolor = anchors("bgcolor").contains { at in
+            let before = at > 0 ? text.character(at: at - 1) : UInt16(UInt8(ascii: " "))
+            let wordBefore = CharacterSet.alphanumerics.contains(Unicode.Scalar(before) ?? " ") || before == UInt16(UInt8(ascii: "_"))
+            return !wordBefore && matches(stretch(at, toTagEnd: false), "bgcolor\\s*=")
+        }
+        let backgrounds = anchors("background").filter { matches(stretch($0, toTagEnd: false), "background(-color)?\\s*:\\s*#") }.count
+        if bgcolor || backgrounds >= 3 { score += 1 }
+        if tables.count >= 3 { score += 1 }
         return score
     }
+
+    private static let designMarkers = ["mailchimp", "mcusercontent", "list-manage.com", "klaviyo", "substack", "sendgrid",
+                                         "hubspot", "hs-email", "campaign-archive", "mailjet", "constantcontact", "convertkit"]
+    /// How far past an anchor a pattern may reach (a style declaration), and how long a tag may be.
+    private static let designWindow = 64
+    private static let designTagLimit = 4096
 
     /// Written in a mail client: Gmail / Apple Mail / Outlook / Thunderbird reply, quote or signature markup.
     static func isConversational(_ html: String) -> Bool {
@@ -113,6 +152,10 @@ enum HTMLSanitizer {
         cache.countLimit = 200
         return cache
     }()
+
+    #if DEBUG
+    static func clearCaches() { cache.removeAllObjects(); splitCache.removeAllObjects() }
+    #endif
 
     /// Tables, images or headings: worth showing as HTML rather than flattened text.
     static func isRich(_ html: String) -> Bool {

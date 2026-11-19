@@ -85,4 +85,31 @@ final class SyncLimitTests: XCTestCase {
             XCTAssertNotEqual(id, "SCHEDULED")
         }
     }
+
+    /// A conversation saved on this Mac comes back as it was, per account, and goes when the account is removed.
+    func testThreadBodyCacheRoundTrip() throws {
+        let body = GmailBody(size: 5, data: Data("Hello".utf8).base64URLEncodedString(), attachmentId: nil)
+        let part = GmailMessagePart(partId: "0", mimeType: "text/plain", filename: nil,
+                                    headers: [GmailHeader(name: "From", value: "Ana <ana@example.com>")], body: body, parts: nil)
+        let message = GmailMessage(id: "m1", threadId: "t1", labelIds: ["INBOX"], snippet: "Hello", internalDate: "1700000000000", payload: part)
+        let thread = GmailThread(id: "t1", historyId: "42", messages: [message])
+        ThreadBodyCache.save(thread, account: "fixture@example.com")
+        let back = try XCTUnwrap(ThreadBodyCache.load(account: "fixture@example.com", threadId: "t1"))
+        XCTAssertEqual(back.historyId, "42")
+        XCTAssertEqual(back.messages?.first?.id, "m1")
+        XCTAssertEqual(ThreadMessage(gmail: try XCTUnwrap(back.messages?.first), me: "me@example.com").bodyText, "Hello")
+        XCTAssertNil(ThreadBodyCache.load(account: "other@example.com", threadId: "t1"), "kept per account")
+        ThreadBodyCache.remove(account: "fixture@example.com")
+        XCTAssertNil(ThreadBodyCache.load(account: "fixture@example.com", threadId: "t1"))
+    }
+
+    /// Re-checking Gmail redraws the open conversation only when its messages changed.
+    func testSameConversation() {
+        let a = ThreadMessage(id: "1", from: "Ana", to: "me", date: .now, bodyText: "x")
+        let b = ThreadMessage(id: "2", from: "me", to: "Ana", date: .now, bodyText: "y")
+        XCTAssertTrue(AppModel.sameConversation([a, b], [a, b]))
+        XCTAssertFalse(AppModel.sameConversation([a], [a, b]))
+        var draft = b; draft.isDraft = true
+        XCTAssertFalse(AppModel.sameConversation([a, b], [a, draft]))
+    }
 }

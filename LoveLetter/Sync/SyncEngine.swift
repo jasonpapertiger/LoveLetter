@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SwiftData
 
@@ -112,6 +113,7 @@ final class SyncEngine {
     }
 
     func deleteCache(for email: String) throws {
+        ThreadBodyCache.remove(account: email)
         try context.delete(model: MailThread.self, where: #Predicate { $0.accountEmail == email })
         try context.delete(model: MailLabel.self, where: #Predicate { $0.accountEmail == email })
         try context.save()
@@ -176,5 +178,42 @@ final class SyncEngine {
             names.append(address == me ? "me" : EmailAddress.displayName(from))
         }
         return names.joined(separator: ", ")
+    }
+}
+
+/// Conversations as Gmail last sent them (format=full), kept on this Mac in the app's Caches folder so opening one
+/// again is instant. One file per thread, under a folder per account (named by a hash, not the address). Never sent
+/// anywhere; removed with the account.
+enum ThreadBodyCache {
+    nonisolated(unsafe) static var directory: URL = {
+        let base = LaunchMode.current.inMemory
+            ? FileManager.default.temporaryDirectory.appendingPathComponent("LoveLetterTests-\(ProcessInfo.processInfo.processIdentifier)")
+            : (FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory)
+        return base.appendingPathComponent("Conversations", isDirectory: true)
+    }()
+
+    private static func folder(_ account: String) -> URL {
+        let digest = SHA256.hash(data: Data(account.lowercased().utf8)).map { String(format: "%02x", $0) }.joined()
+        return directory.appendingPathComponent(String(digest.prefix(24)), isDirectory: true)
+    }
+
+    private static func file(_ account: String, _ threadId: String) -> URL {
+        let safe = threadId.filter { $0.isLetter || $0.isNumber }
+        return folder(account).appendingPathComponent(safe + ".json")
+    }
+
+    static func load(account: String, threadId: String) -> GmailThread? {
+        guard let data = try? Data(contentsOf: file(account, threadId)) else { return nil }
+        return try? JSONDecoder().decode(GmailThread.self, from: data)
+    }
+
+    static func save(_ thread: GmailThread, account: String) {
+        guard let data = try? JSONEncoder().encode(thread) else { return }
+        try? FileManager.default.createDirectory(at: folder(account), withIntermediateDirectories: true)
+        try? data.write(to: file(account, thread.id), options: [.atomic, .completeFileProtection])
+    }
+
+    static func remove(account: String) {
+        try? FileManager.default.removeItem(at: folder(account))
     }
 }

@@ -110,4 +110,39 @@ final class SanitizerTests: XCTestCase {
         XCTAssertFalse(request.httpShouldHandleCookies)
         XCTAssertNotNil(DemoData.messages(threadId: "demo-13", lastDate: Date()).first?.unsubscribe)
     }
+
+    /// The fast design score (literal anchors, short windows) scores exactly as the whole-body regexes did.
+    func testDesignScoreMatchesReference() {
+        func reference(_ html: String) -> Int {
+            func has(_ pattern: String) -> Bool { html.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
+            func count(_ pattern: String) -> Int {
+                (try? NSRegularExpression(pattern: pattern, options: .caseInsensitive))?
+                    .numberOfMatches(in: html, range: NSRange(html.startIndex..., in: html)) ?? 0
+            }
+            var score = 0
+            if has("mailchimp|mcusercontent|list-manage\\.com|klaviyo|substack|sendgrid|hubspot|hs-email|campaign-archive|mailjet|constantcontact|convertkit") { score += 2 }
+            if has("<table\\b[^>]*(width\\s*=\\s*[\"']?(100%|[4-9][0-9]{2})|max-width\\s*:\\s*[4-9][0-9]{2}px|width\\s*:\\s*[4-9][0-9]{2}px)")
+                || has("max-width\\s*:\\s*[5-7][0-9]{2}px") { score += 1 }
+            if has("\\bbgcolor\\s*=") || count("background(-color)?\\s*:\\s*#") >= 3 { score += 1 }
+            if count("<table\\b") >= 3 { score += 1 }
+            return score
+        }
+        var samples = [
+            "<p>Hi there</p>",
+            "<TABLE WIDTH=\"600\"><tr><td>x</td></tr></TABLE>",
+            "<table class=a><table><table>",
+            "<tables><tablex>",
+            "<div style=\"MAX-WIDTH : 640px\">x</div>",
+            "<td BGCOLOR = '#fff'>", "<td xbgcolor='#fff'>",
+            "<p style='background: #fff'></p><p style='background-color:#000'></p><span style='background :#abc'>",
+            "<img src='https://mcusercontent.com/a.png'>", "Sent via HubSpot", "<table style='width: 450px'>",
+            "<table width=\"100%\">", "<table width=\"300\">", "max-width:480px", "",
+        ]
+        for n in 1...40 {
+            samples += DemoData.messages(threadId: "demo-\(n)", lastDate: Date()).compactMap(\.bodyHTML)
+        }
+        for html in samples {
+            XCTAssertEqual(HTMLSanitizer.designScore(html), reference(html), "differs for a sample of \(html.count) characters")
+        }
+    }
 }

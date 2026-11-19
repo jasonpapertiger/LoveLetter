@@ -14,9 +14,13 @@ enum ConversationMotion {
             withAnimation(Motion.reveal(reduceMotion)) { model.setExpanded(id, expanded) }
             return
         }
-        model.prepareExpansion(id)
-        DispatchQueue.main.async {
-            withAnimation(Motion.reveal(reduceMotion)) { model.setExpanded(id, true) }
+        // Clean its HTML off the main thread first (a long thread's earlier messages aren't done until opened).
+        Task { @MainActor in
+            await model.prepareBodies([id])
+            model.prepareExpansion(id)
+            DispatchQueue.main.async {
+                withAnimation(Motion.reveal(reduceMotion)) { model.setExpanded(id, true) }
+            }
         }
     }
 }
@@ -119,7 +123,10 @@ struct MessageSlot: View {
             if !expanded {
                 CollapsedLine(message: message, focused: focused) { optionClick in
                     if optionClick {
-                        withAnimation(Motion.reveal(reduceMotion)) { model.toggleExpandAll() }
+                        Task { @MainActor in
+                            await model.prepareToggleExpandAll()
+                            withAnimation(Motion.reveal(reduceMotion)) { model.toggleExpandAll() }
+                        }
                     } else {
                         ConversationMotion.setExpanded(message.id, true, model: model, reduceMotion: reduceMotion)
                     }

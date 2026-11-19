@@ -59,13 +59,13 @@ struct GmailMessageRef: Decodable, Sendable {
     let threadId: String?
 }
 
-struct GmailThread: Decodable, Sendable {
+struct GmailThread: Codable, Sendable {
     let id: String
     let historyId: String?
     let messages: [GmailMessage]?
 }
 
-struct GmailMessage: Decodable, Sendable {
+struct GmailMessage: Codable, Sendable {
     let id: String
     let threadId: String
     let labelIds: [String]?
@@ -83,7 +83,7 @@ struct GmailMessage: Decodable, Sendable {
     }
 }
 
-struct GmailMessagePart: Decodable, Sendable {
+struct GmailMessagePart: Codable, Sendable {
     let partId: String?
     let mimeType: String?
     let filename: String?
@@ -92,12 +92,12 @@ struct GmailMessagePart: Decodable, Sendable {
     let parts: [GmailMessagePart]?
 }
 
-struct GmailHeader: Decodable, Sendable {
+struct GmailHeader: Codable, Sendable {
     let name: String
     let value: String
 }
 
-struct GmailBody: Decodable, Sendable {
+struct GmailBody: Codable, Sendable {
     let size: Int?
     let data: String?
     let attachmentId: String?

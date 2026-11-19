@@ -429,10 +429,26 @@ final class AppModel {
         if thread.isUnread { setUnread(false, thread: thread) }
 
         threadLoadTask = Task {
+            // Opened before: show it at once from this Mac, then check Gmail only if the thread has changed.
+            var shown: [ThreadMessage] = []
+            if let stored = await storedThread(key) {
+                guard !Task.isCancelled, selectedThreadKey == key else { return }
+                shown = stored.messages
+                openThread = OpenThread(key: key, subject: thread.subject, messages: stored.messages, isLoading: false)
+                if stored.isCurrent { return }
+            }
             let messages = await loadThread(key)
             guard !Task.isCancelled, selectedThreadKey == key else { return }
+            // Offline or failed: keep what's shown. Unchanged: don't disturb the open view.
+            if messages.isEmpty && !shown.isEmpty { return }
+            if !shown.isEmpty && Self.sameConversation(shown, messages) { return }
             openThread = OpenThread(key: key, subject: thread.subject, messages: messages, isLoading: false)
         }
+    }
+
+    /// Same messages in the same state (a label change elsewhere doesn't redraw the open conversation).
+    nonisolated static func sameConversation(_ a: [ThreadMessage], _ b: [ThreadMessage]) -> Bool {
+        a.count == b.count && zip(a, b).allSatisfy { $0.id == $1.id && $0.isDraft == $1.isDraft }
     }
 
     #if PERF || DEBUG
@@ -487,25 +503,103 @@ final class AppModel {
         openThread = nil
     }
 
-    /// Messages of a thread, oldest first. Demo threads come from DemoData; real ones from Gmail (format=full).
-    func loadThread(_ key: String) async -> [ThreadMessage] {
+    /// Conversations opened lately, decoded (reopening one is instant). Keyed by thread; kept small.
+    @ObservationIgnored private var recentThreads: [String: (historyId: String, messages: [ThreadMessage])] = [:]
+    @ObservationIgnored private var recentOrder: [String] = []
+    private static let recentLimit = 8
+
+    private func remember(_ key: String, historyId: String, _ messages: [ThreadMessage]) {
+        recentThreads[key] = (historyId, messages)
+        recentOrder.removeAll { $0 == key }
+        recentOrder.append(key)
+        while recentOrder.count > Self.recentLimit { recentThreads[recentOrder.removeFirst()] = nil }
+    }
+
+    /// The conversation as last loaded, from memory or this Mac's cache, and whether it's still current (Gmail's
+    /// history id for the thread hasn't moved since).
+    func storedThread(_ key: String) async -> (messages: [ThreadMessage], isCurrent: Bool)? {
+        guard let thread = cachedThread(key), !DemoData.isDemo(thread.accountEmail) else { return nil }
+        let current = thread.historyId
+        if let hit = recentThreads[key] { return (hit.messages, hit.historyId == current) }
+        let account = thread.accountEmail, threadId = thread.threadId
+        let opens = openChoices(key)
+        guard let stored = await Task.detached(priority: .userInitiated, operation: { () -> (String, [ThreadMessage])? in
+            guard let remote = ThreadBodyCache.load(account: account, threadId: threadId) else { return nil }
+            return (remote.historyId ?? "", Self.messages(from: remote, account: account, opening: opens))
+        }).value, !stored.1.isEmpty else { return nil }
+        remember(key, historyId: stored.0, stored.1)
+        return (stored.1, stored.0 == current)
+    }
+
+    /// Messages this thread opens with besides the newest and the unread: the ones opened here before.
+    private func openChoices(_ key: String) -> Set<String> {
+        Set((conversationChoices[key] ?? [:]).filter(\.value).keys)
+    }
+
+    /// Decodes a thread, and cleans (and, for mail read as text, splits) only the messages that open with it: the
+    /// newest, the unread and any opened before. The rest are done when they're opened, off the main thread.
+    nonisolated static func messages(from remote: GmailThread, account: String, opening: Set<String>) -> [ThreadMessage] {
+        // Each message decodes on its own (in parallel: a long thread is megabytes of base64 and MIME).
+        let raw = remote.messages ?? []
+        let slots = UnsafeMutableBufferPointer<ThreadMessage?>.allocate(capacity: raw.count)
+        slots.initialize(repeating: nil)
+        defer { slots.deallocate() }
+        nonisolated(unsafe) let out = slots
+        DispatchQueue.concurrentPerform(iterations: raw.count) { out[$0] = ThreadMessage(gmail: raw[$0], me: account) }
+        let messages = slots.compactMap { $0 }
+        let lastId = messages.last?.id
+        let opened = messages.filter { $0.id == lastId || $0.isUnread || opening.contains($0.id) }.compactMap(\.bodyHTML)
+        DispatchQueue.concurrentPerform(iterations: opened.count) { warm(opened[$0]) }
+        return messages
+    }
+
+    /// Cleans an HTML body ahead of showing it (cached by the sanitizer), freeing the parser's scratch at once.
+    nonisolated static func warm(_ html: String) {
+        autoreleasepool {
+            let prepared = HTMLSanitizer.prepared(html)
+            if !prepared.isDesigned(bulk: false) || prepared.isConversational { _ = HTMLSanitizer.split(prepared.html) }
+        }
+    }
+
+    /// Gets messages of the open thread ready to show (off the main thread), before they open.
+    func prepareBodies(_ ids: [String]) async {
+        let wanted = Set(ids)
+        let bodies = (openThread?.messages ?? []).filter { wanted.contains($0.id) }.compactMap(\.bodyHTML)
+        guard !bodies.isEmpty else { return }
+        // Several at once (each body is independent; the sanitizer's caches are thread-safe).
+        await Task.detached(priority: .userInitiated) {
+            DispatchQueue.concurrentPerform(iterations: bodies.count) { Self.warm(bodies[$0]) }
+        }.value
+    }
+
+    /// Messages of a thread, oldest first. Demo threads come from DemoData; real ones from Gmail (format=full),
+    /// kept on this Mac for next time.
+    func loadThread(_ key: String, quiet: Bool = false) async -> [ThreadMessage] {
         guard let thread = cachedThread(key) else { return [] }
         if DemoData.isDemo(thread.accountEmail) {
             return demoMessages(thread)
         }
         let account = thread.accountEmail
+        let opens = openChoices(key)
         do {
+            #if DEBUG
+            let t0 = CACurrentMediaTime()
+            #endif
             let remote = try await GmailClient(email: account).thread(id: thread.threadId, format: "full")
-            // Decode and parse off the main thread, and sanitize HTML there too (big newsletters take a while).
-            return await Task.detached(priority: .userInitiated) {
-                let messages = (remote.messages ?? []).map { ThreadMessage(gmail: $0, me: account) }
-                for html in messages.compactMap(\.bodyHTML) {
-                    // Cleaned, scored and (for mail read as text) split ahead, so opening it doesn't on the main thread.
-                    let prepared = HTMLSanitizer.prepared(html)
-                    if !prepared.isDesigned(bulk: false) || prepared.isConversational { _ = HTMLSanitizer.split(prepared.html) }
-                }
-                return messages
+            #if DEBUG
+            Self.loadStages = [("fetch format=full", Int((CACurrentMediaTime() - t0) * 1000))]
+            #endif
+            // Decode and parse off the main thread, and save for next time there too.
+            let messages = await Task.detached(priority: .userInitiated) {
+                #if DEBUG
+                let d0 = CACurrentMediaTime()
+                defer { AppModel.loadStages += [("decode + prepare the open ones", Int((CACurrentMediaTime() - d0) * 1000))] }
+                #endif
+                ThreadBodyCache.save(remote, account: account)
+                return Self.messages(from: remote, account: account, opening: opens)
             }.value
+            if !messages.isEmpty { remember(key, historyId: remote.historyId ?? "", messages) }
+            return messages
         } catch is CancellationError {
             return []
         } catch let error as URLError where error.code == .cancelled {
@@ -515,7 +609,7 @@ final class AppModel {
             setNeedsReauth(true, for: account)
             return []
         } catch {
-            if !Task.isCancelled { report("Couldn\u{2019}t open that conversation", error) }
+            if !Task.isCancelled, !quiet { report("Couldn\u{2019}t open that conversation", error) }
             return []
         }
     }
@@ -638,6 +732,14 @@ final class AppModel {
             conversation?.revealedGroups = Set(ids)
             rememberChoice(true, for: Array(ids))
         }
+    }
+
+    /// Before ⇧E opens everything: every body cleaned off the main thread, so they open together without a stall.
+    func prepareToggleExpandAll() async {
+        guard let thread = openThread else { return }
+        let ids = thread.messages.map(\.id)
+        if conversation?.expanded == Set(ids) { return }
+        await prepareBodies(ids)
     }
 
     /// n / p: move the focus marker between visible messages.
@@ -991,6 +1093,25 @@ final class AppModel {
 
     func reportListHover(_ key: String, _ inside: Bool) {
         if inside { hoveredListKey = key } else if hoveredListKey == key { hoveredListKey = nil }
+        if inside { prefetch(key) }
+    }
+
+    @ObservationIgnored private var prefetchTask: Task<Void, Never>?
+    private static let prefetchDelay: Duration = .milliseconds(400)
+
+    /// Resting on a row a moment loads its conversation in the background (into memory and this Mac's cache), so
+    /// opening it is instant. Quiet: a failure here shows nothing.
+    func prefetch(_ key: String) {
+        prefetchTask?.cancel()
+        guard key != selectedThreadKey, let thread = cachedThread(key), !DemoData.isDemo(thread.accountEmail),
+              !thread.isDeleted else { return }
+        prefetchTask = Task {
+            try? await Task.sleep(for: Self.prefetchDelay)
+            guard !Task.isCancelled, hoveredListKey == key, key != selectedThreadKey else { return }
+            if let stored = await storedThread(key), stored.isCurrent { return }
+            guard !Task.isCancelled else { return }
+            _ = await loadThread(key, quiet: true)
+        }
     }
 
     /// What ⌘! acts on: the row under the pointer (when the list is showing), else the open or selected email.
@@ -1927,6 +2048,7 @@ final class AppModel {
         pitchTask?.cancel(); pitchTask = nil
         draftSaveTask?.cancel(); draftSaveTask = nil
         replyDraftTask?.cancel(); replyDraftTask = nil
+        prefetchTask?.cancel(); prefetchTask = nil
     }
 
     /// Inbox or Pitches is open, and Pitches is on: the list's top shows the two as tabs.
@@ -2871,3 +2993,87 @@ extension ThreadMessage {
                   isDraft: message.labelIds?.contains("DRAFT") ?? false)
     }
 }
+
+#if DEBUG
+/// `-ThreadProbe YES`: opens the cached thread with the most messages and logs timings only (never content), then
+/// opens it again. Reading only: it doesn't mark anything read.
+extension AppModel {
+    private static let probeLog = Logger(subsystem: "com.papertiger.loveletter", category: "Perf")
+
+    func runThreadProbeIfRequested() {
+        guard UserDefaults.standard.bool(forKey: "ThreadProbe") else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            let threads = (try? context.fetch(FetchDescriptor<MailThread>())) ?? []
+            guard let thread = threads.filter({ !DemoData.isDemo($0.accountEmail) }).max(by: { $0.messageCount < $1.messageCount }) else {
+                Self.probeLog.notice("thread probe: no thread"); return
+            }
+            for round in 1...3 { await probeOpen(thread, round: round) }
+            Self.probeLog.notice("thread probe done")
+        }
+    }
+
+    private func probeOpen(_ thread: MailThread, round: Int) async {
+        let log = Self.probeLog
+        selectedThreadKey = nil
+        openThread = nil
+        conversation = nil
+        try? await Task.sleep(for: .milliseconds(500))
+        // 1: never opened (network); 2: after a relaunch (this Mac's cache); 3: opened a moment ago (memory).
+        if round <= 2 { recentThreads[thread.key] = nil; recentOrder.removeAll { $0 == thread.key }; HTMLSanitizer.clearCaches() }
+        if round == 1 { try? FileManager.default.removeItem(at: ThreadBodyCache.directory) }
+        Self.loadStages = []
+        let madeBefore = HTMLWebView.made
+        let memBefore = Self.probeMemoryMB()
+        let start = CACurrentMediaTime()
+        selectedThreadKey = thread.key
+        var messages: [ThreadMessage] = []
+        var path = "network"
+        if let stored = await storedThread(thread.key) { messages = stored.messages; path = round == 3 ? "memory" : "disk" }
+        else { messages = await loadThread(thread.key) }
+        let loaded = CACurrentMediaTime()
+        openThread = OpenThread(key: thread.key, subject: thread.subject, messages: messages, isLoading: false)
+        await withCheckedContinuation { c in DispatchQueue.main.async { CATransaction.flush(); DispatchQueue.main.async { c.resume() } } }
+        let painted = CACurrentMediaTime()
+        try? await Task.sleep(for: .seconds(2))
+        let htmlBytes = messages.compactMap(\.bodyHTML).reduce(0) { $0 + $1.utf8.count }
+        log.notice("thread probe round \(round) (\(path, privacy: .public)): \(messages.count) messages (\(messages.filter { $0.bodyHTML != nil }.count) HTML, \(htmlBytes / 1024) KB HTML); load \(Int((loaded - start) * 1000)) ms, first paint \(Int((painted - start) * 1000)) ms; open \(self.conversation?.expanded.count ?? 0); web views \(HTMLWebView.made - madeBefore); memory \(Int(memBefore)) -> \(Int(Self.probeMemoryMB())) MB")
+        for (stage, ms) in Self.loadStages { log.notice("thread probe   \(stage, privacy: .public): \(ms) ms") }
+        if round == 3 {
+            // Opening one older message, then everything: the work before each can show.
+            let older = messages.dropLast().last { $0.bodyHTML != nil }?.id
+            if let older {
+                let t = CACurrentMediaTime()
+                await prepareBodies([older])
+                log.notice("thread probe   open an older message: \(Int((CACurrentMediaTime() - t) * 1000)) ms to prepare")
+                if let html = messages.first(where: { $0.id == older })?.bodyHTML {
+                    func ms(_ f: () -> Void) -> Int { let a = CACurrentMediaTime(); f(); return Int((CACurrentMediaTime() - a) * 1000) }
+                    var clean = ""
+                    let a = ms { clean = HTMLSanitizer.sanitize(html) }
+                    let b = ms { _ = HTMLSanitizer.hasRemoteImages(html) }
+                    let c = ms { _ = HTMLSanitizer.designScore(html) }
+                    let d = ms { _ = HTMLSanitizer.isConversational(html) }
+                    let e = ms { _ = MailSplitter.split(clean) }
+                    log.notice("thread probe   one message (\(html.utf8.count / 1024) KB): sanitize \(a), images \(b), design \(c), conversational \(d), split \(e) ms")
+                }
+            }
+            let t = CACurrentMediaTime()
+            await prepareBodies(messages.map(\.id))
+            log.notice("thread probe   expand all: \(Int((CACurrentMediaTime() - t) * 1000)) ms to prepare; memory \(Int(Self.probeMemoryMB())) MB")
+        }
+    }
+
+    nonisolated(unsafe) static var loadStages: [(String, Int)] = []
+
+    static func probeMemoryMB() -> Double {
+        var info = mach_task_basic_info()
+        var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size) / 4
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? Double(info.resident_size) / 1_048_576 : -1
+    }
+}
+#endif
