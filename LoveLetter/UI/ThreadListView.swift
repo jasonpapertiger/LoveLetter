@@ -457,13 +457,16 @@ struct ThreadRow: View {
                         .accessibilityLabel("You replied")
                 }
                 // Star and date in fixed columns, so every row's marks line up.
-                StarToggle(threadKey: thread.key, starred: thread.isStarred, rowHovered: hovering)
-                    .frame(width: Theme.listStarColumn)
-                Text(MailDateText.short(thread.lastDate))
-                    .font(Theme.caption.monospacedDigit())
-                    .foregroundStyle(palette.muted)
-                    .lineLimit(1)
-                    .frame(width: Theme.listDateColumn, alignment: .trailing)
+                // The star sits just before the date (one small gap), on its line.
+                HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                    StarToggle(threadKey: thread.key, starred: thread.isStarred, rowHovered: hovering)
+                        .frame(width: Theme.listStarColumn)
+                    Text(MailDateText.short(thread.lastDate))
+                        .font(Theme.caption.monospacedDigit())
+                        .foregroundStyle(palette.muted)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
             }
             .padding(.horizontal, Theme.flatRowInset)
             .frame(height: Theme.flatRowHeight)
@@ -520,13 +523,16 @@ struct ThreadRow: View {
                             .help("You replied")
                             .accessibilityLabel("You replied")
                     }
-                    StarToggle(threadKey: thread.key, starred: thread.isStarred, rowHovered: hovering)
-                        .frame(width: Theme.listStarColumn)
-                    Text(MailDateText.short(thread.lastDate))
-                        .font(Theme.caption.monospacedDigit())
-                        .foregroundStyle(palette.muted)
-                        .lineLimit(1)
-                        .frame(width: Theme.listDateColumn, alignment: .trailing)
+                    // The star sits just before the date (one small gap), on its line.
+                    HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                        StarToggle(threadKey: thread.key, starred: thread.isStarred, rowHovered: hovering)
+                            .frame(width: Theme.listStarColumn)
+                        Text(MailDateText.short(thread.lastDate))
+                            .font(Theme.caption.monospacedDigit())
+                            .foregroundStyle(palette.muted)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
                 }
                 // New mail: a dot centred between the card's left edge and the avatar's, on the avatar's
                 // middle, in the account's colour (in the card's own padding: nothing moves when it goes).

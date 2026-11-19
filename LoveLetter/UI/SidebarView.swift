@@ -8,36 +8,23 @@ struct SidebarView: View {
     @Query(sort: \MailAccount.addedAt) private var accounts: [MailAccount]
     @Query private var labels: [MailLabel]
 
+    @State private var pickerOpen = false
+
+    private var visibleAccounts: [MailAccount] { accounts.filter { !$0.isHidden } }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Space.none) {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.lx) {
-                section(id: "unified", title: "All accounts") {
-                    mailboxRows(section: "unified", LabelCatalog.unifiedLabels.filter { $0 != LabelCatalog.pitches }.map { id in
-                        MailboxItem(id: id, title: LabelCatalog.displayName(for: id, fallback: id),
-                                    mailbox: .unified(labelId: id), count: count(id, account: nil))
-                    })
+            VStack(alignment: .leading, spacing: Space.m) {
+                accountHeader
+                // One list of mailboxes for the chosen account (or all); it crossfades when the account changes.
+                VStack(alignment: .leading, spacing: Space.hair) {
+                    mailboxRows(items)
                 }
-
-                ForEach(accounts.filter { !$0.isHidden }) { account in
-                    section(id: account.email, title: account.nickname.isEmpty ? account.email : account.nickname,
-                            account: account.email, needsReauth: account.needsReauth) {
-                        mailboxRows(section: account.email, LabelCatalog.sorted(labels.filter {
-                            $0.accountEmail == account.email && $0.labelId != LabelCatalog.pitches
-                        }).map { label in
-                            MailboxItem(id: label.labelId, title: label.name,
-                                        mailbox: .account(email: account.email, labelId: label.labelId),
-                                        count: count(label.labelId, account: account.email))
-                        })
-                    }
-                    .contextMenu {
-                        Button("Hide \(account.nickname.isEmpty ? account.email : account.nickname)") {
-                            withAnimation(Motion.flow(reduceMotion)) { model.setHidden(true, for: account.email) }
-                        }
-                    }
-                    .transition(Motion.insertion(reduceMotion))
-                }
+                .id(model.sidebarScope ?? "all")
+                .transition(.opacity)
             }
+            .animation(Motion.gentle(reduceMotion), value: model.sidebarScope)
             .padding(.horizontal, Space.ms)
             .padding(.vertical, Space.m)
         }
@@ -53,7 +40,102 @@ struct SidebarView: View {
             .padding(.bottom, Theme.gearBottomInset)
         }
         .background(palette.bg)
+        .overlay(alignment: .topLeading) { pickerMenu }
+        .onChange(of: visibleAccounts.map(\.email), initial: true) { model.fitSelectionToSidebar() }
     }
+
+    // MARK: Account
+
+    /// Several accounts: a quiet select (a faint rounded outline) showing the chosen one. One account: its name.
+    @ViewBuilder
+    private var accountHeader: some View {
+        if visibleAccounts.count > 1 {
+            Button { withAnimation(Motion.flow(reduceMotion)) { pickerOpen.toggle() } } label: {
+                HStack(spacing: Space.s) {
+                    accountMark(model.sidebarScope)
+                    Text(title(model.sidebarScope)).font(TypeScale.ui).foregroundStyle(palette.fg).lineLimit(1)
+                    Spacer(minLength: Space.xs)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: Glyph.mini, weight: .semibold))
+                        .foregroundStyle(palette.muted)
+                }
+                .padding(.horizontal, Space.ms)
+                .frame(height: Control.rowHeight)
+                .overlay(RoundedRectangle(cornerRadius: Radius.pill, style: .continuous)
+                    .strokeBorder(palette.outline, lineWidth: Line.hairline))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .accessibilityLabel("Account: \(title(model.sidebarScope))")
+            .accessibilityHint("Choose which account's mail to show")
+        } else if let only = visibleAccounts.first {
+            HStack(spacing: Space.s) {
+                accountMark(only.email)
+                Text(title(only.email)).font(TypeScale.caption).foregroundStyle(palette.muted).lineLimit(1)
+            }
+            .padding(.horizontal, Space.ms)
+        }
+        if let account = visibleAccounts.first(where: { $0.needsReauth && (model.sidebarScope == nil || $0.email == model.sidebarScope) }) {
+            Button("Sign in to \(title(account.email))") { model.addAccount() }
+                .buttonStyle(QuietTextButtonStyle(tint: palette.alert))
+                .padding(.horizontal, Space.ms)
+        }
+    }
+
+    /// The account's colour dot, or for All accounts a quiet ring.
+    @ViewBuilder
+    private func accountMark(_ email: String?) -> some View {
+        if let email {
+            Circle().fill(Theme.accountColor(model.accountColorIndex(email), dark: palette.colorScheme == .dark))
+                .frame(width: Dot.small, height: Dot.small)
+        } else {
+            Circle().strokeBorder(palette.muted, lineWidth: Line.hairline).frame(width: Dot.small, height: Dot.small)
+        }
+    }
+
+    private func title(_ email: String?) -> String { email.map(model.accountTitle) ?? "All accounts" }
+
+    /// The picker's menu: an in-app panel under the select, All accounts then each account. A click outside closes it.
+    @ViewBuilder
+    private var pickerMenu: some View {
+        if pickerOpen {
+            ZStack(alignment: .topLeading) {
+                Color.black.opacity(Tone.invisibleHitArea)
+                    .onTapGesture { withAnimation(Motion.flow(reduceMotion)) { pickerOpen = false } }
+                VStack(alignment: .leading, spacing: Space.hair) {
+                    pickerRow(nil)
+                    ForEach(visibleAccounts) { pickerRow($0.email) }
+                }
+                .padding(Space.xs)
+                .panelSurface(palette, radius: Radius.panel, fill: palette.bg)
+                .background(PanelEscapeCatcher { withAnimation(Motion.flow(reduceMotion)) { pickerOpen = false } })
+                .padding(.horizontal, Space.ms)
+                .padding(.top, Space.m + Control.rowHeight + Space.xs)
+                .transition(Motion.panel(reduceMotion, anchor: .top))
+            }
+        }
+    }
+
+    private func pickerRow(_ email: String?) -> some View {
+        let chosen = model.sidebarScope == email
+        return Button {
+            withAnimation(Motion.flow(reduceMotion)) { pickerOpen = false; model.chooseSidebarAccount(email) }
+        } label: {
+            HStack(spacing: Space.s) {
+                accountMark(email)
+                Text(title(email)).font(TypeScale.ui).foregroundStyle(palette.fg).lineLimit(1)
+                Spacer(minLength: Space.s)
+                if chosen { Image(systemName: "checkmark").font(.system(size: Glyph.small, weight: .semibold)).foregroundStyle(palette.muted) }
+            }
+            .padding(.horizontal, Space.s)
+            .frame(height: Control.rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PickerRowStyle())
+    }
+
+    // MARK: Mailboxes
 
     struct MailboxItem {
         let id: String
@@ -62,10 +144,42 @@ struct SidebarView: View {
         let count: Int
     }
 
-    /// A section's mailboxes, in Gmail's order.
+    /// The chosen account's mailboxes (or all accounts'), in Gmail's order.
+    private var items: [MailboxItem] {
+        if let scope = model.sidebarScope {
+            return LabelCatalog.sorted(labels.filter { $0.accountEmail == scope && $0.labelId != LabelCatalog.pitches }).map {
+                MailboxItem(id: $0.labelId, title: $0.name, mailbox: .account(email: scope, labelId: $0.labelId),
+                            count: count($0.labelId, account: scope))
+            }
+        }
+        return LabelCatalog.unifiedLabels.filter { $0 != LabelCatalog.pitches }.map { id in
+            MailboxItem(id: id, title: LabelCatalog.displayName(for: id, fallback: id), mailbox: .unified(labelId: id),
+                        count: count(id, account: nil))
+        }
+    }
+
+    /// Inbox, Starred, Sent and Drafts always show; the rest wait under "More" (remembered). The open mailbox stays
+    /// in view even when More is closed.
+    static let alwaysShown: Set<String> = ["INBOX", "STARRED", "SENT", "DRAFT"]
+
     @ViewBuilder
-    private func mailboxRows(section: String, _ items: [MailboxItem]) -> some View {
-        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in row(item).revealRow(index: index) }
+    private func mailboxRows(_ items: [MailboxItem]) -> some View {
+        let shown = items.filter { Self.alwaysShown.contains($0.id) }, rest = items.filter { !Self.alwaysShown.contains($0.id) }
+        let open = model.sidebarMoreOpen
+        ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in row(item).revealRow(index: index) }
+        if !rest.isEmpty {
+            MoreToggle(open: open) { withAnimation(Motion.reveal(reduceMotion)) { model.toggleSidebarMore() } }
+            Collapsible(isExpanded: open) {
+                VStack(alignment: .leading, spacing: Space.hair) {
+                    ForEach(Array(rest.enumerated()), id: \.element.id) { index, item in
+                        row(item).revealRow(index: shown.count + index)
+                    }
+                }
+            }
+            if !open, let current = rest.first(where: { isSelected($0) }) {
+                row(current).transition(Motion.insertion(reduceMotion))
+            }
+        }
     }
 
     private func isSelected(_ item: MailboxItem) -> Bool {
@@ -83,47 +197,6 @@ struct SidebarView: View {
         case "INBOX": model.inboxUnreadShown(labels, account: account)
         case LabelCatalog.pitches: model.unreadPitches(account: account)
         default: 0
-        }
-    }
-
-    @ViewBuilder
-    private func section<Content: View>(id: String, title: String, account: String? = nil, needsReauth: Bool = false,
-                                        @ViewBuilder content: () -> Content) -> some View {
-        let collapsed = model.isCollapsed(id)
-        VStack(alignment: .leading, spacing: Space.hair) {
-            HStack {
-                Button { withAnimation(Motion.reveal(reduceMotion)) { model.toggleSection(id) } } label: {
-                    HStack(spacing: Space.sm) {
-                        DisclosureChevron(isExpanded: !collapsed)
-                        if let account {
-                            // The account's colour, as on its new-mail dots.
-                            Circle()
-                                .fill(Theme.accountColor(model.accountColorIndex(account), dark: palette.colorScheme == .dark))
-                                .frame(width: Dot.small, height: Dot.small)
-                            Text(title).font(Theme.caption).foregroundStyle(palette.muted).lineLimit(1)
-                        } else {
-                            SectionLabel(text: title)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .focusable(false)
-                .accessibilityLabel("\(title), \(collapsed ? "collapsed" : "expanded")")
-                .accessibilityHint(collapsed ? "Show mailboxes" : "Hide mailboxes")
-                Spacer()
-                if needsReauth {
-                    Button("Sign in") { model.addAccount() }
-                        .buttonStyle(.plain)
-                        .font(Theme.caption)
-                        .foregroundStyle(palette.alert)
-                }
-            }
-            .padding(.horizontal, Space.ms)
-            .padding(.bottom, collapsed ? 0 : Space.sm)
-            Collapsible(isExpanded: !collapsed) {
-                VStack(alignment: .leading, spacing: Space.hair) { content() }
-            }
         }
     }
 }
@@ -201,5 +274,49 @@ struct DockBadge: View {
                 NSApp.dockTile.badgeLabel = badge
             }
             .accessibilityHidden(true)
+    }
+}
+
+/// "More" / "Fewer" after Drafts: quiet text and the shared chevron, turning as it opens.
+struct MoreToggle: View {
+    let open: Bool
+    let toggle: () -> Void
+    @Environment(\.palette) private var palette
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: Space.sm) {
+                DisclosureChevron(isExpanded: open)
+                Text(open ? "Fewer" : "More").font(TypeScale.caption)
+            }
+            .foregroundStyle(hovering ? palette.fg : palette.muted)
+            .padding(.horizontal, Space.ms)
+            .frame(height: Control.height, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .accessibilityLabel(open ? "Show fewer mailboxes" : "Show more mailboxes")
+    }
+}
+
+/// A row in the account picker: the hover tone of a sidebar pill.
+struct PickerRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { RowBody(configuration: configuration) }
+    private struct RowBody: View {
+        let configuration: Configuration
+        @Environment(\.palette) private var palette
+        @State private var hovering = false
+        var body: some View {
+            configuration.label
+                .background(RoundedRectangle(cornerRadius: Radius.pill, style: .continuous)
+                    .fill(hovering ? palette.cardHover : .clear))
+                .onHover { hovering = $0 }
+                .animation(Motion.hover, value: hovering)
+        }
     }
 }

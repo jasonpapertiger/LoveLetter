@@ -813,6 +813,23 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(try shownInbox(), 2, "shown again, it's all back")
     }
 
+    func testSidebarAccountPickerKeepsTheMailbox() {
+        XCTAssertNil(model.sidebarScope, "two accounts: All accounts to start")
+        model.select(.unified(labelId: "SENT"))
+        model.chooseSidebarAccount(DemoData.work)
+        XCTAssertEqual(model.selection, .account(email: DemoData.work, labelId: "SENT"), "the same mailbox, in Work")
+        model.chooseSidebarAccount(nil)
+        XCTAssertEqual(model.selection, .unified(labelId: "SENT"))
+        model.setHidden(true, for: DemoData.personal)       // one account left: no picker, that account
+        XCTAssertEqual(model.sidebarScope, DemoData.work)
+        model.fitSelectionToSidebar()
+        XCTAssertEqual(model.selection?.accountEmail, DemoData.work)
+        model.setHidden(false, for: DemoData.personal)
+        XCTAssertFalse(model.sidebarMoreOpen)
+        model.toggleSidebarMore()
+        XCTAssertTrue(model.sidebarMoreOpen, "More remembers being open")
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)

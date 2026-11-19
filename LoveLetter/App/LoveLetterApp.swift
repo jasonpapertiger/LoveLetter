@@ -52,6 +52,18 @@ struct LoveLetterApp: App {
                 }
                 .keyboardShortcut(",", modifiers: .command)
             }
+            // ⌘0: All accounts; ⌘1 to ⌘9: each account (the sidebar's picker).
+            CommandMenu("Accounts") {
+                Button("All Accounts") { withAnimation(Motion.flow(Motion.systemReduceMotion)) { model.chooseSidebarAccount(nil) } }
+                    .keyboardShortcut("0", modifiers: .command)
+                    .disabled(model.visibleAccountEmails.count < 2)
+                ForEach(Array(model.visibleAccountEmails.prefix(9).enumerated()), id: \.element) { index, email in
+                    Button(model.accountTitle(email)) {
+                        withAnimation(Motion.flow(Motion.systemReduceMotion)) { model.chooseSidebarAccount(email) }
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                }
+            }
             CommandGroup(replacing: .sidebar) {
                 Button(model.isSidebarCollapsed ? "Show Sidebar" : "Hide Sidebar") {
                     withAnimation(Motion.flow(Motion.systemReduceMotion)) { model.toggleSidebar() }

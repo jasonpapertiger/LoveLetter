@@ -307,6 +307,58 @@ final class AppModel {
 
     func isCollapsed(_ section: String) -> Bool { collapsedSections.contains(section) }
 
+    // MARK: Sidebar account picker
+
+    /// The account the sidebar shows (nil: All accounts), remembered.
+    private(set) var sidebarAccount: String? = LaunchMode.current.inMemory ? nil
+        : UserDefaults.standard.string(forKey: "SidebarAccount")
+
+    /// The accounts the picker offers (not hidden), oldest first.
+    var visibleAccountEmails: [String] {
+        _ = dataVersion
+        return ((try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? [])
+            .filter { !$0.isHidden }.map(\.email)
+    }
+
+    /// What the sidebar really shows: the one account when there's only one, else the picker's choice.
+    var sidebarScope: String? {
+        let visible = visibleAccountEmails
+        if visible.count == 1 { return visible[0] }
+        if let chosen = sidebarAccount, visible.contains(chosen) { return chosen }
+        return nil
+    }
+
+    /// Picks the account (nil: all) and keeps the same mailbox open in it (Inbox if it has no such mailbox).
+    func chooseSidebarAccount(_ email: String?) {
+        sidebarAccount = email
+        if !LaunchMode.current.inMemory { UserDefaults.standard.set(email, forKey: "SidebarAccount") }
+        let labelId = selection?.labelId ?? "INBOX"
+        guard let scope = sidebarScope else { return select(.unified(labelId: labelId)) }
+        let key = MailLabel.key(scope, labelId)
+        let exists = ((try? context.fetchCount(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == key }))) ?? 0) > 0
+        select(.account(email: scope, labelId: exists || labelId == LabelCatalog.pitches ? labelId : "INBOX"))
+    }
+
+    /// Keeps the open mailbox inside the sidebar's scope (an account hidden or added, or only one left).
+    func fitSelectionToSidebar() {
+        guard let current = selection else { return }
+        switch (current, sidebarScope) {
+        case (.unified, let scope?): chooseSidebarAccount(scope)
+        case (.account(let email, _), let scope?) where email != scope: chooseSidebarAccount(scope)
+        case (.account, nil): chooseSidebarAccount(nil)
+        default: break
+        }
+    }
+
+    /// The mailboxes past Drafts sit under "More" (remembered open or closed).
+    private(set) var sidebarMoreOpen = LaunchMode.current.inMemory ? false
+        : UserDefaults.standard.bool(forKey: "SidebarMoreOpen")
+
+    func toggleSidebarMore() {
+        sidebarMoreOpen.toggle()
+        if !LaunchMode.current.inMemory { UserDefaults.standard.set(sidebarMoreOpen, forKey: "SidebarMoreOpen") }
+    }
+
     func togglePanel(_ panel: FloatingPanel) { openPanel = openPanel == panel ? nil : panel }
     func closePanel() { openPanel = nil }
 
