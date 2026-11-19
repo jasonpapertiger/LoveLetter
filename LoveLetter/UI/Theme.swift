@@ -511,8 +511,9 @@ enum Theme {
         return Color(rgb: dark ? entry.dark : entry.light)
     }
 
-    /// Every initials avatar: one tan (the app icon's leather, lightened), with white initials.
-    static func avatarTan(dark: Bool) -> Color { Color(rgb: dark ? 0x8F6F4F : 0xB8936A) }
+    /// Every initials avatar: one soft oat that sits gently on the cream, with white initials (bold, since a lighter
+    /// fill gives them less contrast: 2.7:1 in light, 5.2:1 in dark).
+    static func avatarTan(dark: Bool) -> Color { Color(rgb: dark ? 0x7A6A59 : 0xAE9A84) }
 
     /// The new-mail dot, and its gap to the avatar (or name) it sits beside.
     static let unreadDotSize: CGFloat = 7

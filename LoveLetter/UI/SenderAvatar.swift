@@ -9,7 +9,7 @@ struct SenderAvatar: View {
 
     var body: some View {
         Text(SenderAvatar.initials(name))
-            .font(Theme.font(size * 0.4, .semibold))
+            .font(Theme.font(size * 0.4, .bold))
             .foregroundStyle(Color.white)
             .frame(width: size, height: size)
             .background(Circle().fill(Theme.avatarTan(dark: palette.colorScheme == .dark)))
