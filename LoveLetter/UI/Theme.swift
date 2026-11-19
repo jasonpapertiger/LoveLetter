@@ -103,7 +103,7 @@ enum Theme {
 
     /// The account picker's menu opens just under the picker (its box sits on the band's baseline).
     static func pickerMenuTop(bodySize: Double) -> CGFloat {
-        headerBaselineInBand(bodySize: bodySize) + Control.rowHeight / 2 + Space.xs
+        headerBaselineInBand(bodySize: bodySize) + Control.rowHeight / 2 + Space.s
     }
 
     private static func measureSubjectFirstBaseline(bodySize: Double) -> CGFloat {

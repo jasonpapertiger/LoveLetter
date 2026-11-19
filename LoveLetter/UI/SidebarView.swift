@@ -131,7 +131,7 @@ struct SidebarView: View {
                     addAccountRow
                 }
                 .padding(Space.xs)
-                .panelSurface(palette, radius: Radius.panel, fill: palette.bg)
+                .popupSurface(palette)
                 .background(PanelEscapeCatcher { withAnimation(Motion.flow(reduceMotion)) { pickerOpen = false } })
                 .padding(.horizontal, Space.ms)
                 .padding(.top, Theme.pickerMenuTop(bodySize: model.reader.bodySize))
@@ -169,13 +169,19 @@ struct SidebarView: View {
                 accountMark(email)
                 Text(title(email)).font(TypeScale.ui).foregroundStyle(palette.fg).lineLimit(1)
                 Spacer(minLength: Space.s)
+                // Its Inbox's new mail (as the sidebar counts it: pitches aside), or that it's signed out.
                 if let email, accounts.first(where: { $0.email == email })?.needsReauth == true {
                     Text("Signed out").font(TypeScale.caption).foregroundStyle(palette.alert)
+                } else if case let count = model.inboxUnreadShown(labels, account: email), count > 0 {
+                    Text("\(count)").font(TypeScale.caption.monospacedDigit()).foregroundStyle(palette.muted)
+                        .contentTransition(.numericText())
                 }
-                if chosen { Image(systemName: "checkmark").font(.system(size: Glyph.small, weight: .semibold)).foregroundStyle(palette.muted) }
             }
             .padding(.horizontal, Space.s)
             .frame(height: Control.rowHeight)
+            // The chosen account: a quiet fill (no checkmark beside the count).
+            .background(RoundedRectangle(cornerRadius: Radius.pill, style: .continuous)
+                .fill(chosen ? palette.card : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(PickerRowStyle())
