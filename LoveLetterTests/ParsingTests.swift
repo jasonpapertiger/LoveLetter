@@ -131,4 +131,89 @@ final class ParsingTests: XCTestCase {
         let sjis = "\u{65E5}\u{672C}".data(using: .shiftJIS)!
         XCTAssertEqual(GmailMessagePart.decode(sjis, charset: "Shift_JIS"), "\u{65E5}\u{672C}")
     }
+
+    // MARK: Reflowing plain text (fixtures written for the tests)
+
+    private let wrapped = """
+    Hi Sam, thanks for sending the plans over. I had a look this morning and\r
+    they mostly work for us; the one thing we'd change is the meeting place,\r
+    which should be the library in Westfield at the usual time on Thursday so\r
+    everyone can make it after work.\r
+    \r
+    Talk soon,\r
+    Robin
+    """
+
+    func testHardWrappedLinesJoinIntoParagraphs() {
+        let paragraphs = PlainTextReflow.paragraphs(wrapped.normalizedPlainText)
+        XCTAssertEqual(paragraphs.count, 2)
+        XCTAssertTrue(paragraphs[0].hasPrefix("Hi Sam, thanks for sending the plans over. I had a look this morning and they mostly work"))
+        XCTAssertTrue(paragraphs[0].contains("library in Westfield at the usual time on Thursday so everyone can make it"))
+        XCTAssertFalse(paragraphs[0].contains("\n"), "soft wraps are joined")
+        XCTAssertEqual(paragraphs[1], "Talk soon,\nRobin", "a short sign-off keeps its line break")
+    }
+
+    func testIntentionalBreaksStay() {
+        let text = """
+        Here is what we still need from you before the end of the month, please:
+        - the signed lease, scanned or photographed clearly enough to read
+        - a copy of your photo identification and proof of current address
+        1. first item that is long enough to look like it might be wrapped text
+        2. second item
+
+        > quoted reply text that runs quite long and would otherwise be joined up
+        > with the line after it if we weren't careful about the quote markers
+
+        IMPORTANT NOTICE
+        https://example.com/a/very/long/link/that/sits/alone/on/its/own/line/here
+        Name        Qty    Price
+        Paper       2      $4.00
+        --\u{20}
+        Robin Example | Studio
+        Somewhere Street 12, Westfield
+        """
+        let paragraphs = PlainTextReflow.paragraphs(text)
+        XCTAssertEqual(paragraphs[0].components(separatedBy: "\n").count, 5, "list items stay on their own lines")
+        XCTAssertEqual(paragraphs[1].components(separatedBy: "\n").count, 2, "quoted lines stay apart")
+        XCTAssertEqual(paragraphs[2].components(separatedBy: "\n").count, 7, "heading, URL, table and signature stay")
+    }
+
+    func testShortLinesAreNotJoined() {
+        // A poem or an address beside wrapped prose: lines the next word would have fitted on stay.
+        let text = wrapped.normalizedPlainText + "\n\nRoses are red\nViolets are blue\nSugar is sweet"
+        XCTAssertEqual(PlainTextReflow.paragraphs(text).last?.components(separatedBy: "\n").count, 3)
+        XCTAssertNil(PlainTextReflow.wrapWidth(["short", "lines", "only"]), "not wrapped: nothing to join")
+    }
+
+    func testFormatFlowed() {
+        let flowed = "This paragraph was sent flowed, so its soft \r\nbreaks end with a space and \r\n>From here it continues.\r\n\r\n> Quoted and \r\n> flowed too.\r\n-- \r\nRobin"
+        let text = PlainTextReflow.unflow(flowed, delSp: false)
+        XCTAssertEqual(text, "This paragraph was sent flowed, so its soft breaks end with a space and \n> From here it continues.\n\n> Quoted and flowed too.\n-- \nRobin".replacingOccurrences(of: "and \n> From", with: "and \n> From"))
+        // DelSp=yes: the space marking the break goes too (for languages without spaces between words).
+        XCTAssertEqual(PlainTextReflow.unflow("abc \r\ndef", delSp: true), "abcdef")
+        XCTAssertEqual(PlainTextReflow.unflow(" stuffed line", delSp: false), "stuffed line", "space-stuffing is removed")
+    }
+
+    func testFlowedMessageBodyIsUnflowed() {
+        let raw = "One sentence that \r\ncontinues here.\r\n"
+        let part = GmailMessagePart(partId: "0", mimeType: "text/plain", filename: nil,
+                                    headers: [GmailHeader(name: "Content-Type", value: "text/plain; charset=\"utf-8\"; format=flowed; delsp=no")],
+                                    body: GmailBody(size: raw.utf8.count, data: Data(raw.utf8).base64URLEncodedString(), attachmentId: nil), parts: nil)
+        let message = GmailMessage(id: "m", threadId: "t", labelIds: nil, snippet: nil, internalDate: nil, payload: part)
+        XCTAssertEqual(message.plainTextBody, "One sentence that continues here.")
+    }
+
+    func testHTMLLineBreaksReflow() {
+        let html = """
+        <div>Hi Sam, thanks for sending the plans over. I had a look this morning and<br>
+        they mostly work for us; the one thing we&#39;d change is the meeting place,<br>
+        which should be the library in Westfield at the usual time on Thursday so<br>
+        everyone can make it after work.<br><br>Talk soon,<br>Robin</div>
+        """
+        let out = HTMLSanitizer.reflowBreaks(html)
+        XCTAssertFalse(out.contains("and<br>"), "a soft wrap becomes a space")
+        XCTAssertFalse(out.contains("place,<br>"))
+        XCTAssertTrue(out.contains("work.<br><br>Talk soon,<br>Robin"), "blank lines and the short sign-off stay")
+        XCTAssertEqual(HTMLSanitizer.reflowBreaks("<p>One<br>Two</p>"), "<p>One<br>Two</p>", "short lines aren't touched")
+    }
 }

@@ -52,7 +52,9 @@ enum Theme {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = readingLineSpacing(size)
         style.paragraphSpacing = readingParagraphSpacing(size)
-        return NSAttributedString(string: paragraphs.joined(separator: "\n"), attributes: [
+        // Paragraphs end in "\n" (paragraph spacing); a kept line break inside one is a line separator (no spacing).
+        let text = paragraphs.map { $0.replacingOccurrences(of: "\n", with: "\u{2028}") }.joined(separator: "\n")
+        return NSAttributedString(string: text, attributes: [
             .font: readingBodyNSFont(size),
             .foregroundColor: NSColor(palette.fg),
             .paragraphStyle: style,

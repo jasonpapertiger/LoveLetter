@@ -65,13 +65,8 @@ struct ThreadMessage: Identifiable, Hashable, Sendable {
     var quotedHistory: String? { QuotedHistory.split(bodyText).quoted }
 
     /// The message's own words, split on blank lines (quoted history removed; see `quotedHistory`).
-    var paragraphs: [String] {
-        QuotedHistory.split(bodyText).main
-            .replacingOccurrences(of: "\r\n", with: "\n")
-            .components(separatedBy: "\n\n")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-    }
+    /// Hard-wrapped lines are joined back into paragraphs (see `PlainTextReflow`); breaks that were meant stay "\n".
+    var paragraphs: [String] { QuotedHistory.paragraphs(bodyText) }
 }
 
 /// The conversation shown in the reading pane.
@@ -145,6 +140,24 @@ enum QuotedHistory {
         cache.countLimit = 500
         return cache
     }()
+
+    private final class Paragraphs: NSObject {
+        let value: [String]
+        init(_ value: [String]) { self.value = value }
+    }
+    nonisolated(unsafe) private static let paragraphCache: NSCache<NSString, Paragraphs> = {
+        let cache = NSCache<NSString, Paragraphs>()
+        cache.countLimit = 500
+        return cache
+    }()
+
+    /// The message's own words as reflowed paragraphs (cached: views ask on every update).
+    static func paragraphs(_ body: String) -> [String] {
+        if let hit = paragraphCache.object(forKey: body as NSString) { return hit.value }
+        let value = PlainTextReflow.paragraphs(split(body).main)
+        paragraphCache.setObject(Paragraphs(value), forKey: body as NSString)
+        return value
+    }
 
     /// Splits once per body (cached): views ask for the paragraphs and the quote on every update.
     static func split(_ body: String) -> (main: String, quoted: String?) {

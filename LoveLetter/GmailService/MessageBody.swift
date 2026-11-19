@@ -13,8 +13,12 @@ extension GmailMessage {
     /// The readable text of the message: the first text/plain part, else text/html with tags stripped.
     var plainTextBody: String {
         guard let payload else { return (snippet ?? "").htmlEntitiesDecoded }
-        if let text = payload.firstDecodedBody(mimeType: "text/plain"), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return text.normalizedPlainText
+        if let part = payload.firstPart(mimeType: "text/plain"), let text = part.decodedBody,
+           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            // format=flowed says exactly where its soft breaks are: join them before anything else.
+            let flowed = part.contentTypeParameter("format")?.lowercased() == "flowed"
+            let delSp = part.contentTypeParameter("delsp")?.lowercased() == "yes"
+            return (flowed ? PlainTextReflow.unflow(text, delSp: delSp) : text).normalizedPlainText
         }
         if let html = payload.firstDecodedBody(mimeType: "text/html") {
             return html.strippingHTML
@@ -69,12 +73,31 @@ extension GmailMessagePart {
 
     /// Depth-first search for the first part of a MIME type that carries inline data (attachments skipped).
     func firstDecodedBody(mimeType wanted: String) -> String? {
-        if mimeType?.lowercased() == wanted, (filename ?? "").isEmpty,
-           let data = body?.data, let decoded = Data(base64URLEncoded: data) {
-            return Self.decode(decoded, charset: charset)
-        }
+        firstPart(mimeType: wanted)?.decodedBody
+    }
+
+    func firstPart(mimeType wanted: String) -> GmailMessagePart? {
+        if mimeType?.lowercased() == wanted, (filename ?? "").isEmpty, body?.data != nil { return self }
         for part in parts ?? [] {
-            if let found = part.firstDecodedBody(mimeType: wanted) { return found }
+            if let found = part.firstPart(mimeType: wanted) { return found }
+        }
+        return nil
+    }
+
+    var decodedBody: String? {
+        guard let data = body?.data, let decoded = Data(base64URLEncoded: data) else { return nil }
+        return Self.decode(decoded, charset: charset)
+    }
+
+    /// A parameter of this part's Content-Type ("format", "delsp"…), unquoted.
+    func contentTypeParameter(_ name: String) -> String? {
+        guard let contentType = headers?.first(where: { $0.name.caseInsensitiveCompare("Content-Type") == .orderedSame })?.value
+        else { return nil }
+        for piece in contentType.split(separator: ";").dropFirst() {
+            let pair = piece.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            if pair.count == 2, pair[0].caseInsensitiveCompare(name) == .orderedSame {
+                return pair[1].trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            }
         }
         return nil
     }

@@ -138,7 +138,8 @@ enum HTMLSanitizer {
     static func split(_ sanitized: String) -> MailSplitter.Split {
         let key = sanitized as NSString
         if let hit = splitCache.object(forKey: key) { return hit.value }
-        let value = MailSplitter.split(sanitized)
+        let parts = MailSplitter.split(sanitized)
+        let value = MailSplitter.Split(main: reflowBreaks(parts.main), folded: parts.folded)
         splitCache.setObject(SplitBox(value), forKey: key)
         return value
     }
@@ -152,6 +153,46 @@ enum HTMLSanitizer {
         cache.countLimit = 200
         return cache
     }()
+
+    /// HTML that wraps its lines with <br> (Outlook, Apple Mail and others sending plain-ish HTML): a <br> where the
+    /// next word wouldn't have fitted at the message's wrap width becomes a space, so the paragraph flows. Breaks
+    /// that were meant (short lines, lists, blank lines) stay.
+    static func reflowBreaks(_ html: String) -> String {
+        let brPattern = "<br\\s*/?>"
+        guard html.range(of: brPattern, options: [.regularExpression, .caseInsensitive]) != nil else { return html }
+        let blockPattern = "</?(p|div|table|tr|td|th|li|ul|ol|blockquote|h[1-6]|pre|hr)\\b[^>]*>"
+        // The pieces between breaks, as raw HTML.
+        var segments: [String] = []
+        var rest = html[...]
+        while let br = rest.range(of: brPattern, options: [.regularExpression, .caseInsensitive]) {
+            segments.append(String(rest[..<br.lowerBound]))
+            rest = rest[br.upperBound...]
+        }
+        segments.append(String(rest))
+        func visible(_ fragment: String) -> String {
+            fragment.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+                .htmlEntitiesDecoded
+                .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+        }
+        func pieces(_ segment: String) -> [String] {
+            segment.replacingOccurrences(of: blockPattern, with: "\u{0}", options: [.regularExpression, .caseInsensitive])
+                .components(separatedBy: "\u{0}")
+        }
+        // A line ends a segment after its last block tag; the next line starts it before its first.
+        let tails = segments.map { visible(pieces($0).last ?? "") }
+        let heads = segments.map { visible(pieces($0).first ?? "") }
+        guard let width = PlainTextReflow.wrapWidth(segments.flatMap { pieces($0).map(visible) }) else { return html }
+        var out = segments[0]
+        for i in 1..<segments.count {
+            // Not across a block's edge (a <br> right after </div> or before <p> is between blocks).
+            let edge = segments[i - 1].range(of: blockPattern + "\\s*$", options: [.regularExpression, .caseInsensitive]) != nil
+                || segments[i].range(of: "^\\s*" + blockPattern, options: [.regularExpression, .caseInsensitive]) != nil
+            let soft = !edge && PlainTextReflow.isSoftWrap(tails[i - 1], heads[i], width: width)
+            out += (soft ? " " : "<br>") + segments[i]
+        }
+        return out
+    }
 
     #if DEBUG
     static func clearCaches() { cache.removeAllObjects(); splitCache.removeAllObjects() }
