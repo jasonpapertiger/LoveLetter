@@ -78,17 +78,22 @@ struct ThreadListView: View {
         // List layout: flat rows with faint rules between them; side by side: cards.
         let flat = model.layout == .list
         let firstKey = threads.first?.key
+        // List layout: quiet date groups (Yesterday, Earlier this week, August…) before each group's first row.
+        let headings = flat ? DateGroups.headings(threads, key: \.key, date: \.lastDate) : [:]
         ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(spacing: flat ? 0 : Theme.cardGap) {
                 ForEach(threads, id: \.key) { thread in
+                    if let heading = headings[thread.key] { DateGroupHeading(text: heading) }
                     ThreadRow(thread: thread,
                               isSelected: model.selectedThreadKey == thread.key,
                               swipe: swipe, flat: flat) {
                         withAnimation(Motion.flow(reduceMotion)) { model.openFromList(thread.key) }
                     }
                     .overlay(alignment: .top) {
-                        if flat, thread.key != firstKey { MessageRule().padding(.horizontal, Theme.flatRowInset) }
+                        if flat, thread.key != firstKey, headings[thread.key] == nil {
+                            MessageRule().padding(.horizontal, Theme.flatRowInset)
+                        }
                     }
                     .transition(swipe.transition(for: thread.key, reduceMotion: reduceMotion))
                     #if DEBUG
@@ -1020,5 +1025,23 @@ struct ThreadCount: View {
             .foregroundStyle(palette.muted.opacity(Tone.count))
             .padding(.leading, Space.xxs)
             .accessibilityLabel("\(count) messages")
+    }
+}
+
+/// A date group's name in List layout: small, muted, sentence case, on the rows' text edge. It scrolls with them.
+struct DateGroupHeading: View {
+    let text: String
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Text(text)
+            .font(TypeScale.caption)
+            .foregroundStyle(palette.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.flatRowInset)
+            .padding(.top, Space.xl)
+            .padding(.bottom, Space.xs)
+            .accessibilityAddTraits(.isHeader)
+            .transition(.opacity)
     }
 }

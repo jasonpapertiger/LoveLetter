@@ -925,6 +925,25 @@ final class ModelFlowTests: XCTestCase {
         }
     }
 
+    func testDateGroups() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        calendar.locale = Locale(identifier: "en_US")
+        calendar.firstWeekday = 1
+        // Thursday, 19 November 2026, noon.
+        let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 19, hour: 12))!
+        func day(_ y: Int, _ m: Int, _ d: Int) -> Date { calendar.date(from: DateComponents(year: y, month: m, day: d, hour: 9))! }
+        XCTAssertEqual(DateGroups.label(for: day(2026, 11, 19), now: now, calendar: calendar), "Today")
+        XCTAssertEqual(DateGroups.label(for: day(2026, 11, 18), now: now, calendar: calendar), "Yesterday")
+        XCTAssertEqual(DateGroups.label(for: day(2026, 11, 16), now: now, calendar: calendar), "Earlier this week")
+        XCTAssertEqual(DateGroups.label(for: day(2026, 11, 3), now: now, calendar: calendar), "Earlier this month")
+        XCTAssertEqual(DateGroups.label(for: day(2026, 8, 12), now: now, calendar: calendar), "August")
+        XCTAssertEqual(DateGroups.label(for: day(2025, 7, 1), now: now, calendar: calendar), "July 2025")
+        let dates = [day(2026, 11, 19), day(2026, 11, 19), day(2026, 11, 18), day(2026, 8, 2), day(2026, 8, 1)]
+        let headings = DateGroups.headings(Array(dates.indices), key: { "\($0)" }, date: { dates[$0] }, now: now, calendar: calendar)
+        XCTAssertEqual(headings, ["2": "Yesterday", "3": "August"], "no heading over today's first group; one per group")
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)
