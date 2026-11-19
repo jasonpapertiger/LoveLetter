@@ -139,7 +139,7 @@ final class SwipeController {
     /// A card that left by swiping comes back (undo) from the side it went; everything else uses the list motion.
     func transition(for key: String, reduceMotion: Bool) -> AnyTransition {
         guard let edge = departed[key], !reduceMotion else { return Motion.listRow(reduceMotion) }
-        return .asymmetric(insertion: .opacity.combined(with: .offset(x: edge == .trailing ? 140 : -140)),
+        return .asymmetric(insertion: .opacity.combined(with: .offset(x: edge == .trailing ? Motion.swipeReturnDistance : -Motion.swipeReturnDistance)),
                            removal: .opacity)
     }
 }

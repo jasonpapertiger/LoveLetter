@@ -199,11 +199,11 @@ struct ReadingColumn: View {
                     .transition(Motion.insertion(reduceMotion))
             } else if let item = model.scheduledItem(forKey: thread.key) {
                 ScheduledActions(item: item)
-                    .padding(.top, Theme.composerActionsTopSpacing + 8)
+                    .padding(.top, Theme.replyActionsTopSpacing)
                     .transition(.opacity)
             } else {
                 ReplyActions()
-                    .padding(.top, Theme.composerActionsTopSpacing + 8)
+                    .padding(.top, Theme.replyActionsTopSpacing)
                     .transition(.opacity)
             }
             // Scrolling to this lands the composer's footer this far above the window's bottom edge.
@@ -267,7 +267,7 @@ struct MessageView: View {
             if model.showsAvatars {
                 SenderAvatar(name: message.from, size: Theme.readingAvatarSize)
             }
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.ms) {
                     Button { toggleDetails() } label: {
                         Text(message.from).font(Theme.readingSender).lineLimit(1)
@@ -276,8 +276,8 @@ struct MessageView: View {
                     .help(showsDetails ? "Hide details" : "Show addresses")
                     // n/p focus: a small dot in the margin, taking no space.
                     .overlay(alignment: .leading) {
-                        Circle().fill(palette.muted).frame(width: 5, height: 5)
-                            .offset(x: -13 - (model.showsAvatars ? Theme.readingAvatarSize + Theme.readingAvatarGap : 0))
+                        Circle().fill(palette.muted).frame(width: Dot.small, height: Dot.small)
+                            .offset(x: -Theme.focusDotInset - (model.showsAvatars ? Theme.readingAvatarSize + Theme.readingAvatarGap : 0))
                             .opacity(focused ? 1 : 0)
                     }
                     if message.isDraft {
@@ -605,7 +605,7 @@ struct ReaderSettingsPanel: View {
     var body: some View {
         ReadingControls(showsPaperTexture: true)
             .padding(Space.xl)
-            .frame(width: 300)
+            .frame(width: Width.column)
     }
 }
 
@@ -836,7 +836,7 @@ struct NewMessageColumn: View {
                 #endif
                 .frame(maxWidth: Theme.readingColumnWidth, alignment: .leading)
                 .padding(.horizontal, readingMargin)
-                .padding(.top, Theme.readingTopMargin + 8)
+                .padding(.top, Theme.emptyReadingTopMargin)
                 .padding(.bottom, Theme.readingBottomMargin)
                 .frame(maxWidth: .infinity)
         }
@@ -928,7 +928,7 @@ struct ReceivedAttachmentChip: View {
                 .accessibilityLabel("Save \(attachment.filename)")
         }
         .padding(.horizontal, Space.m)
-        .frame(height: 32)
+        .frame(height: Control.rowHeight)
         .background(Capsule().fill(hovering ? palette.cardHover : palette.card))
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)

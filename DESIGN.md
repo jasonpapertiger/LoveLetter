@@ -75,6 +75,21 @@ A 4pt rhythm with 2pt half-steps for tight optical spacing:
 Larger layout measures are named in `Theme` and `PaneLayout`: reading column 620 wide, reading margins that grow
 with the window, list widths 280 to 360, sidebar 210, card gap 12, List row 48 high, toast 30 high.
 
+## Sizes, tones and widths
+
+- `Dot.small` 6 (n/p focus mark, sidebar account mark, a collapsed message's unread mark), `Dot.mark` 7 (new-mail
+  dot, Settings' account dot); the new-mail dot shrinks to `Dot.collapsedScale` 0.3 as it fades.
+- `Control.height` 24 (segmented choices, chips), `Control.segmentRow` 26, `Control.iconBox` 28, `Control.rowHeight`
+  32 (menu rows, attachment pills).
+- `Tone` (opacities): `marker` 0.9, `tintRest` 0.85, `pressed` 0.7, `hoverFill` 0.6, `ring` 0.5, `shimmer` 0.45,
+  `disabled` 0.45, `previewBarStrong` 0.28, `previewBar` 0.14, `invisibleHitArea` 0.001 (not visual: keeps a clear
+  area clickable).
+- `Width`: `popupCompact` 340 (Remove account; other popups use `Theme.popupWidth` 420), `column` 300 (sign-in,
+  floating reading settings), `linkField` 180, `fieldLabel` 22, `menuIcon` 20.
+- Named sums live in `Theme` beside what they're built from (`searchLineInset`, `trashLineInset`, `tabsLineInset`,
+  `replyActionsTopSpacing`, `settingsTopInset`, `cardAvatarTrailing`, `listStarHitWidth`, `headerControlsGap`…), and
+  measured optical values are named too (`textInkInset`: Geist's 1pt side bearing; `focusDotInset`; `badgeOutset`).
+
 ## Radii (`Radius`) and lines (`Line`)
 
 - `pill` 8: List-row hover fill, sidebar pills.
@@ -82,7 +97,9 @@ with the window, list widths 280 to 360, sidebar 210, card gap 12, List row 48 h
 - `panel` 14: small in-window panels ("Aa").
 - `popup` 16: centred popups (Settings, Mark Spam, the Trash card, Remove account).
 - HTML email sheet: 22.
-- `Line.hairline` 1pt in `palette.outline`; settings groups at 70% of it.
+- `cardInner` 10: a card inside a card (an open message's surface). `thumb` 3: miniatures (the layout preview).
+- `Line.hairline` 1pt in `palette.outline`; settings groups at 70% of it. `Line.ring` 1.25 (a selected swatch),
+  `Line.shimmer` 1.5 (the ⌘R refresh), `Line.badgeKnockout` 1.
 
 ## Icons
 
@@ -130,6 +147,15 @@ popups from the softened backdrop.
 | `settingsGroup` | each account in Settings | 16 padding, hairline at 70%, radius 12, no fill |
 | `Tag` | "Demo" (neutral), "Draft" (warm) | capsule, 10/12pt |
 
+## The design lint
+
+`scripts/lint-design.sh` runs as the app target's first build step ("Design lint") and fails the build when a view
+in `LoveLetter/UI` uses an unnamed number in a layout or style modifier (`padding`, `spacing`, `frame`, `offset`,
+`cornerRadius`, `opacity`, `lineWidth`, `scaleEffect`, `blur`, `size:`). Allowed without a name: 0 and 1, and
+arithmetic with `*` or `/` (halves, doubles). A deliberate exception needs `// design: <reason>` on its line.
+Not checked: `Theme.swift` and `UI/DesignSystem` (where values are named) and `LayoutProbe.swift` (debug only).
+The app target runs build scripts unsandboxed so the lint can read the sources.
+
 ## Do and don't
 
 - **Do** derive positions from the layout (insets, optical middles), not magic offsets, and measure alignment in a
@@ -144,3 +170,4 @@ popups from the softened backdrop.
 - **Don't** let text truncate where it can wrap (confirmations, notes).
 - **Don't** put an icon where its hover square can be clipped.
 - **Don't** change Gmail when the change is LoveLetter's own (Pitches, hidden accounts, scheduled sends).
+- **Don't** type a number into a view: name it (a token, or a `Theme` constant with a comment saying what it is).

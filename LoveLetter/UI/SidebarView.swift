@@ -89,7 +89,7 @@ struct SidebarView: View {
                             // The account's colour, as on its new-mail dots.
                             Circle()
                                 .fill(Theme.accountColor(model.accountColorIndex(account), dark: palette.colorScheme == .dark))
-                                .frame(width: 6, height: 6)
+                                .frame(width: Dot.small, height: Dot.small)
                             Text(title).font(Theme.caption).foregroundStyle(palette.muted).lineLimit(1)
                         } else {
                             SectionLabel(text: title)
@@ -110,7 +110,7 @@ struct SidebarView: View {
                 }
             }
             .padding(.horizontal, Space.ms)
-            .padding(.bottom, collapsed ? 0 : 6)
+            .padding(.bottom, collapsed ? 0 : Space.sm)
             Collapsible(isExpanded: !collapsed) {
                 VStack(alignment: .leading, spacing: Space.hair) { content() }
             }
@@ -145,7 +145,7 @@ struct SidebarRow: View {
                 }
             }
             .padding(.horizontal, Space.ms)
-            .frame(height: 28)
+            .frame(height: Control.iconBox)
             .cardSurface(isSelected: isSelected, isHovered: hovering, restingFill: .clear,
                          cornerRadius: Theme.pillRadius, palette: palette)
             .animation(Motion.hover, value: hovering)

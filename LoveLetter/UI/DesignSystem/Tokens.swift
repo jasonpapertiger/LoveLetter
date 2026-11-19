@@ -31,6 +31,10 @@ enum Radius {
     static let card: CGFloat = Theme.cardRadius
     /// Small in-window panels ("Aa").
     static let panel: CGFloat = Theme.panelRadius
+    /// A card inside a card (an open message's surface, its collapsed line).
+    static let cardInner: CGFloat = Theme.cardRadius - Space.xxs
+    /// Miniatures (the Settings layout preview's cards).
+    static let thumb: CGFloat = 3
     /// Centred popups: Settings, Mark Spam, the Trash card.
     static let popup: CGFloat = Theme.settingsRadius
 }
@@ -40,6 +44,12 @@ enum Line {
     static let hairline: CGFloat = 1
     /// A settings group's outline, over the palette's outline colour.
     static let groupOpacity: Double = Theme.settingsGroupLineOpacity
+    /// A selected swatch's ring.
+    static let ring: CGFloat = 1.25
+    /// The ⌘R refresh shimmer.
+    static let shimmer: CGFloat = 1.5
+    /// The knock-out ring behind a badge on a glyph.
+    static let badgeKnockout: CGFloat = 1
 }
 
 /// Interface type (Geist; system sans without it). Reading text is Source Serif 4 (Theme.bodySerif).
@@ -53,6 +63,8 @@ enum TypeScale {
     static let small = Theme.font(11)
     /// Tags ("Demo"): 10 medium.
     static let tag = Theme.font(10, .medium)
+    /// The composer's "B" (bold) button.
+    static let captionBold = Theme.font(12, .bold)
 }
 
 /// SF Symbol sizes for small inline glyphs (chrome icons use ChromeIcon, sized optically by ChromeGlyph).
@@ -62,6 +74,60 @@ enum Glyph {
     static let small: CGFloat = 10
     static let compact: CGFloat = 11
     static let regular: CGFloat = 12
+}
+
+/// Dots: the n/p focus mark, the sidebar's account mark and a collapsed message's unread mark (small); the new-mail
+/// dot and Settings' account dot (mark).
+enum Dot {
+    static let small: CGFloat = 6
+    static let mark: CGFloat = Theme.unreadDotSize
+    /// How small the new-mail dot shrinks as it fades out.
+    static let collapsedScale: CGFloat = 0.3
+}
+
+/// Control sizes: segmented choices and chips (24), the Sync limit row (26), menu rows and attachment pills (32),
+/// and the chrome's icon box (28).
+enum Control {
+    static let height: CGFloat = 24
+    static let segmentRow: CGFloat = 26
+    static let iconBox: CGFloat = Theme.chromeIconBox
+    static let rowHeight: CGFloat = 32
+}
+
+/// Named opacities (colours themselves live in Palette).
+enum Tone {
+    /// Draft markers in the list.
+    static let marker: Double = 0.9
+    /// A tinted text button at rest (it goes full strength on hover).
+    static let tintRest: Double = 0.85
+    /// A collapsed message line at rest, over its card tone.
+    static let hoverFill: Double = 0.6
+    /// The refresh shimmer's light.
+    static let shimmer: Double = 0.45
+    /// Disabled controls; pressed controls.
+    static let disabled: Double = 0.45
+    static let pressed: Double = 0.7
+    /// A selected swatch's ring.
+    static let ring: Double = 0.5
+    /// The Settings layout preview's bars.
+    static let previewBar: Double = 0.14
+    static let previewBarStrong: Double = 0.28
+    /// Not visual: keeps a transparent area clickable (SwiftUI ignores fully clear fills for hit testing).
+    static let invisibleHitArea: Double = 0.001
+}
+
+/// Fixed widths that aren't part of the pane layout.
+enum Width {
+    /// Centred popups: Mark Spam, the Trash card (Theme.popupWidth); Remove account (compact).
+    static let popupCompact: CGFloat = 340
+    /// The sign-in column and the floating reading-settings panel.
+    static let column: CGFloat = 300
+    /// The composer's link field.
+    static let linkField: CGFloat = 180
+    /// The composer's "To" / "Cc" label column.
+    static let fieldLabel: CGFloat = 22
+    /// A Mark Spam row's icon column.
+    static let menuIcon: CGFloat = 20
 }
 
 /// Elevation: there is none. Surfaces separate by tone (Palette.card, cardHover, cardSelected) and by space,

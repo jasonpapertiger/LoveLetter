@@ -162,7 +162,7 @@ struct CollapsedLine: View {
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 if message.isUnread {
-                    Circle().fill(palette.fg).frame(width: 5, height: 5).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
+                    Circle().fill(palette.fg).frame(width: Dot.small, height: Dot.small).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
                 }
                 if message.isDraft {
                     DraftTag().fixedSize()
@@ -176,7 +176,7 @@ struct CollapsedLine: View {
             .padding(.horizontal, Theme.conversationLineInset)
             .frame(height: Theme.conversationLineHeight)
             .background(
-                RoundedRectangle(cornerRadius: Theme.cardRadius - 2, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.cardInner, style: .continuous)
                     .fill(hovering || focused ? palette.cardHover : .clear)
             )
             .padding(.horizontal, -Theme.conversationLineInset)
@@ -211,8 +211,8 @@ struct EarlierLine: View {
             .padding(.horizontal, Theme.conversationLineInset)
             .frame(height: Theme.conversationLineHeight)
             .background(
-                RoundedRectangle(cornerRadius: Theme.cardRadius - 2, style: .continuous)
-                    .fill(hovering ? palette.cardHover : palette.card.opacity(0.6))
+                RoundedRectangle(cornerRadius: Radius.cardInner, style: .continuous)
+                    .fill(hovering ? palette.cardHover : palette.card.opacity(Tone.hoverFill))
             )
             .padding(.horizontal, -Theme.conversationLineInset)
             .contentShape(Rectangle())

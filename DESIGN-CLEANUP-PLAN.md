@@ -1,6 +1,6 @@
 # Design cleanup plan: no more one-off values
 
-Status: plan only, nothing changed yet. After the design-system pass (`DESIGN.md`), about 70 raw numbers remain in
+Status: applied (see "What changed from the plan" at the end). After the design-system pass (`DESIGN.md`), about 70 raw numbers remain in
 the UI code. This plan names, snaps or removes every one of them, then adds a check so new ones can't creep in.
 
 Visible shift key: **none**, **<1pt**, **1–2pt**, **more**.
@@ -115,3 +115,15 @@ Shift: Remove account question **<1pt** at the default text size (it then follow
 - Open email header and thread cards: name-to-subject gap 1pt looser; focus dot 1pt bigger.
 - Settings: checkbox label gap 1pt tighter; account dot 1pt smaller; layout preview under 1pt.
 - Everything else: no visible change.
+
+## What changed from the plan
+
+- The n/p focus dot keeps its place: `focusDotInset` (13) is a named constant rather than a derived position, so it
+  doesn't move. The blocked-envelope badge likewise keeps a named outset rather than alignment alone.
+- A collapsed message's unread mark (5pt, not in the inventory) joins `Dot.small` 6: 1pt bigger in conversations.
+- Settings' layout preview: its frame radius goes 10 → 12 and its text offset 5 → 4, as planned; all its other
+  proportions are named in `LayoutPreview`.
+- The swatch row is rebuilt so the colour starts at its frame and the ring sits outside it; the row lines up with
+  the address's first letter through `textInkInset` (Geist's 1pt side bearing), measured by the Accounts test.
+- `Theme.swift`'s own small view helpers aren't linted: it is the file where values are named.
+- To let the lint read the sources, the app target runs build scripts without the script sandbox.

@@ -13,7 +13,7 @@ struct SignInView: View {
                     .font(Theme.body)
                     .foregroundStyle(palette.muted)
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: 300)
+                    .frame(maxWidth: Width.column)
             } else if model.isSigningIn {
                 Text("Finish signing in in your browser.")
                     .foregroundStyle(palette.muted)

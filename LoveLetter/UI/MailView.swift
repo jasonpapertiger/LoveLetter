@@ -180,7 +180,7 @@ struct MailView: View {
             TrashActionLine()
             if model.searchQuery != nil {
                 SearchLine()
-                    .padding(.horizontal, Theme.cardInset + 4)
+                    .padding(.horizontal, Theme.searchLineInset)
                     .padding(.bottom, Space.ms)
                     .transition(Motion.insertion(reduceMotion))
             }
@@ -301,7 +301,7 @@ struct SearchLine: View {
                 ProgressView().controlSize(.mini)
             }
         }
-        .frame(height: 28)
+        .frame(height: Control.iconBox)
     }
 }
 
@@ -314,12 +314,12 @@ struct RefreshShimmer: View {
 
     var body: some View {
         GeometryReader { geometry in
-            LinearGradient(colors: [palette.muted.opacity(0), palette.muted.opacity(0.45), palette.muted.opacity(0)],
+            LinearGradient(colors: [palette.muted.opacity(0), palette.muted.opacity(Tone.shimmer), palette.muted.opacity(0)],
                            startPoint: .leading, endPoint: .trailing)
                 .frame(width: geometry.size.width * 0.4)
                 .offset(x: geometry.size.width * phase)
         }
-        .frame(height: 1.5)
+        .frame(height: Line.shimmer)
         .clipped()
         .opacity(active ? 1 : 0)
         .animation(Motion.gentle(reduceMotion), value: active)

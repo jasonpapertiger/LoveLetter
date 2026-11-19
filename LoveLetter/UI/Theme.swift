@@ -517,6 +517,41 @@ enum Theme {
 
     /// The new-mail dot.
     static let unreadDotSize: CGFloat = 7
+    // Named sums: each is one place's measure, built from the tokens it rests on.
+    /// The search line above the list, the Trash line, the Inbox / Pitches tabs: their side inset.
+    static let searchLineInset: CGFloat = cardInset + Space.xs
+    static let trashLineInset: CGFloat = cardInset + Space.xxs
+    static let tabsLineInset: CGFloat = cardInset + Space.sm
+    /// Reply actions under an email, and the empty reading pane's top.
+    static let replyActionsTopSpacing: CGFloat = composerActionsTopSpacing + Space.s
+    static let emptyReadingTopMargin: CGFloat = readingTopMargin + Space.s
+    /// Settings: the content's top inset, and the close button's inset in its corner.
+    static let settingsTopInset: CGFloat = settingsContentInset - Space.xxs
+    static let settingsCloseInset: CGFloat = 9   // 16 from the corner, less the close button's own 7pt box margin
+    /// A card's avatar to its name (the HStack's 8 already counts).
+    static let cardAvatarTrailing: CGFloat = avatarGap - Space.s
+    /// Cards start this far below the list's top (List rows use flatListTopSpacing).
+    static let cardListTopSpacing: CGFloat = Space.xs
+    /// The star's hit box in the list: its column plus a little room, and 20 high.
+    static let listStarHitWidth: CGFloat = listStarColumn + Space.s
+    static let listStarHitHeight: CGFloat = Space.xl
+    /// Header controls (Load images, Reader view) sit a little further apart than message actions.
+    static let headerControlsGap: CGFloat = messageActionTextGap + Space.xs
+    /// The format bar floats this far above the selection.
+    static let formatBarGap: CGFloat = Space.s
+    /// The n/p focus dot sits this far left of the message header.
+    static let focusDotInset: CGFloat = 13
+    /// Geist's left side bearing at 13pt: text ink starts this far in from its frame (so fields and swatches line up
+    /// with an address's first letter, not its frame).
+    static let textInkInset: CGFloat = 1
+    /// The swatch row: each colour's size, the gap between them, and how far the selected ring sits outside it.
+    static let swatchSize: CGFloat = 12
+    static let swatchSpacing: CGFloat = 10
+    static let swatchRingOutset: CGFloat = 3.5
+    /// A badge (the blocked envelope's cross) sits this far out past its glyph's corner.
+    static let badgeOutset: CGFloat = 3
+    /// The drop-target fill reaches this far past the composer.
+    static let dropTargetOutset: CGFloat = Space.ms
     /// The rule for its place: centred halfway between the card's (or row's) left edge and the avatar's left
     /// edge, which sits `contentInset` in. As an offset from the content's leading edge, for the dot's leading.
     static func unreadDotOffset(contentInset: CGFloat) -> CGFloat {
@@ -524,7 +559,7 @@ enum Theme {
     }
     /// Settings › Accounts: the colour dot's size and the indent everything under the address shares, the rhythm
     /// inside an account and the space between accounts, the swatch box and gap, and a text field's own inset.
-    static let accountDotSize: CGFloat = 8
+    static let accountDotSize: CGFloat = unreadDotSize   // Dot.mark: the same mark as the new-mail dot
     static let accountContentIndent: CGFloat = 18
     static let accountRowSpacing: CGFloat = 9
     static let accountGroupSpacing: CGFloat = 16
@@ -534,8 +569,6 @@ enum Theme {
     static let settingsGroupLineOpacity: Double = 0.7
     /// A hidden account's card, dimmed.
     static let hiddenAccountOpacity: Double = 0.45
-    static let swatchBox: CGFloat = 19
-    static let swatchGap: CGFloat = 3
     static let textFieldTextInset: CGFloat = 2
     static let nameFieldEdgeCorrection: CGFloat = 3
     /// A card's content inset from its edges.
@@ -652,6 +685,10 @@ enum Motion {
         return .asymmetric(insertion: .opacity.combined(with: .offset(x: shift)),
                            removal: .opacity.combined(with: .offset(x: -shift)))
     }
+
+    /// An undone swipe comes back from this far off its side; a toast rises this far as it appears.
+    static let swipeReturnDistance: CGFloat = 140
+    static let toastRise: CGFloat = 8
 
     static func insertion(_ reduceMotion: Bool) -> AnyTransition {
         reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8))
@@ -1537,6 +1574,8 @@ struct PaneLayout: Equatable {
     static let paneMin: CGFloat = readingMin + 2 * marginMin - overlap
     /// Sidebar hidden, list at its narrowest, email at its narrowest.
     static let windowMin: CGFloat = listMin + Theme.paneGutter + paneMin
+    /// The window's shortest height.
+    static let windowMinHeight: CGFloat = 560
 
     var sidebarAutoHidden: Bool
     var listWidth: CGFloat

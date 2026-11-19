@@ -117,7 +117,7 @@ struct ComposerView: View {
         .background(
             RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
                 .fill(isDropTargeted ? palette.cardHover : .clear)
-                .padding(-10)
+                .padding(-Theme.dropTargetOutset)
         )
         .animation(Motion.hover, value: isDropTargeted)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
@@ -217,7 +217,7 @@ struct ComposerView: View {
         if let rect = editor.selectionRect {
             FormatBar(controller: editor)
                 .fixedSize()
-                .offset(x: max(0, rect.minX), y: rect.minY - Theme.formatBarHeight - 8)
+                .offset(x: max(0, rect.minX), y: rect.minY - Theme.formatBarHeight - Theme.formatBarGap)
                 .transition(Motion.panel(reduceMotion, anchor: .bottomLeading))
         }
     }
@@ -257,7 +257,7 @@ struct RecipientField: View {
                 Text(label)
                     .font(Theme.composerFieldFont)
                     .foregroundStyle(palette.muted)
-                    .frame(width: 22, alignment: .leading)
+                    .frame(width: Width.fieldLabel, alignment: .leading)
                 PlainTextField(text: text, color: NSColor(palette.fg), autoFocus: autoFocus, onEscape: onEscape,
                                onChange: onChange)
             }
@@ -287,7 +287,7 @@ struct AttachmentChips: View {
                     .accessibilityLabel("Remove \(url.lastPathComponent)")
                 }
                 .padding(.horizontal, Space.ms)
-                .frame(height: 24)
+                .frame(height: Control.height)
                 .background(Capsule().fill(palette.card))
                 .transition(.opacity.combined(with: .scale(scale: 0.95)))
             }
@@ -308,14 +308,14 @@ struct FormatBar: View {
                 TextField("Paste a link", text: $url)
                     .textFieldStyle(.plain)
                     .font(Theme.caption)
-                    .frame(width: 180)
+                    .frame(width: Width.linkField)
                     .focused($urlFocused)
                     .onSubmit { controller.applyLink(url); url = "" }
                     .onExitCommand { controller.endLinkEditing() }
                     .onAppear { url = controller.currentLink ?? ""; DispatchQueue.main.async { urlFocused = true } }
                     .padding(.horizontal, Space.s)
             } else {
-                Button { controller.toggleBold() } label: { Text("B").font(Theme.font(12, .bold)) }
+                Button { controller.toggleBold() } label: { Text("B").font(TypeScale.captionBold) }
                     .buttonStyle(ReaderControlButtonStyle())
                     .accessibilityLabel("Bold")
                 Button { controller.toggleItalic() } label: { Text("I").font(.system(size: Glyph.regular, design: .serif).italic()) }
@@ -350,9 +350,9 @@ struct QuietTextButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(TypeScale.ui)
-                .foregroundStyle(tint.map { $0.opacity(hovering ? 1 : 0.85) }
+                .foregroundStyle(tint.map { $0.opacity(hovering ? 1 : Tone.tintRest) }
                                  ?? (isEnabled && (hovering || emphasized) ? palette.fg : palette.muted))
-                .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
+                .opacity(isEnabled ? (configuration.isPressed ? Tone.pressed : 1) : Tone.disabled)
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
                 .animation(Motion.hover, value: hovering)

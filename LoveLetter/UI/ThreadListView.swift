@@ -110,7 +110,7 @@ struct ThreadListView: View {
             }
             .padding(.horizontal, flat ? Theme.flatListInset : Theme.cardInset)
             // List layout: the first row starts below the heading's fade, so nothing on it is faded.
-            .padding(.top, flat ? Theme.flatListTopSpacing : 4)
+            .padding(.top, flat ? Theme.flatListTopSpacing : Theme.cardListTopSpacing)
             .padding(.bottom, Theme.columnBottomInset)
             // Rows animate in and out for archive/delete/sync; search results just swap.
             .animation(search == nil ? Motion.flow(reduceMotion) : nil, value: Self.signature(threads))
@@ -328,7 +328,7 @@ struct ListToast: View {
         .frame(height: Theme.toastHeight)
         .background(Capsule().fill(palette.cardSelected))
         .opacity(isEmpty ? 0 : 1)
-        .offset(y: isEmpty ? 8 : 0)
+        .offset(y: isEmpty ? Motion.toastRise : 0)
         .animation(Motion.flow(reduceMotion), value: model.pendingTriage)
         .animation(Motion.flow(reduceMotion), value: model.lastError)
         .animation(Motion.flow(reduceMotion), value: model.listNote)
@@ -451,7 +451,7 @@ struct ThreadRow: View {
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 if thread.hasDraft || thread.labelTokens.contains(",DRAFT,") {
-                    Text("Draft").font(Theme.caption).foregroundStyle(palette.alert.opacity(0.9))
+                    Text("Draft").font(Theme.caption).foregroundStyle(palette.alert.opacity(Tone.marker))
                 }
                 if thread.lastFromMe {
                     Image(systemName: "arrowshape.turn.up.left").font(.system(size: Glyph.small)).foregroundStyle(palette.muted)
@@ -473,7 +473,7 @@ struct ThreadRow: View {
             .background(
                 RoundedRectangle(cornerRadius: Theme.flatRowHoverRadius, style: .continuous)
                     .fill(lit || model.listCueKey == thread.key
-                          ? palette.card.opacity(Theme.flatRowHoverOpacity) : palette.bg.opacity(0.001))
+                          ? palette.card.opacity(Theme.flatRowHoverOpacity) : palette.bg.opacity(Tone.invisibleHitArea))
                     .padding(.horizontal, Theme.flatRowHoverInset)
             )
             // Comes on quickly, fades out slowly.
@@ -495,10 +495,10 @@ struct ThreadRow: View {
 
     private var card: some View {
         Group {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                     if model.showsAvatars {
-                        SenderAvatar(name: avatarName, size: Theme.cardAvatarSize).padding(.trailing, Theme.avatarGap - 8)
+                        SenderAvatar(name: avatarName, size: Theme.cardAvatarSize).padding(.trailing, Theme.cardAvatarTrailing)
                     }
                     Text(thread.participants.isEmpty ? " " : thread.participants)
                         .font(Theme.listSender)
@@ -513,7 +513,7 @@ struct ThreadRow: View {
                     if thread.hasDraft || thread.labelTokens.contains(",DRAFT,") {
                         Text("Draft")
                             .font(Theme.caption)
-                            .foregroundStyle(palette.alert.opacity(0.9))
+                            .foregroundStyle(palette.alert.opacity(Tone.marker))
                             .transition(.opacity)
                     }
                     if thread.lastFromMe {
@@ -617,7 +617,7 @@ struct StarToggle: View {
                 .font(.system(size: Theme.listStarSize))
                 .foregroundStyle(starred ? palette.star : (hovering ? palette.fg : palette.muted))
                 .scaleEffect(pop ? Theme.starPopScale : 1)
-                .frame(width: Theme.listStarColumn + 8, height: 20)
+                .frame(width: Theme.listStarHitWidth, height: Theme.listStarHitHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -724,7 +724,7 @@ struct TrashActionLine: View {
     var body: some View {
         if model.emptiableFolderOpen != nil, model.listCount > 0, model.layout == .sideBySide {
             HStack { Spacer(minLength: 0); EmptyTrashButton() }
-                .padding(.horizontal, Theme.cardInset + 2)
+                .padding(.horizontal, Theme.trashLineInset)
                 .padding(.bottom, Space.s)
                 .transition(.opacity)
         }
@@ -754,7 +754,7 @@ struct TrashConfirmCard: View {
         Group {
             if let stage { content(stage) }
         }
-        .padding(.horizontal, 22)
+        .padding(.horizontal, Space.xxl)
         .padding(.vertical, Space.xl)
         .frame(width: Theme.popupWidth, alignment: .leading)
         .animation(Motion.flow(reduceMotion), value: stage)
@@ -839,7 +839,7 @@ struct SpamMenuCard: View {
                 }
             }
             .foregroundStyle(highlighted ? palette.fg : palette.muted)
-            .frame(width: 20)
+            .frame(width: Width.menuIcon)
             Text(title(choice))
                 .font(TypeScale.ui)
                 .foregroundStyle(palette.fg)
@@ -848,8 +848,8 @@ struct SpamMenuCard: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Space.ms)
-        .frame(height: 32)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(highlighted ? palette.cardHover : .clear))
+        .frame(height: Control.rowHeight)
+        .background(RoundedRectangle(cornerRadius: Radius.pill, style: .continuous).fill(highlighted ? palette.cardHover : .clear))
         .contentShape(Rectangle())
         .accessibilityAddTraits(.isButton)
     }
@@ -888,8 +888,8 @@ struct BlockedEnvelopeIcon: View {
             .overlay(alignment: .bottomTrailing) {
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: Glyph.tiny, weight: .semibold))
-                    .background(Circle().fill(palette.card).padding(-1))
-                    .offset(x: 3, y: 3)
+                    .background(Circle().fill(palette.card).padding(-Line.badgeKnockout))
+                    .offset(x: Theme.badgeOutset, y: Theme.badgeOutset)
             }
     }
 }
@@ -966,7 +966,7 @@ struct InboxTabsLine: View {
         if model.layout == .sideBySide, model.showsInboxTabs {
             InboxTabs(size: Theme.inboxTabsCardSize)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Theme.cardInset + 6)
+                .padding(.horizontal, Theme.tabsLineInset)
                 .padding(.bottom, Space.ms)
                 .transition(.opacity)
         }
@@ -1015,7 +1015,7 @@ struct UnreadDot: View {
         Circle()
             .fill(Theme.accountColor(model.accountColorIndex(account), dark: palette.colorScheme == .dark))
             .frame(width: Theme.unreadDotSize, height: Theme.unreadDotSize)
-            .scaleEffect(unread ? 1 : 0.3)
+            .scaleEffect(unread ? 1 : Dot.collapsedScale)
             .opacity(unread ? 1 : 0)
             .accessibilityHidden(!unread)
             .accessibilityLabel("New")

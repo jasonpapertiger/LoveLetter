@@ -122,7 +122,7 @@ struct HTMLHeaderControls: View {
 
     var body: some View {
         let reader = HTMLMessageView.isReader(html, bulk: bulk, state: state)
-        HStack(spacing: Theme.messageActionTextGap + 4) {
+        HStack(spacing: Theme.headerControlsGap) {
             if HTMLSanitizer.prepared(html).hasRemoteImages, !state.loadImages, model.imagePolicy != .never {
                 Button("Load images") { withAnimation(Motion.gentle(reduceMotion)) { state.loadImages = true } }
                     .buttonStyle(QuietTextButtonStyle())

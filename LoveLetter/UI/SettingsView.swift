@@ -27,7 +27,7 @@ struct SettingsPanel: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Theme.settingsNavInset)
-            .padding(.top, Theme.settingsContentInset - 2)
+            .padding(.top, Theme.settingsTopInset)
             .frame(width: Theme.settingsNavWidth)
             .frame(maxHeight: .infinity, alignment: .top)
             .background(palette.navTint)
@@ -66,7 +66,7 @@ struct SettingsPanel: View {
                 .buttonStyle(ReaderControlButtonStyle())
                 .help("Close (Esc)")
                 .accessibilityLabel("Close settings")
-                .padding(16 - 7)
+                .padding(Theme.settingsCloseInset)
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.settingsRadius, style: .continuous))
         .animation(Motion.gentle(reduceMotion), value: model.settingsSection)
@@ -80,7 +80,8 @@ struct SettingsHeading: View {
         Text(text)
             .font(Theme.settingsTitle)
             .foregroundStyle(palette.fg)
-            .padding(.bottom, Space.xl)
+            // The caption under it sits close (12): headings carry their own gap, so nothing pulls up.
+            .padding(.bottom, Space.m)
     }
 }
 
@@ -97,7 +98,6 @@ struct AccountsSettings: View {
             Text("Your name is what people see when you write to them.")
                 .font(TypeScale.ui)
                 .foregroundStyle(palette.muted)
-                .padding(.top, -8)
                 .padding(.bottom, Space.l)
             VStack(alignment: .leading, spacing: Theme.accountGroupSpacing) {
                 ForEach(accounts) { account in
@@ -220,7 +220,6 @@ struct ShortcutsLegend: View {
             Text("Swipe right on a conversation to archive it, left to delete.")
                 .font(TypeScale.ui)
                 .foregroundStyle(palette.muted)
-                .padding(.top, -8)
                 .padding(.bottom, Space.xl)
             // Two balanced columns of groups; every key pill is the same width, so every label starts on one line.
             HStack(alignment: .top, spacing: Theme.shortcutColumnGap) {
@@ -356,7 +355,7 @@ struct QuietCheck: View {
 
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: 7) {
+            HStack(spacing: Space.sm) {
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: Glyph.regular))
                     .foregroundStyle(isOn ? palette.fg : palette.muted)
@@ -386,7 +385,6 @@ struct LayoutSettings: View {
             Text("How the list and your email share the window.")
                 .font(TypeScale.ui)
                 .foregroundStyle(palette.muted)
-                .padding(.top, -8)
                 .padding(.bottom, Space.xxl)
             HStack(alignment: .top, spacing: Theme.layoutTileGap) {
                 tile(.sideBySide, title: "Side by side", caption: "The list beside the email.")
@@ -438,45 +436,74 @@ struct LayoutIllustration: View {
     var body: some View {
         GeometryReader { geometry in
             let w = geometry.size.width, h = geometry.size.height
-            let inset: CGFloat = 8, sidebar = w * 0.16
-            let bar = palette.fg.opacity(0.14)
+            let P = LayoutPreview.self
+            let inset = P.inset, sidebar = w * P.sidebarShare
+            let bar = palette.fg.opacity(Tone.previewBar)
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                     .fill(selected ? palette.cardSelected : palette.card)
                 // Sidebar lines
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach(0..<4, id: \.self) { _ in Capsule().fill(bar).frame(width: sidebar - 8, height: 3) }
+                VStack(alignment: .leading, spacing: P.lineGap) {
+                    ForEach(0..<P.sidebarLines, id: \.self) { _ in
+                        Capsule().fill(bar).frame(width: sidebar - inset, height: P.lineHeight)
+                    }
                 }
-                .padding(.leading, inset).padding(.top, inset + 6)
+                .padding(.leading, inset).padding(.top, inset + P.textTop)
                 switch layout {
                 case .sideBySide:
-                    let list = w * 0.3
+                    let list = w * P.listShare
                     VStack(spacing: Space.xs) {
-                        ForEach(0..<4, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: 3).fill(palette.bg).frame(width: list, height: (h - 2 * inset - 12) / 4)
+                        ForEach(0..<P.sideCards, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: Radius.thumb).fill(palette.bg)
+                                .frame(width: list, height: (h - 2 * inset - P.cardGaps(P.sideCards)) / CGFloat(P.sideCards))
                         }
                     }
                     .padding(.leading, inset + sidebar).padding(.top, inset)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Capsule().fill(palette.fg.opacity(0.28)).frame(width: w * 0.24, height: 4)
-                        ForEach(0..<5, id: \.self) { i in
-                            Capsule().fill(bar).frame(width: w * (i == 4 ? 0.2 : 0.34), height: 3)
+                    VStack(alignment: .leading, spacing: P.lineGap) {
+                        Capsule().fill(palette.fg.opacity(Tone.previewBarStrong)).frame(width: w * P.titleShare, height: P.titleHeight)
+                        ForEach(0..<P.bodyLines, id: \.self) { i in
+                            Capsule().fill(bar).frame(width: w * (i == P.bodyLines - 1 ? P.lastLineShare : P.lineShare),
+                                                      height: P.lineHeight)
                         }
                     }
-                    .padding(.leading, inset + sidebar + list + 10).padding(.top, inset + 6)
+                    .padding(.leading, inset + sidebar + list + P.gutter).padding(.top, inset + P.textTop)
                 case .list:
-                    let list = w - sidebar - 2 * inset - 10
+                    let list = w - sidebar - 2 * inset - P.gutter
                     VStack(spacing: Space.xs) {
-                        ForEach(0..<5, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: 3).fill(palette.bg).frame(width: list * 0.8, height: (h - 2 * inset - 16) / 5)
+                        ForEach(0..<P.listCards, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: Radius.thumb).fill(palette.bg)
+                                .frame(width: list * P.listCardShare,
+                                       height: (h - 2 * inset - P.cardGaps(P.listCards)) / CGFloat(P.listCards))
                         }
                     }
                     .frame(width: list)
-                    .padding(.leading, inset + sidebar + 5).padding(.top, inset)
+                    .padding(.leading, inset + sidebar + Space.xs).padding(.top, inset)
                 }
             }
         }
     }
+}
+
+/// The Settings › Layout tiles draw a miniature window: its insets and the shares of the width each part takes.
+enum LayoutPreview {
+    static let inset: CGFloat = Space.s
+    static let gutter: CGFloat = Space.ms
+    static let textTop: CGFloat = Space.sm
+    static let lineGap: CGFloat = Space.xs
+    static let lineHeight: CGFloat = 3
+    static let titleHeight: CGFloat = 4
+    static let sidebarLines = 4
+    static let sideCards = 4
+    static let listCards = 5
+    static let bodyLines = 5
+    static let sidebarShare: CGFloat = 0.16
+    static let listShare: CGFloat = 0.3
+    static let titleShare: CGFloat = 0.24
+    static let lineShare: CGFloat = 0.34
+    static let lastLineShare: CGFloat = 0.2
+    static let listCardShare: CGFloat = 0.8
+    /// The gaps between n stacked cards.
+    static func cardGaps(_ n: Int) -> CGFloat { CGFloat(n - 1) * Space.xs }
 }
 
 /// How much mail to pull from real Gmail accounts: 10 / 25 / 100 / Everything per mailbox.
@@ -498,7 +525,7 @@ struct SyncLimitPicker: View {
                     .font(TypeScale.ui)
                     .foregroundStyle(selected ? palette.fg : palette.muted)
                     .padding(.horizontal, Space.ms)
-                    .frame(height: 24)
+                    .frame(height: Control.height)
                     .background(Capsule().fill(selected ? palette.cardSelected : .clear))
                     .contentShape(Capsule())
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -526,17 +553,17 @@ struct PrivacySettings: View {
             QuietCheck(title: "Sort cold pitches into Pitches", isOn: model.sortsPitches) {
                 withAnimation(Motion.gentle(reduceMotion)) { model.setSortsPitches(!model.sortsPitches) }
             }
+            .padding(.top, Space.s)   // a switch, not a caption, follows the heading: the heading's full 20
             Text(PitchClassifier.modelAvailable
                  ? "Decided on this Mac with Apple Intelligence. Nothing is sent anywhere, and nothing changes in Gmail."
                  : "Decided on this Mac from common sales phrases. Nothing is sent anywhere, and nothing changes in Gmail.")
                 .font(TypeScale.caption)
                 .foregroundStyle(palette.muted)
                 .padding(.top, Space.xs)
-                .padding(.bottom, Space.xxl)
+                .padding(.bottom, Space.l)
             Text("Remote images can tell a sender that you opened their email, and when.")
                 .font(TypeScale.ui)
                 .foregroundStyle(palette.muted)
-                .padding(.top, -8)
                 .padding(.bottom, Space.xl)
             Text("Load remote images").font(TypeScale.uiMedium).foregroundStyle(palette.fg)
                 .padding(.bottom, Space.s)
@@ -548,7 +575,7 @@ struct PrivacySettings: View {
                         .font(TypeScale.ui)
                         .foregroundStyle(selected ? palette.fg : palette.muted)
                         .padding(.horizontal, Space.ms)
-                        .frame(height: 24)
+                        .frame(height: Control.height)
                         .background(Capsule().fill(selected ? palette.cardSelected : .clear))
                         .contentShape(Capsule())
                         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -570,7 +597,7 @@ struct PrivacySettings: View {
                             }
                             .buttonStyle(QuietTextButtonStyle())
                         }
-                        .frame(height: 26)
+                        .frame(height: Control.segmentRow)
                     }
                 }
             }
@@ -597,20 +624,18 @@ struct AccountColorPicker: View {
 
     var body: some View {
         let chosen = model.accountColorIndex(email)
-        HStack(spacing: Theme.swatchGap) {
+        HStack(spacing: Theme.swatchSpacing) {
             ForEach(Theme.accountColors.indices, id: \.self) { index in
                 let selected = index == chosen
                 Button { withAnimation(Motion.gentle(reduceMotion)) { model.setAccountColor(index, for: email) } } label: {
-                    // The ring lives inside a fixed box, so choosing a colour never shifts the row.
-                    ZStack {
-                        Circle()
-                            .strokeBorder(palette.fg.opacity(selected ? 0.5 : 0), lineWidth: 1.25)
-                        Circle()
-                            .fill(Theme.accountColor(index, dark: palette.colorScheme == .dark))
-                            .padding(3.5)
-                    }
-                    .frame(width: Theme.swatchBox, height: Theme.swatchBox)
-                    .contentShape(Circle())
+                    // The colour starts at its frame's edge; the selected ring sits outside it, so it never shifts
+                    // the row or the shared left edge.
+                    Circle()
+                        .fill(Theme.accountColor(index, dark: palette.colorScheme == .dark))
+                        .frame(width: Theme.swatchSize, height: Theme.swatchSize)
+                        .overlay(Circle().inset(by: -Theme.swatchRingOutset)
+                            .strokeBorder(palette.fg.opacity(selected ? Tone.ring : 0), lineWidth: Line.ring))
+                        .contentShape(Circle().inset(by: -Theme.swatchRingOutset))
                 }
                 .buttonStyle(.plain)
                 .help(Theme.accountColors[index].name)
@@ -618,8 +643,8 @@ struct AccountColorPicker: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        // Measured: the first swatch's colour lands on the shared edge (its ring sits in the margin).
-        .padding(.leading, -2.5)
+        // Lines up with the address's first letter (its ink, not its frame).
+        .padding(.leading, Theme.textInkInset)
     }
 }
 
@@ -628,12 +653,13 @@ struct RemoveAccountCard: View {
     let title: String
     let confirm: () -> Void
     let cancel: () -> Void
+    @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
             Text("Remove \(title)?")
-                .font(Theme.bodySerif(size: 17))
+                .font(Theme.bodySerif(size: model.reader.bodySize))
                 .foregroundStyle(palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
             Text("You can add it again later. Its mail leaves this Mac; nothing is deleted from Gmail.")
@@ -647,9 +673,9 @@ struct RemoveAccountCard: View {
             }
             .padding(.top, Space.s)
         }
-        .padding(.horizontal, 22)
+        .padding(.horizontal, Space.xxl)
         .padding(.vertical, Space.xl)
-        .frame(width: 340, alignment: .leading)
+        .frame(width: Width.popupCompact, alignment: .leading)
         .popupSurface(palette)
         .background(PanelEscapeCatcher(close: cancel))
     }
