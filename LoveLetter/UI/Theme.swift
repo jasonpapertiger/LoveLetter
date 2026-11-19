@@ -1298,9 +1298,11 @@ struct DisclosureChevron: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: 8, weight: .semibold))
+            .font(.system(size: Glyph.tiny, weight: .semibold))
             .foregroundStyle(palette.muted)
             .rotationEffect(.degrees(isExpanded ? 90 : 0))
+            // A fixed square, so turning it never nudges the text beside it: every section's arrow, one column.
+            .frame(width: Glyph.regular, height: Glyph.regular)
             .animation(Motion.reveal(reduceMotion), value: isExpanded)
     }
 }

@@ -62,28 +62,10 @@ struct SidebarView: View {
         let count: Int
     }
 
-    /// The everyday mailboxes always show; the rest (Scheduled, Archive, Spam, Trash, labels) wait under "More",
-    /// remembered per section. The open mailbox stays in view even when More is closed.
-    static let alwaysShown: Set<String> = ["INBOX", "STARRED", "IMPORTANT", "SENT", "DRAFT"]
-
+    /// A section's mailboxes, in Gmail's order.
     @ViewBuilder
     private func mailboxRows(section: String, _ items: [MailboxItem]) -> some View {
-        let shown = items.filter { Self.alwaysShown.contains($0.id) }, rest = items.filter { !Self.alwaysShown.contains($0.id) }
-        let open = model.isMoreOpen(section)
-        ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in row(item).revealRow(index: index) }
-        Collapsible(isExpanded: open) {
-            VStack(alignment: .leading, spacing: Space.hair) {
-                ForEach(Array(rest.enumerated()), id: \.element.id) { index, item in
-                    row(item).revealRow(index: shown.count + index)
-                }
-            }
-        }
-        if !open, let current = rest.first(where: { isSelected($0) }) {
-            row(current).transition(Motion.insertion(reduceMotion))
-        }
-        MoreToggle(open: open) {
-            withAnimation(Motion.reveal(reduceMotion)) { model.toggleMore(section) }
-        }
+        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in row(item).revealRow(index: index) }
     }
 
     private func isSelected(_ item: MailboxItem) -> Bool {
@@ -219,34 +201,5 @@ struct DockBadge: View {
                 NSApp.dockTile.badgeLabel = badge
             }
             .accessibilityHidden(true)
-    }
-}
-
-/// "More" / "Fewer" under a section's Inbox: quiet text with a small chevron that turns as it opens.
-struct MoreToggle: View {
-    let open: Bool
-    let toggle: () -> Void
-    @Environment(\.palette) private var palette
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: toggle) {
-            HStack(spacing: Space.sm) {
-                // The same chevron as the section headings, so the arrows match.
-                DisclosureChevron(isExpanded: open)
-                Text(open ? "Fewer" : "More")
-                    .font(TypeScale.caption)
-            }
-            .foregroundStyle(hovering ? palette.fg : palette.muted)
-            .padding(.horizontal, Space.ms)
-            .frame(height: Control.height, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .focusable(false)
-        .onHover { hovering = $0 }
-        .animation(Motion.hover, value: hovering)
-        .accessibilityLabel(open ? "Show fewer mailboxes" : "Show more mailboxes")
     }
 }
