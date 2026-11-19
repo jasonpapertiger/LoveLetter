@@ -985,6 +985,50 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(heading.midY, mailbox.midY, accuracy: 0.5, "centred with Inbox")
     }
 
+    /// Side by side: the rows' text starts on the ink of the heading's "I" (Inbox), measured from pixels, and the
+    /// dates end where the header's right side does.
+    func testRowsAlignWithTheHeadingInk() throws {
+        model.layout = .sideBySide
+        model.setShowsAvatars(false)
+        model.chooseSidebarAccount(DemoData.personal)
+        LayoutProbe.frames = [:]
+        let host = NSHostingView(rootView: MailView().environment(model).modelContainer(container))
+        host.frame = NSRect(x: 0, y: 0, width: 1200, height: 760)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.titlebarAppearsTransparent = true
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.orderOut(nil); window.contentView = nil }
+        for _ in 0..<10 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        let card = try XCTUnwrap(LayoutProbe.frames["card-first"])
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let px = CGFloat(rep.pixelsWide) / host.bounds.width
+        var threshold: CGFloat = 0.55
+        func dark(_ x: CGFloat, _ y: CGFloat) -> Bool {
+            guard let c = rep.colorAt(x: Int(x * px), y: Int(y * px))?.usingColorSpace(.sRGB) else { return false }
+            return c.brightnessComponent < threshold && c.saturationComponent < 0.35
+        }
+        func firstInk(xs: ClosedRange<CGFloat>, ys: ClosedRange<CGFloat>, fromRight: Bool = false) -> CGFloat? {
+            let columns = stride(from: xs.lowerBound, through: xs.upperBound, by: 1 / px)
+            for x in fromRight ? Array(columns.reversed()) : Array(columns) {
+                for y in stride(from: ys.lowerBound, through: ys.upperBound, by: 1 / px) where dark(x, y) { return x }
+            }
+            return nil
+        }
+        let left = card.minX - 30
+        let heading = try XCTUnwrap(firstInk(xs: left...(left + 120), ys: (card.minY - 70)...(card.minY - 20)))
+        let sender = try XCTUnwrap(firstInk(xs: left...(left + 120), ys: (card.minY + 8)...(card.minY + 30)))
+        NSLog("ALIGN heading ink %.2f, row text ink %.2f, card %@", heading, sender, NSStringFromRect(card))
+        XCTAssertEqual(sender, heading, accuracy: 0.75, "rows' text on the heading's I")
+        // Right: the date's ink ends at the header's right inset (the list column's edge less trashLineInset).
+        threshold = 0.8   // the date is muted
+        let date = try XCTUnwrap(firstInk(xs: (card.maxX - 80)...card.maxX, ys: (card.minY + 8)...(card.minY + 30), fromRight: true))
+        NSLog("ALIGN date ink right %.2f, card right %.2f", date, card.maxX)
+        XCTAssertEqual(card.maxX - date, Theme.trashLineInset, accuracy: 1, "the date's ink ends on the header's right inset")
+    }
+
     func testColumnsShareTheirFirstLines() throws {
         for layout in [AppModel.Layout.sideBySide, .list] {
             model.layout = layout

@@ -714,6 +714,14 @@ enum Theme {
     static let cardGap: CGFloat = 12
     /// Cards layout without cards: rows a little apart, a hairline centred in the gap (even space above and below).
     static let ruledRowGap: CGFloat = Space.s
+    /// Rows' text sits on the heading's text edge ("Inbox"): the row's own padding (its hover bleed) hangs out
+    /// into the list's margin. `ruledInkCorrection` evens out the serif heading's and the sans rows' side bearings
+    /// (measured by the layout test).
+    static let ruledInkCorrection: CGFloat = 0
+    static let ruledListLeading: CGFloat = tabsLineInset - cardContentInset + ruledInkCorrection
+    /// On the right the rows reach the column's edge and keep the header's inset inside, so the date ends where
+    /// the header's right side does (less the date's own 2pt of trailing bearing, so its ink ends there).
+    static let ruledRowTrailing: CGFloat = trashLineInset - Space.xxs
     /// Swipe a card past this fraction of its width (or flick it) to archive / delete.
     /// Paper grain: strength 0...10 to layer opacity. Light multiplies a warm brown at ~1% per step; dark soft-lights
     /// a warm tone a little stronger, since grain reads less on dark paper.

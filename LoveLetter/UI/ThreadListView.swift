@@ -104,7 +104,8 @@ struct ThreadListView: View {
                             MessageRule().padding(.horizontal, Theme.flatRowInset)
                         } else if !flat, let previous = previousKey[thread.key] {
                             RowRule(above: previous, below: thread.key)
-                                .padding(.horizontal, Theme.cardContentInset)
+                                .padding(.leading, Theme.cardContentInset)
+                                .padding(.trailing, Theme.ruledRowTrailing)
                                 .offset(y: -Theme.ruledRowGap / 2)
                         }
                     }
@@ -132,7 +133,8 @@ struct ThreadListView: View {
                 }
                 .frame(height: 0)
             }
-            .padding(.horizontal, flat ? Theme.flatListInset : Theme.cardInset)
+            .padding(.leading, flat ? Theme.flatListInset : Theme.ruledListLeading)
+            .padding(.trailing, flat ? Theme.flatListInset : Space.none)
             // List layout: the first row starts below the heading's fade, so nothing on it is faded.
             // The first card or row starts on the shared content line (the header band's end).
             .padding(.top, Space.none)
@@ -579,7 +581,8 @@ struct ThreadRow: View {
                     .foregroundStyle(isSelected ? palette.fgSoft : palette.muted.opacity(Tone.preview))
                     .lineLimit(1)
             }
-            .padding(.horizontal, Theme.cardContentInset)
+            .padding(.leading, Theme.cardContentInset)
+            .padding(.trailing, Theme.ruledRowTrailing)
             .padding(.vertical, Space.m)
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface(isSelected: isSelected, isHovered: lit, restingFill: .clear,
