@@ -19,7 +19,6 @@ enum Theme {
 
     // Thread list: sender matches the reading pane's sender size; subject in the body serif, 1pt larger.
     static let listSender = font(13)
-    static let listSenderUnread = font(13, .medium)
     /// Email titles in the list: one size, the reading text size doesn't change it.
     static let listSubjectSize: Double = 15
     static func listSubject(unread: Bool) -> Font {
@@ -490,8 +489,6 @@ enum Theme {
     static let messageActionTextGap: CGFloat = 8
     /// The sender's name rests a touch lighter than full ink and darkens under the pointer (it opens the details).
     static let senderNameRestOpacity = 0.86
-    /// Lifts the controls on a message's sender line so they centre on its text.
-    static let messageHeaderControlOffset: CGFloat = -(chromeIconBox - 17) / 2
     /// Where a message's Reply / Forward / View original group sits (from the header's top) so its middle lines up
     /// with the left side's: the avatar's centre (the header's tallest thing), or without avatars the sender name's
     /// optical middle (the name's ascent less its optical middle above the baseline).
@@ -563,8 +560,6 @@ enum Theme {
     /// How far the open email's avatar rises above the sender's name line (it centres on the name). The conversation
     /// starts this much lower, so the avatar stays clear of the fade under the subject.
     static let readingAvatarOverhang: CGFloat = 10
-    /// Thread list: the date in a fixed right-aligned column (fits "10:28 AM", ~54pt), the star in its own slot beside it.
-    static let listDateColumn: CGFloat = 56
     static let listStarColumn: CGFloat = 12
     static let listStarSize: CGFloat = 10
     /// A star being toggled grows this much, then settles.
@@ -587,8 +582,6 @@ enum Theme {
     static let settingsFadeHeight: CGFloat = 24
     static let layoutTileSize = CGSize(width: 200, height: 124)
     static let layoutTileGap: CGFloat = 24
-    /// Text under a QuietCheck lines up with its label (circle plus gap).
-    static let quietCheckTextInset: CGFloat = 19
     static let settingsBlur: CGFloat = 10
     static let settingsTitle = bodySerif(size: 22, weight: BodySerif.headingWeight)
     static let settingsMinMargin: CGFloat = 40
@@ -652,9 +645,6 @@ enum Theme {
     static let formatBarGap: CGFloat = Space.s
     /// The n/p focus dot sits this far left of the message header.
     static let focusDotInset: CGFloat = 13
-    /// SF Pro's left side bearing at 13pt: text ink starts this far in from its frame (so fields and swatches line up
-    /// with an address's first letter, not its frame).
-    static let textInkInset: CGFloat = 1
     /// The swatch row: each colour's size, the gap between them, and how far the selected ring sits outside it.
     static let swatchSize: CGFloat = 12
     static let swatchSpacing: CGFloat = 10
@@ -670,15 +660,10 @@ enum Theme {
     static func unreadDotOffset(contentInset: CGFloat) -> CGFloat {
         -(contentInset / 2) - unreadDotSize / 2
     }
-    /// Settings › Accounts: the colour dot's size and the indent everything under the address shares, the rhythm
-    /// inside an account and the space between accounts, the swatch box and gap, and a text field's own inset.
-    static let accountDotSize: CGFloat = unreadDotSize   // Dot.mark: the same mark as the new-mail dot
     static let accountContentIndent: CGFloat = 18
-    static let accountRowSpacing: CGFloat = 9
     static let accountGroupSpacing: CGFloat = 16
     /// A settings group (each account): a faint 1px rounded outline, no fill or shadow.
     static let settingsGroupPadding: CGFloat = 16
-    static let settingsGroupRadius: CGFloat = 12
     static let settingsGroupLineOpacity: Double = 0.7
     /// A hidden account's card, dimmed.
     static let hiddenAccountOpacity: Double = 0.45
@@ -729,10 +714,6 @@ enum Theme {
     static let attachmentChipMinWidth: CGFloat = 200
     /// Space below the last card / the sidebar's "Add account" row, so the two columns end on the same line.
     static let columnBottomInset: CGFloat = 16
-    /// The gear row at the bottom of the sidebar (same height the "Add account" row had).
-    static let sidebarFooterHeight: CGFloat = 28
-    /// Puts the gear's glyph in line with the sidebar rows' text.
-    static let sidebarFooterLeadingInset: CGFloat = 14
 
     static let pillRadius: CGFloat = 8
     /// Space between the three panes, which have no dividing lines.
@@ -1124,18 +1105,6 @@ struct Hairline: View {
         Rectangle()
             .fill(palette.line)
             .frame(width: vertical ? Theme.hairline : nil, height: vertical ? nil : Theme.hairline)
-    }
-}
-
-/// Uppercase small label, used for section headers.
-/// A sidebar section's name ("All accounts"): small, sentence case, muted. Calm, not a shouted caps label.
-struct SectionLabel: View {
-    let text: String
-    @Environment(\.palette) private var palette
-    var body: some View {
-        Text(text)
-            .font(TypeScale.caption)
-            .foregroundStyle(palette.muted)
     }
 }
 

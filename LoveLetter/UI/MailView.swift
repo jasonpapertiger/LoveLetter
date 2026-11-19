@@ -264,20 +264,6 @@ struct SidebarToggleButton: View {
     }
 }
 
-/// Quiet refresh glyph for the sidebar's top row. Spins while syncing.
-struct RefreshButton: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Button { Task { await model.refresh() } } label: {
-            SpinningGlyph(systemName: "arrow.clockwise", isSpinning: model.isSyncing)
-        }
-        .buttonStyle(ChromeIconButtonStyle())
-        .help("Refresh (\u{21E7}\u{2318}R)")
-        .accessibilityLabel(model.isSyncing ? "Refreshing" : "Refresh")
-    }
-}
-
 /// The quiet search line at the top of the list: glyph, plain text, no box. Esc clears and closes; Enter also
 /// asks Gmail (real accounts).
 struct SearchLine: View {

@@ -14,7 +14,7 @@ before=$(size "$BUILD" "$XCODE_DD" "$CONTAINER/tmp")
 
 if [ -d "$BUILD" ]; then
     # Alternate builds (sanitizers, perf, strict…) live in build/DerivedData-<kind> or older ad-hoc folders.
-    keep=" Build CompilationCache.noindex Index.noindex Logs ModuleCache.noindex SDKExplicitPrecompiledModules SDKStatCaches.noindex TestResults info.plist screens test.log "
+    keep=" Build CompilationCache.noindex Index.noindex Logs ModuleCache.noindex SDKExplicitPrecompiledModules SDKStatCaches.noindex info.plist screens "
     for entry in "$BUILD"/*; do
         [ -e "$entry" ] || continue
         name="$(basename "$entry")"
@@ -33,7 +33,8 @@ fi
 
 # Screenshot renders left in the app's temporary folder (build/screens holds the current set).
 if [ -d "$CONTAINER/tmp" ]; then
-    find "$CONTAINER/tmp" -maxdepth 1 -name "*.png" -delete
+    # (macOS may refuse access to the container: then there is nothing to do here.)
+    find "$CONTAINER/tmp" -maxdepth 1 -name "*.png" -delete 2>/dev/null || true
 fi
 
 # Forget deleted copies of the app so "Open With" and Spotlight only show the real one.

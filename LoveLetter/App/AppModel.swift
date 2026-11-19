@@ -78,9 +78,6 @@ final class AppModel {
 
     /// Whether the left sidebar is hidden. Persisted.
     private(set) var isSidebarCollapsed = AppDefaults.store.bool(forKey: "SidebarCollapsed")
-    /// Sidebar sections the user has collapsed ("unified" or an account email). Persisted.
-    private(set) var collapsedSections: Set<String> =
-        Set(AppDefaults.store.stringArray(forKey: "CollapsedSidebarSections") ?? [])
 
     var isConfigured: Bool { OAuthConfig.isConfigured }
 
@@ -347,7 +344,6 @@ final class AppModel {
 
     // MARK: - Sidebar
 
-    func isCollapsed(_ section: String) -> Bool { collapsedSections.contains(section) }
 
     // MARK: Sidebar account picker
 
@@ -440,11 +436,6 @@ final class AppModel {
     private(set) var sidebarAutoHidden = false
     func setSidebarAutoHidden(_ hidden: Bool) { if sidebarAutoHidden != hidden { sidebarAutoHidden = hidden } }
     var sidebarHidden: Bool { isSidebarCollapsed || sidebarAutoHidden }
-
-    func toggleSection(_ section: String) {
-        if collapsedSections.remove(section) == nil { collapsedSections.insert(section) }
-        AppDefaults.store.set(collapsedSections.sorted(), forKey: "CollapsedSidebarSections")
-    }
 
     // MARK: - Reading
 

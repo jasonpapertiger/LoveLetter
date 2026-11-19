@@ -3,16 +3,17 @@
 Native macOS Gmail client (SwiftUI, macOS 14+). Personal use.
 
 ## Setup
-1. Create a Desktop OAuth client in Google Cloud (Gmail API enabled, External consent screen in Testing, your accounts as test users).
+1. Create a Desktop OAuth client in Google Cloud (Gmail API enabled, External consent screen in Testing, your accounts as test users). For contact suggestions, also enable the People API and add the `contacts.readonly` and `contacts.other.readonly` scopes.
 2. `cp Config/Secrets.example.xcconfig Config/Secrets.xcconfig` and fill in the client ID and secret.
 3. Open `LoveLetter.xcodeproj`, pick your team under Signing (optional, avoids Keychain prompts after rebuilds), and Run.
 
 ## Layout
 - `LoveLetter/Auth` – OAuth 2.0 + PKCE (loopback redirect), Keychain, token refresh
-- `LoveLetter/GmailService` – Gmail REST client and API models
-- `LoveLetter/Sync` – SwiftData cache models and sync engine
-- `LoveLetter/App` – app entry and `AppModel` (state + intents the UI calls)
-- `LoveLetter/UI` – plain SwiftUI views, no styling
+- `LoveLetter/GmailService` – Gmail REST client, API models, Google contacts (People API)
+- `LoveLetter/Sync` – SwiftData cache models, sync engine, saved conversations, demo data
+- `LoveLetter/App` – app entry, `AppModel` (state + intents the UI calls), settings store
+- `LoveLetter/Shared` – sanitizing and splitting mail, plain-text reflow, Pitches, reply drafts, people
+- `LoveLetter/UI` – SwiftUI views; tokens and shared components in `UI/DesignSystem` (see `DESIGN.md`)
 
 ## Builds and screenshots
 
@@ -21,4 +22,6 @@ Native macOS Gmail client (SwiftUI, macOS 14+). Personal use.
 - `scripts/clean-builds.sh` removes old and diagnostic builds, extra test results, stale Xcode DerivedData for
   LoveLetter, screenshot leftovers, and forgotten copies of the app. It runs automatically after every test run
   (scheme post-action).
+- `scripts/relaunch.sh` quits every running copy and opens the fresh build.
+- `scripts/lint-design.sh` (a build step) fails the build on unnamed numbers in view code.
 - `scripts/render-screens.sh` replaces `build/screens` with one current screenshot set (both layouts, light and dark).

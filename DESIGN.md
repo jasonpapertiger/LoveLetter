@@ -94,7 +94,7 @@ with the window, list widths 280 to 360, sidebar 210, card gap 12, List row 48 h
   floating reading settings), `linkField` 180, `fieldLabel` 22, `menuIcon` 20.
 - Named sums live in `Theme` beside what they're built from (`searchLineInset`, `trashLineInset`, `tabsLineInset`,
   `replyActionsTopSpacing`, `settingsTopInset`, `cardAvatarTrailing`, `listStarHitWidth`, `headerControlsGap`…), and
-  measured optical values are named too (`textInkInset`: SF Pro's side bearing; `focusDotInset`; `badgeOutset`).
+  measured optical values are named too (`focusDotInset`, `badgeOutset`, the corner icons' ink insets).
 
 ## The columns' grid
 
