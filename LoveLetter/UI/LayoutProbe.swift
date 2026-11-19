@@ -13,6 +13,19 @@ enum LayoutProbe {
     /// Last laid-out frame of each tagged view (window coordinates).
     @MainActor static var frames: [String: CGRect] = [:]
 
+    /// Records a text's first baseline in window space (as frames[name].minY).
+    struct BaselineLogger: ViewModifier {
+        let name: String
+        func body(content: Content) -> some View {
+            content.overlay(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {
+                Color.clear.frame(width: 0, height: 0)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { y in
+                        MainActor.assumeIsolated { LayoutProbe.frames[name] = CGRect(x: 0, y: y, width: 0, height: 0) }
+                    }
+            }
+        }
+    }
+
     struct FrameLogger: ViewModifier {
         let name: String
         func body(content: Content) -> some View {

@@ -14,9 +14,13 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.none) {
+        // The account picker in the shared header band (its label on the subject's baseline).
+        accountHeader
+            .padding(.horizontal, Space.ms)
+            .headerBand(bodySize: model.reader.bodySize)
         ScrollView {
             VStack(alignment: .leading, spacing: Space.m) {
-                accountHeader
+                reauthLine
                 // One list of mailboxes for the chosen account (or all); it crossfades when the account changes.
                 VStack(alignment: .leading, spacing: Space.hair) {
                     mailboxRows(items)
@@ -26,7 +30,7 @@ struct SidebarView: View {
             }
             .animation(Motion.gentle(reduceMotion), value: model.sidebarScope)
             .padding(.horizontal, Space.ms)
-            .padding(.vertical, Space.m)
+            .padding(.bottom, Space.m)
         }
         .scrollIndicators(.never)
 
@@ -52,11 +56,16 @@ struct SidebarView: View {
         if visibleAccounts.count > 1 {
             Button { withAnimation(Motion.flow(reduceMotion)) { pickerOpen.toggle() } } label: {
                 // As sketched: the up/down chevron first, then the account's name.
-                HStack(spacing: Space.s) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                    // Centred on the name's middle, so the row's baseline is the name's (the header band's line).
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: Glyph.mini, weight: .semibold))
                         .foregroundStyle(palette.muted)
+                        .alignmentGuide(.firstTextBaseline) { $0.height / 2 + SenderAvatar.nameOpticalMiddle }
                     Text(title(model.sidebarScope)).font(TypeScale.ui).foregroundStyle(palette.fg).lineLimit(1)
+                        #if DEBUG
+                        .modifier(LayoutProbe.BaselineLogger(name: "baseline-picker"))
+                        #endif
                     Spacer(minLength: Space.xs)
                 }
                 .padding(.horizontal, Space.ms)
@@ -76,6 +85,11 @@ struct SidebarView: View {
             }
             .padding(.horizontal, Space.ms)
         }
+    }
+
+    /// An account that needs signing in again: a quiet warm line above the mailboxes.
+    @ViewBuilder
+    private var reauthLine: some View {
         if let account = visibleAccounts.first(where: { $0.needsReauth && (model.sidebarScope == nil || $0.email == model.sidebarScope) }) {
             Button("Sign in to \(title(account.email))") { model.addAccount() }
                 .buttonStyle(QuietTextButtonStyle(tint: palette.alert))
@@ -111,7 +125,7 @@ struct SidebarView: View {
                 .panelSurface(palette, radius: Radius.panel, fill: palette.bg)
                 .background(PanelEscapeCatcher { withAnimation(Motion.flow(reduceMotion)) { pickerOpen = false } })
                 .padding(.horizontal, Space.ms)
-                .padding(.top, Space.m + Control.rowHeight + Space.xs)
+                .padding(.top, Theme.pickerMenuTop(bodySize: model.reader.bodySize))
                 .transition(Motion.panel(reduceMotion, anchor: .top))
             }
         }
@@ -166,7 +180,12 @@ struct SidebarView: View {
     private func mailboxRows(_ items: [MailboxItem]) -> some View {
         let shown = items.filter { Self.alwaysShown.contains($0.id) }, rest = items.filter { !Self.alwaysShown.contains($0.id) }
         let open = model.sidebarMoreOpen
-        ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in row(item).revealRow(index: index) }
+        ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
+            row(item).revealRow(index: index)
+                #if DEBUG
+                .modifier(LayoutProbe.FrameLogger(name: "sidebar-row-\(index)"))
+                #endif
+        }
         if !rest.isEmpty {
             MoreToggle(open: open) { withAnimation(Motion.reveal(reduceMotion)) { model.toggleSidebarMore() } }
             Collapsible(isExpanded: open) {

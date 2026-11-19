@@ -172,12 +172,10 @@ struct MailView: View {
                     if model.layout == .list { ReaderControls() }
                 }
             }
-            // A ⌘R refresh: a faint shimmer along the top of the list while it runs.
-            RefreshShimmer(active: model.isManualRefreshing)
-            // List layout only: the mailbox's name, pinned while the rows scroll under it.
-            if model.layout == .list { MailboxHeading() }
-            InboxTabsLine()
-            TrashActionLine()
+            // The mailbox's name (or the Inbox / Pitches tabs) in the shared header band, pinned while the list
+            // scrolls; a ⌘R refresh shows as a faint shimmer along its top.
+            MailboxHeading()
+                .overlay(alignment: .top) { RefreshShimmer(active: model.isManualRefreshing) }
             if model.searchQuery != nil {
                 SearchLine()
                     .padding(.horizontal, Theme.searchLineInset)

@@ -73,6 +73,49 @@ enum Theme {
     static let foldPillWidth: CGFloat = 30
     static let foldPillHeight: CGFloat = 14
 
+    /// Where the subject's first baseline sits below its top, as the reading text view lays it out (TextKit 1, no
+    /// insets): the shared header line every column's first heading aligns to.
+    static func subjectFirstBaseline(bodySize: Double) -> CGFloat {
+        if let cached = SubjectMetrics.baselines[bodySize] { return cached }
+        let value = measureSubjectFirstBaseline(bodySize: bodySize)
+        SubjectMetrics.baselines[bodySize] = value
+        return value
+    }
+
+    private enum SubjectMetrics { nonisolated(unsafe) static var baselines: [Double: CGFloat] = [:] }
+
+    // MARK: The columns' shared grid
+
+    /// Every column has the same header band under its icon row: the sidebar's account picker, the list's tabs or
+    /// mailbox name, and the email's subject all sit on one baseline in it, and each column's content (the first
+    /// mailbox, card or message) starts where the band ends. Both follow the text size, from the subject's metrics.
+    static func headerBaselineInBand(bodySize: Double) -> CGFloat {
+        readingTopMargin + subjectFirstBaseline(bodySize: bodySize)
+    }
+
+    /// From the icon row's bottom to where content starts: the subject's top margin, one subject line, and the
+    /// space to the first message (its avatar's top).
+    static func headerBandHeight(bodySize: Double) -> CGFloat {
+        readingTopMargin + ceil(bodySize * readingSubjectScale * readingSubjectLineHeight) + readingMessageSpacing
+    }
+
+    /// The account picker's menu opens just under the picker (its box sits on the band's baseline).
+    static func pickerMenuTop(bodySize: Double) -> CGFloat {
+        headerBaselineInBand(bodySize: bodySize) + Control.rowHeight / 2 + Space.xs
+    }
+
+    private static func measureSubjectFirstBaseline(bodySize: Double) -> CGFloat {
+        let storage = NSTextStorage(attributedString: readingSubjectText("Hg", bodySize: bodySize, palette: .make(darkMode: false, warmth: 0)))
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 1000, height: CGFloat.greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        layout.ensureLayout(for: container)
+        let fragment = layout.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil)
+        return fragment.minY + layout.location(forGlyphAt: 0).y
+    }
+
     /// The subject at the top of the reading pane: Source Serif 4 400 at 1.5x the body size, exact 1.2x line height.
     static func readingSubjectText(_ subject: String, bodySize: Double, palette: Palette) -> NSAttributedString {
         let size = bodySize * readingSubjectScale
@@ -353,14 +396,8 @@ enum Theme {
     static let trashNote = "Gmail empties Trash after 30 days."
     /// The list's heading ("Inbox"): the subject serif at 85%, a faded count after it, room below.
     static let mailboxHeadingScale: Double = 0.85
-    /// Smaller than the subject, the heading sits low when centred in the subject's line: lift it (measured
-    /// 1.5pt at 25.5pt) so the baselines match.
-    static let mailboxHeadingBaselineLift: CGFloat = 0.059
     static let headingCountGap: CGFloat = 8
     static let headingCountOpacity: Double = 0.75
-    static let mailboxHeadingBottomSpacing: CGFloat = 0
-    /// List layout: room between the heading and the first row (the fade fits inside it at rest).
-    static let flatListTopSpacing: CGFloat = 32
     /// List row hover: inset from the row's edges, softly rounded.
     static let flatRowHoverInset: CGFloat = 2
     static let flatRowHoverRadius: CGFloat = 8
@@ -532,8 +569,6 @@ enum Theme {
     static let settingsCloseInset: CGFloat = 9   // 16 from the corner, less the close button's own 7pt box margin
     /// A card's avatar to its name (the HStack's 8 already counts).
     static let cardAvatarTrailing: CGFloat = avatarGap - Space.s
-    /// Cards start this far below the list's top (List rows use flatListTopSpacing).
-    static let cardListTopSpacing: CGFloat = Space.xs
     /// The star's hit box in the list: its column plus a little room, and 20 high.
     static let listStarHitWidth: CGFloat = listStarColumn + Space.s
     static let listStarHitHeight: CGFloat = Space.xl
@@ -1613,5 +1648,15 @@ extension Color {
     init(rgb: UInt32) {
         self.init(.sRGB, red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255,
                   blue: Double(rgb & 0xFF) / 255, opacity: 1)
+    }
+}
+
+extension View {
+    /// Places a column's heading in the shared header band: its first baseline on the band's baseline, the band's
+    /// height fixed, so the column's content starts on the shared content line.
+    func headerBand(bodySize: Double) -> some View {
+        alignmentGuide(.top) { $0[.firstTextBaseline] - Theme.headerBaselineInBand(bodySize: bodySize) }
+            .frame(maxWidth: .infinity, minHeight: Theme.headerBandHeight(bodySize: bodySize),
+                   maxHeight: Theme.headerBandHeight(bodySize: bodySize), alignment: .topLeading)
     }
 }

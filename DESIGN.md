@@ -93,6 +93,15 @@ with the window, list widths 280 to 360, sidebar 210, card gap 12, List row 48 h
   `replyActionsTopSpacing`, `settingsTopInset`, `cardAvatarTrailing`, `listStarHitWidth`, `headerControlsGap`…), and
   measured optical values are named too (`textInkInset`: Geist's 1pt side bearing; `focusDotInset`; `badgeOutset`).
 
+## The columns' grid
+
+Under the icon row (traffic lights' centre line: sidebar toggle, compose, Aa, star / archive / trash), every column
+has the same **header band** (`.headerBand(bodySize:)`): the sidebar's account picker, the list's Inbox / Pitches
+tabs or mailbox name, and the email's subject all put their first baseline on one line, the subject's
+(`Theme.headerBaselineInBand`). The band ends on the **content line** (`Theme.headerBandHeight`): the first mailbox,
+the first card or List row, and the first message's avatar all start there. Both follow the text size. A subject
+that wraps only moves its own column's content. A layout test measures both lines in both layouts (within 0.5pt).
+
 ## Radii (`Radius`) and lines (`Line`)
 
 - `pill` 8: List-row hover fill, sidebar pills.

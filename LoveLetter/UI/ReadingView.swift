@@ -87,6 +87,9 @@ struct ReadingColumn: View {
     private var subjectHeader: some View {
         SelectableText(text: Theme.readingSubjectText(thread.subject, bodySize: bodySize, palette: palette),
                        highlight: palette.highlight)
+            #if DEBUG
+            .modifier(LayoutProbe.FrameLogger(name: "subject"))
+            #endif
             // Room for archive and trash, which sit on the subject's first line at the column's right edge.
             .padding(.trailing, showsTriage ? Theme.subjectTriageReserve : 0)
             .frame(maxWidth: .infinity, alignment: .leading)

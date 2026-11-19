@@ -861,6 +861,45 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertEqual(gearBottom, aaTop, accuracy: 0.5, "bottom mirrors top")
     }
 
+    /// The columns' first lines: each column's heading on one shared baseline (the picker's label, the tabs or
+    /// mailbox name, the email's subject), and the first content (a mailbox row, a card, a message) on one line.
+    func testColumnsShareTheirFirstLines() throws {
+        for layout in [AppModel.Layout.sideBySide, .list] {
+            model.layout = layout
+            LayoutProbe.frames = [:]
+            model.select(.unifiedInbox)
+            if layout == .sideBySide { model.showThread(key("demo-19", DemoData.work)) }   // one message: its avatar is the content's top
+            let host = NSHostingView(rootView: MailView().environment(model).modelContainer(container))
+            host.frame = NSRect(x: 0, y: 0, width: 1200, height: 760)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                                  backing: .buffered, defer: false)
+            window.titlebarAppearsTransparent = true
+            window.contentView = host
+            window.orderFront(nil)
+            defer { window.orderOut(nil); window.contentView = nil }
+            for _ in 0..<10 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+            let f = LayoutProbe.frames
+            let subjectBaseline = (f["subject"]?.minY ?? .nan) + Theme.subjectFirstBaseline(bodySize: model.reader.bodySize)
+            let log = ["picker": f["baseline-picker"]?.minY, "tabInbox": f["baseline-tab-Inbox"]?.minY,
+                       "tabPitches": f["baseline-tab-Pitches"]?.minY, "heading": f["baseline-heading"]?.minY,
+                       "subject": subjectBaseline, "sidebarRow": f["sidebar-row-0"]?.minY, "card": f["card-first"]?.minY,
+                       "message": f["message-0"].map { $0.minY - (model.showsAvatars ? Theme.readingAvatarOverhang : 0) }]
+            NSLog("FIRSTLINES \(layout) %@", log.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value.map { String(format: "%.1f", $0) } ?? "-")" }.joined(separator: ", "))
+            func same(_ names: [String], _ what: String) {
+                let values = names.compactMap { log[$0] ?? nil }.filter { !$0.isNaN }
+                XCTAssertEqual(values.count, names.count, "\(layout) \(what): measured \(names)")
+                XCTAssertLessThanOrEqual((values.max() ?? 0) - (values.min() ?? 0), 0.5, "\(layout) \(what): \(values)")
+            }
+            if layout == .sideBySide {
+                same(["picker", "tabInbox", "tabPitches", "subject"], "header baseline")
+                same(["sidebarRow", "card", "message"], "content start")
+            } else {
+                same(["picker", "tabInbox", "tabPitches"], "header baseline")
+                same(["sidebarRow", "card"], "content start")
+            }
+        }
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)

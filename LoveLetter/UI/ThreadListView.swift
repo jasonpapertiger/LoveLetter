@@ -81,12 +81,6 @@ struct ThreadListView: View {
         ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(spacing: flat ? 0 : Theme.cardGap) {
-                // How far the list has scrolled (the List heading's fade shows only once rows pass under it).
-                GeometryReader { geometry in
-                    Color.clear.preference(key: ListScrollOffsetKey.self,
-                                           value: geometry.frame(in: .named(Self.scrollSpace)).minY)
-                }
-                .frame(height: 0)
                 ForEach(threads, id: \.key) { thread in
                     ThreadRow(thread: thread,
                               isSelected: model.selectedThreadKey == thread.key,
@@ -97,6 +91,9 @@ struct ThreadListView: View {
                         if flat, thread.key != firstKey { MessageRule().padding(.horizontal, Theme.flatRowInset) }
                     }
                     .transition(swipe.transition(for: thread.key, reduceMotion: reduceMotion))
+                    #if DEBUG
+                    .modifier(LayoutProbe.FrameLogger(name: thread.key == firstKey ? "card-first" : "card-\(thread.key)"))
+                    #endif
                 }
                 if labelId == "TRASH", !threads.isEmpty {
                     Text(Theme.trashNote).font(Theme.caption).foregroundStyle(palette.muted)
@@ -108,9 +105,19 @@ struct ThreadListView: View {
                     Color.clear.frame(height: 1).onAppear(perform: onReachEnd)
                 }
             }
+            // How far the list has scrolled (the List heading's fade shows only once rows pass under it), read from
+            // the stack's top without taking a row (so no card gap opens above the first card).
+            .background(alignment: .top) {
+                GeometryReader { geometry in
+                    Color.clear.preference(key: ListScrollOffsetKey.self,
+                                           value: geometry.frame(in: .named(Self.scrollSpace)).minY)
+                }
+                .frame(height: 0)
+            }
             .padding(.horizontal, flat ? Theme.flatListInset : Theme.cardInset)
             // List layout: the first row starts below the heading's fade, so nothing on it is faded.
-            .padding(.top, flat ? Theme.flatListTopSpacing : Theme.cardListTopSpacing)
+            // The first card or row starts on the shared content line (the header band's end).
+            .padding(.top, Space.none)
             .padding(.bottom, Theme.columnBottomInset)
             // Rows animate in and out for archive/delete/sync; search results just swap.
             .animation(search == nil ? Motion.flow(reduceMotion) : nil, value: Self.signature(threads))
@@ -118,8 +125,8 @@ struct ThreadListView: View {
         .scrollIndicators(.never)
         .coordinateSpace(name: Self.scrollSpace)
         .onPreferenceChange(ListScrollOffsetKey.self) { offset in
-            // At rest the top sits at the list's top padding; any scroll moves it up.
-            model.reportListScrolled(offset < (model.layout == .list ? Theme.flatListTopSpacing : 4) - 1)
+            // At rest the list's top sits on the content line (offset 0); any scroll moves it up.
+            model.reportListScrolled(offset < -1)
         }
         // Keyboard selection (j/k) keeps the selected card in view.
         .onChange(of: model.selectedThreadKey) { _, key in
@@ -657,15 +664,19 @@ struct MailboxHeading: View {
     }
 
     var body: some View {
-        let size = model.reader.bodySize * Theme.readingSubjectScale
+        let flat = model.layout == .list
+        let size = flat ? model.reader.bodySize * Theme.readingSubjectScale * Theme.mailboxHeadingScale : Theme.inboxTabsCardSize
         HStack(alignment: .firstTextBaseline, spacing: Theme.headingCountGap) {
             if model.showsInboxTabs {
-                InboxTabs(size: size * Theme.mailboxHeadingScale)
+                InboxTabs(size: size)
             } else {
             Text(model.mailboxTitle)
-                .font(Theme.bodySerif(size: size * Theme.mailboxHeadingScale, weight: Theme.readingSubjectWeight))
+                .font(Theme.bodySerif(size: size, weight: Theme.readingSubjectWeight))
                 .foregroundStyle(palette.fg)
                 .lineLimit(1)
+                #if DEBUG
+                .modifier(LayoutProbe.BaselineLogger(name: "baseline-heading"))
+                #endif
             }
             if !model.showsInboxTabs, headingCount > 0 {
                 Text("\(headingCount)")
@@ -677,14 +688,10 @@ struct MailboxHeading: View {
             Spacer(minLength: 0)
             if model.emptiableFolderOpen != nil, model.listCount > 0 { EmptyTrashButton().transition(.opacity) }
         }
-        // The subject's first line box, lifted so the heading's baseline lands on the subject's.
-        .frame(height: size * Theme.readingSubjectLineHeight)
-        .offset(y: -size * Theme.mailboxHeadingBaselineLift)
-        .padding(.top, Theme.readingTopMargin)
-        .padding(.bottom, Theme.mailboxHeadingBottomSpacing)
-        // Starts where the rows' text starts.
-        .padding(.leading, Theme.flatListInset + Theme.flatRowInset)
-        .padding(.trailing, Theme.flatListInset)
+        // On the shared header baseline (the subject's, the picker's); the rows start where the band ends.
+        .padding(.leading, flat ? Theme.flatListInset + Theme.flatRowInset : Theme.tabsLineInset)
+        .padding(.trailing, flat ? Theme.flatListInset : Theme.trashLineInset)
+        .headerBand(bodySize: model.reader.bodySize)
         .background(palette.bg)
         .overlay(alignment: .bottom) {
             // Only once rows have scrolled under the heading; never over the first row at rest.
@@ -717,20 +724,6 @@ struct EmptyTrashButton: View {
             .buttonStyle(QuietTextButtonStyle())
             .disabled(model.emptyTrashRequest != nil || model.emptyTrashProgress != nil || model.emptyTrashFinished)
             .help("Permanently delete everything in \(name)")
-    }
-}
-
-/// Side by side: the Empty Trash line above the first card, right-aligned with the cards' edge.
-struct TrashActionLine: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        if model.emptiableFolderOpen != nil, model.listCount > 0, model.layout == .sideBySide {
-            HStack { Spacer(minLength: 0); EmptyTrashButton() }
-                .padding(.horizontal, Theme.trashLineInset)
-                .padding(.bottom, Space.s)
-                .transition(.opacity)
-        }
     }
 }
 
@@ -961,21 +954,6 @@ struct InboxTabs: View {
     }
 }
 
-/// Side by side: the same tabs above the first card, pinned while the cards scroll.
-struct InboxTabsLine: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        if model.layout == .sideBySide, model.showsInboxTabs {
-            InboxTabs(size: Theme.inboxTabsCardSize)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Theme.tabsLineInset)
-                .padding(.bottom, Space.ms)
-                .transition(.opacity)
-        }
-    }
-}
-
 /// A tab's name and count at a size that animates (the font size itself, so the row reflows smoothly).
 struct TabLabel: View, Animatable {
     let title: String
@@ -996,6 +974,9 @@ struct TabLabel: View, Animatable {
             Text(title)
                 .font(Theme.bodySerif(size: titleSize, weight: Theme.readingSubjectWeight))
                 .foregroundStyle(palette.fg)
+                #if DEBUG
+                .modifier(LayoutProbe.BaselineLogger(name: "baseline-tab-\(title)"))
+                #endif
             if count > 0 {
                 Text("\(count)")
                     .font(Theme.font((12 * max(scale, 0.85) * 4).rounded() / 4).monospacedDigit())
