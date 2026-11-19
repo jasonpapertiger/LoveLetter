@@ -253,6 +253,9 @@ struct AccountsButton: View {
         }
         // The same glyph size and hover square as "Aa" at the top right.
         .buttonStyle(ChromeIconButtonStyle())
+        #if DEBUG
+        .modifier(LayoutProbe.FrameLogger(name: "gear"))
+        #endif
         .help("Settings (\u{2318},)")
         .accessibilityLabel("Settings")
     }

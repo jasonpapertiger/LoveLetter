@@ -830,6 +830,37 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertTrue(model.sidebarMoreOpen, "More remembers being open")
     }
 
+    /// The settings gear mirrors "Aa": its centre is as far from the window's left and bottom edges as Aa's is from
+    /// the right and top (measured from the rendered buttons' accessibility frames).
+    func testGearMirrorsAa() throws {
+        try checkGearMirrorsAa(layout: .sideBySide)
+        try checkGearMirrorsAa(layout: .list)
+    }
+
+    private func checkGearMirrorsAa(layout: AppModel.Layout) throws {
+        model.layout = layout
+        LayoutProbe.frames = [:]
+        let host = NSHostingView(rootView: MailView().environment(model))
+        host.frame = NSRect(x: 0, y: 0, width: 1100, height: 720)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.titlebarAppearsTransparent = true
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.orderOut(nil); window.contentView = nil }
+        for _ in 0..<8 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        // The buttons' rendered frames in window space (top-left origin), as the debug frame logger records them.
+        let gear = try XCTUnwrap(LayoutProbe.frames["gear"], "the gear")
+        let aa = try XCTUnwrap(LayoutProbe.frames["aa"], "Aa")
+        let size = host.bounds.size
+        let aaRight = size.width - aa.midX, aaTop = aa.midY
+        let gearLeft = gear.midX, gearBottom = size.height - gear.midY
+        NSLog("MIRROR \(layout) aa right %.1f top %.1f | gear left %.1f bottom %.1f | aa %@ gear %@", aaRight, aaTop, gearLeft, gearBottom,
+              NSStringFromRect(aa), NSStringFromRect(gear))
+        XCTAssertEqual(gearLeft, aaRight, accuracy: 0.5, "left mirrors right")
+        XCTAssertEqual(gearBottom, aaTop, accuracy: 0.5, "bottom mirrors top")
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)

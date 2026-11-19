@@ -402,7 +402,9 @@ enum Theme {
 
     // Window chrome: the top band of each column (traffic lights, refresh, "Aa"), draggable.
     static let chromeBarHeight: CGFloat = 38
-    static let chromeTrailingInset: CGFloat = 9
+    /// The window-corner icons' box inset from the window's edge: Aa (top right, either layout) and the settings
+    /// gear (bottom left) both sit 7pt in, so their centres mirror at 21pt.
+    static let chromeTrailingInset: CGFloat = 7
     /// Sidebar's refresh glyph: its right edge lines up with the thread cards' right inset (14pt; button frame adds 7).
     static let chromeSidebarTrailingInset: CGFloat = 7
     /// Side by side, the email's paper starts at the cards' right edge (cardInset in from the list's): the list's

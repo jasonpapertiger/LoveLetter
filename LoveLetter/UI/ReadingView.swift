@@ -596,6 +596,9 @@ struct ReaderControls: View {
             MorphingGlyph(isOpen: isOpen) { Text("Aa").font(Theme.chromeAaFont) }
         }
         .buttonStyle(ChromeIconButtonStyle())
+        #if DEBUG
+        .modifier(LayoutProbe.FrameLogger(name: "aa"))
+        #endif
         .help(isOpen ? "Close reading settings" : "Reading settings")
         .accessibilityLabel(isOpen ? "Close reading settings" : "Reading settings")
     }
