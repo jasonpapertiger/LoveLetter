@@ -84,7 +84,12 @@ struct ThreadListView: View {
         ScrollView {
             LazyVStack(spacing: flat ? 0 : Theme.cardGap) {
                 ForEach(threads, id: \.key) { thread in
-                    if let heading = headings[thread.key] { DateGroupHeading(text: heading) }
+                    if let heading = headings[thread.key] {
+                        DateGroupHeading(text: heading, first: thread.key == firstKey)
+                            #if DEBUG
+                            .modifier(LayoutProbe.FrameLogger(name: thread.key == firstKey ? "heading-first" : "heading-\(heading)"))
+                            #endif
+                    }
                     ThreadRow(thread: thread,
                               isSelected: model.selectedThreadKey == thread.key,
                               swipe: swipe, flat: flat) {
@@ -1031,16 +1036,18 @@ struct ThreadCount: View {
 /// A date group's name in List layout: small, muted, sentence case, on the rows' text edge. It scrolls with them.
 struct DateGroupHeading: View {
     let text: String
+    /// The list's first element: it sits on the content line (no space above), centred like the sidebar's first
+    /// mailbox; later headings get room above, little below, so each reads as part of the rows under it.
+    var first = false
     @Environment(\.palette) private var palette
 
     var body: some View {
         Text(text)
             .font(TypeScale.caption)
             .foregroundStyle(palette.muted)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: Control.iconBox, maxHeight: Control.iconBox, alignment: .leading)
             .padding(.horizontal, Theme.flatRowInset)
-            .padding(.top, Space.xl)
-            .padding(.bottom, Space.xs)
+            .padding(.top, first ? Space.none : Space.l)
             .accessibilityAddTraits(.isHeader)
             .transition(.opacity)
     }

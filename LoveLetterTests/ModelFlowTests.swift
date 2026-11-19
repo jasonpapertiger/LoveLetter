@@ -888,6 +888,33 @@ final class ModelFlowTests: XCTestCase {
 
     /// The columns' first lines: each column's heading on one shared baseline (the picker's label, the tabs or
     /// mailbox name, the email's subject), and the first content (a mailbox row, a card, a message) on one line.
+    /// List layout, nothing from today: a date heading comes first, and sits on the content line, centred with the
+    /// sidebar's first mailbox.
+    func testFirstDateHeadingSitsOnTheContentLine() throws {
+        model.layout = .list
+        if model.isSidebarCollapsed { model.toggleSidebar() }
+        for thread in try container.mainContext.fetch(FetchDescriptor<MailThread>()) {
+            thread.lastDate = thread.lastDate.addingTimeInterval(-3 * 86_400)
+        }
+        try container.mainContext.save()
+        LayoutProbe.frames = [:]
+        model.select(.unifiedInbox)
+        let host = NSHostingView(rootView: MailView().environment(model).modelContainer(container))
+        host.frame = NSRect(x: 0, y: 0, width: 1200, height: 760)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.titlebarAppearsTransparent = true
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.orderOut(nil); window.contentView = nil }
+        for _ in 0..<10 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        let heading = try XCTUnwrap(LayoutProbe.frames["heading-first"], "a date heading comes first")
+        let mailbox = try XCTUnwrap(LayoutProbe.frames["sidebar-row-0"])
+        NSLog("FIRSTHEADING heading %@ mailbox %@", NSStringFromRect(heading), NSStringFromRect(mailbox))
+        XCTAssertEqual(heading.minY, mailbox.minY, accuracy: 0.5, "on the content line")
+        XCTAssertEqual(heading.midY, mailbox.midY, accuracy: 0.5, "centred with Inbox")
+    }
+
     func testColumnsShareTheirFirstLines() throws {
         for layout in [AppModel.Layout.sideBySide, .list] {
             model.layout = layout
