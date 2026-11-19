@@ -1894,6 +1894,14 @@ final class AppModel {
     // MARK: - Sender avatars
 
     /// Round initials beside each sender (list, cards, open email). On unless turned off in Settings › Layout.
+    /// Designed emails (newsletters, receipts) on a sheet warmed a little toward the paper; "See original" per email.
+    private(set) var warmsNewsletters = UserDefaults.standard.object(forKey: "WarmsNewsletters") as? Bool ?? true
+
+    func setWarmsNewsletters(_ on: Bool) {
+        warmsNewsletters = on
+        if !LaunchMode.current.inMemory { UserDefaults.standard.set(on, forKey: "WarmsNewsletters") }
+    }
+
     private(set) var showsAvatars = UserDefaults.standard.object(forKey: "ShowsAvatars") as? Bool ?? true
 
     func setShowsAvatars(_ on: Bool) {

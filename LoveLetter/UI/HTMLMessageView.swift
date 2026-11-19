@@ -14,6 +14,8 @@ final class HTMLMessageState {
     /// Measured after layout: how much of the sheet is blocked images, and how much text the reader view kept.
     var imageShare: Double = 0
     var readerTextLength: Int?
+    /// "See original": this email's sheet without the warm tint (when warming is on).
+    var showsOriginalColors = false
 
     init(loadImages: Bool) { self.loadImages = loadImages }
 }
@@ -50,7 +52,8 @@ struct HTMLMessageView: View {
         // Reader view shows what's new; the signature and earlier replies fold away behind "…".
         let split = reader ? HTMLSanitizer.split(prepared.html) : nil
         let source = split?.main ?? prepared.html
-        let variables = Theme.htmlVariables(palette: palette, size: bodySize)
+        let warm = !reader && model.warmsNewsletters && !state.showsOriginalColors
+        let variables = Theme.htmlVariables(palette: palette, size: bodySize, warmth: warm ? model.reader.warmth : nil)
         let littleText = reader && (state.readerTextLength ?? .max) < Theme.readerMinimumText
         VStack(alignment: .leading, spacing: Space.m) {
             // Mostly pictures, not loaded: say so, with the way to load them.
@@ -81,7 +84,10 @@ struct HTMLMessageView: View {
                 .frame(height: littleText ? 0 : max(height, 1))
                 // A sheet keeps the email's natural width (scaled down only when the column is narrower).
                 .frame(maxWidth: reader ? .infinity : Theme.htmlSheetMaxWidth)
-                .background(reader ? Color.clear : Theme.htmlSheetColor.opacity(height > 0 ? 1 : 0))
+                .background((warm ? Theme.htmlWarmTint(warmth: model.reader.warmth) : Theme.htmlSheetColor)
+                                .brightness(palette.colorScheme == .dark ? Theme.htmlSheetDarkBrightness - 1 : 0)
+                                .opacity(!reader && height > 0 ? 1 : 0))
+                .animation(Motion.gentle(reduceMotion), value: warm)
                 .clipShape(RoundedRectangle(cornerRadius: reader ? 0 : Theme.htmlSheetRadius, style: .continuous))
                 // Appears once its height is known (no jump), growing into place with the standard motion.
                 .opacity(height > 0 && !littleText ? 1 : 0)
@@ -127,6 +133,13 @@ struct HTMLHeaderControls: View {
                 Button("Load images") { withAnimation(Motion.gentle(reduceMotion)) { state.loadImages = true } }
                     .buttonStyle(QuietTextButtonStyle())
                     .help("Remote images can tell the sender you opened this")
+            }
+            // A warmed sheet: see the email's own colours (and back).
+            if !reader, model.warmsNewsletters {
+                QuietIconButton(systemName: state.showsOriginalColors ? "sun.min" : "eye",
+                                label: state.showsOriginalColors ? "Warm it up" : "See original") {
+                    withAnimation(Motion.gentle(reduceMotion)) { state.showsOriginalColors.toggle() }
+                }
             }
             Button(reader ? "View original" : "Reader view") {
                 withAnimation(Motion.gentle(reduceMotion)) { state.readerOverride = !reader }

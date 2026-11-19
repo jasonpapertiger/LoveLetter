@@ -173,12 +173,26 @@ enum Theme {
 
     /// The palette- and size-dependent values the HTML stylesheet reads as CSS variables. Changing Warmth, Dark
     /// Mode or Text size updates these in place (no reload).
-    static func htmlVariables(palette: Palette, size: Double) -> [String: String] {
+    /// `warmth`: warm a designed email's sheet toward the paper at this Warmth (nil: the email's own white).
+    static func htmlVariables(palette: Palette, size: Double, warmth: Double? = nil) -> [String: String] {
         ["--ll-fg": palette.fg.cssHex, "--ll-muted": palette.muted.cssHex, "--ll-line": palette.line.cssHex,
          "--ll-hl": palette.highlight.cssHex, "--ll-size": "\(size)px",
          "--ll-para": "\(readingParagraphSpacing(size))px", "--ll-lh": "\(readingLineHeight)",
          // A designed email's white sheet is dimmed a little in Dark Mode (never inverted).
-         "--ll-dim": palette.colorScheme == .dark ? "\(htmlSheetDarkBrightness)" : "1"]
+         "--ll-dim": palette.colorScheme == .dark ? "\(htmlSheetDarkBrightness)" : "1",
+         "--ll-warm": htmlWarmTint(warmth: warmth ?? Palette.warmthRange.lowerBound).cssHex,
+         "--ll-warm-on": warmth == nil ? "0" : "1"]
+    }
+
+    /// How far a warmed sheet's white moves toward the (light) paper's card tone: a little lighter than the card.
+    static let htmlWarmStrength = 0.7
+
+    /// The tint a warmed sheet is multiplied by: white becomes it, colours keep their hue. Always from the light
+    /// paper (in Dark Mode the sheet stays a dimmed light page), at the reader's Warmth.
+    static func htmlWarmTint(warmth: Double) -> Color {
+        let card = NSColor(Palette.make(darkMode: false, warmth: warmth).card).usingColorSpace(.sRGB) ?? .white
+        func toward(_ value: CGFloat) -> Double { 1 + (Double(value) - 1) * htmlWarmStrength }
+        return Color(.sRGB, red: toward(card.redComponent), green: toward(card.greenComponent), blue: toward(card.blueComponent))
     }
 
     static func htmlVariablesCSS(_ variables: [String: String]) -> String {
@@ -258,6 +272,11 @@ enum Theme {
             body { margin: 0 !important; overflow: hidden; border-radius: \(Int(htmlSheetInnerRadius))px;
                    clip-path: inset(0 round \(Int(htmlSheetInnerRadius))px); }
             img { max-width: 100%; height: auto; }
+            /* Warmed: the whole sheet multiplied by the paper tint (one composited layer; white becomes the tint,
+               colours keep their hue). "See original" fades it out. */
+            html::after { content: ""; position: fixed; inset: 0; background: var(--ll-warm); opacity: var(--ll-warm-on);
+                          mix-blend-mode: multiply; pointer-events: none; z-index: 2147483647;
+                          transition: opacity 0.35s ease; }
             ::selection { background: var(--ll-hl); }
             \(hideRemote)
             """

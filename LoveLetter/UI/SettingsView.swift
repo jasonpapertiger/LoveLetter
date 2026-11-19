@@ -434,10 +434,14 @@ struct LayoutSettings: View {
                 tile(.sideBySide, title: "Side by side", caption: "The list beside the email.")
                 tile(.list, title: "List", caption: "A stacked list; emails open full width.")
             }
+            QuietCheck(title: "Warm up newsletters", isOn: model.warmsNewsletters) {
+                withAnimation(Motion.gentle(reduceMotion)) { model.setWarmsNewsletters(!model.warmsNewsletters) }
+            }
+            .padding(.top, Space.x3l)
             QuietCheck(title: "Show sender avatars", isOn: model.showsAvatars) {
                 withAnimation(Motion.gentle(reduceMotion)) { model.setShowsAvatars(!model.showsAvatars) }
             }
-            .padding(.top, Space.x3l)
+            .padding(.top, Space.ms)
             QuietCheck(title: "Show unread count on the Dock icon", isOn: model.showsDockBadge) {
                 withAnimation(Motion.gentle(reduceMotion)) { model.setShowsDockBadge(!model.showsDockBadge) }
             }
