@@ -784,6 +784,23 @@ final class ModelFlowTests: XCTestCase {
                        "card \(cardLeft), avatar \(avatarLeft), dot centre \(dotCentre)")
     }
 
+    func testHiddenAccountLeavesListsCountsAndFrom() throws {
+        try onlyUnread([key("demo-1"), key("demo-2", DemoData.work)])
+        model.setPitch(key("demo-1"), false)
+        model.setPitch(key("demo-2", DemoData.work), false)
+        XCTAssertEqual(try shownInbox(), 2)
+        model.setHidden(true, for: DemoData.work)
+        XCTAssertTrue(model.isHidden(DemoData.work))
+        XCTAssertEqual(try shownInbox(), 1, "its unread leaves the count and the Dock")
+        model.startNewMessage()
+        XCTAssertEqual(model.composer?.accountEmail, DemoData.personal)
+        model.cycleComposerAccount()
+        XCTAssertEqual(model.composer?.accountEmail, DemoData.personal, "a hidden account isn't offered in From")
+        model.discardComposer()
+        model.setHidden(false, for: DemoData.work)
+        XCTAssertEqual(try shownInbox(), 2, "shown again, it's all back")
+    }
+
     func testMarkSpamAndBlockDomain() async {
         let k = key("demo-14")
         model.showThread(k)

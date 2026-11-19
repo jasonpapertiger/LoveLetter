@@ -532,6 +532,8 @@ enum Theme {
     static let settingsGroupPadding: CGFloat = 16
     static let settingsGroupRadius: CGFloat = 12
     static let settingsGroupLineOpacity: Double = 0.7
+    /// A hidden account's card, dimmed.
+    static let hiddenAccountOpacity: Double = 0.45
     static let swatchBox: CGFloat = 19
     static let swatchGap: CGFloat = 3
     static let textFieldTextInset: CGFloat = 2

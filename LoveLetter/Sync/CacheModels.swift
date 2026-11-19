@@ -10,6 +10,8 @@ final class MailAccount {
     var displayName: String = ""
     /// What this account is called here ("Work email"), shown instead of the address. Empty: the address.
     var nickname: String = ""
+    /// Hidden: still signed in with its settings kept, but out of the sidebar, lists, counts and sync.
+    var isHidden: Bool = false
     /// The user typed the name here; Gmail's sendAs name no longer overwrites it.
     var nameIsLocal: Bool = false
     /// Add the Gmail signature to new messages and replies.

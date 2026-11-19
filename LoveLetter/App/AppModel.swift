@@ -104,6 +104,7 @@ final class AppModel {
         reconcileScheduledCards()
         startScheduleClock()
         ensureArchiveMailboxes()
+        refreshHiddenAccounts()
         refreshPitchKeys()
         sortPitches()
         // An archive/spam/delete still in its undo window when the app quit goes to Gmail now.
@@ -151,6 +152,31 @@ final class AppModel {
 
     func cancelSignIn() {
         signInTask?.cancel()
+    }
+
+    // MARK: Hidden accounts
+
+    /// Accounts set aside (observed: lists, counts and the sidebar follow it).
+    private(set) var hiddenAccounts: Set<String> = []
+
+    func refreshHiddenAccounts() {
+        let hidden = Set(((try? context.fetch(FetchDescriptor<MailAccount>())) ?? []).filter(\.isHidden).map(\.email))
+        if hidden != hiddenAccounts { hiddenAccounts = hidden }
+    }
+
+    func isHidden(_ email: String) -> Bool { hiddenAccounts.contains(email) }
+
+    /// Hides or shows an account: it stays signed in and keeps its settings; hidden, it leaves the sidebar, the
+    /// All accounts lists, every count and the Dock, Pitches and the From line, and isn't synced.
+    func setHidden(_ hidden: Bool, for email: String) {
+        guard let account = try? context.fetch(FetchDescriptor<MailAccount>(predicate: #Predicate { $0.email == email })).first,
+              account.isHidden != hidden else { return }
+        account.isHidden = hidden
+        try? context.save()
+        refreshHiddenAccounts()
+        if hidden, selection?.accountEmail == email { select(.unifiedInbox) }
+        if hidden, let key = openThread?.key, cachedThread(key)?.accountEmail == email { closeThread() }
+        if !hidden { Task { await refresh() } }
     }
 
     func removeAccount(_ email: String) {
@@ -213,7 +239,7 @@ final class AppModel {
         let accounts = (try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? []
 
         let emails = accounts.map(\.email)
-        for email in emails where target.accountEmail == nil || target.accountEmail == email {
+        for email in emails where (target.accountEmail == nil || target.accountEmail == email) && !isHidden(email) {
             if DemoData.isDemo(email) { continue }
             do {
                 try await sync.syncLabels(for: email)
@@ -1411,7 +1437,8 @@ final class AppModel {
             composeOpenedListReader = true
         }
         if composer != nil { collapseComposer() }
-        let accounts = (try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? []
+        let accounts = ((try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? [])
+            .filter { !$0.isHidden }
         let saved = draft(for: Composer.newMessageKey)
         let account = saved.map(\.accountEmail).flatMap { email in accounts.first { $0.email == email } }
             ?? selection?.accountEmail.flatMap { email in accounts.first { $0.email == email } }
@@ -1439,7 +1466,8 @@ final class AppModel {
     /// New message only: sends from the next account.
     func cycleComposerAccount() {
         guard let composer, composer.isNewMessage else { return }
-        let accounts = ((try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? []).map(\.email)
+        let accounts = ((try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.addedAt)]))) ?? [])
+            .filter { !$0.isHidden }.map(\.email)
         guard let index = accounts.firstIndex(of: composer.accountEmail), accounts.count > 1 else { return }
         composer.syncBody()
         let next = Composer(threadKey: composer.threadKey, accountEmail: accounts[(index + 1) % accounts.count], mode: .new,
@@ -1741,7 +1769,8 @@ final class AppModel {
     /// The Inbox's number, everywhere it shows (sidebar, tab, Dock): Gmail's unread count, less unread pitches and
     /// unread mail not sorted yet (so a pitch never flashes in it before it's sorted). Just pitches: no number.
     func inboxUnreadShown(_ labels: [MailLabel], account: String? = nil) -> Int {
-        max(0, Self.inboxUnread(labels, account: account) - unreadPitches(account: account) - unreadUnsorted(account: account))
+        let shown = labels.filter { !hiddenAccounts.contains($0.accountEmail) }
+        return max(0, Self.inboxUnread(shown, account: account) - unreadPitches(account: account) - unreadUnsorted(account: account))
     }
 
     /// Unread Inbox conversations still waiting to be sorted.
@@ -1751,7 +1780,8 @@ final class AppModel {
         let token = MailThread.token("INBOX")
         let unread = (try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate {
             $0.isUnread && $0.labelTokens.contains(token) }))) ?? []
-        return unread.filter { (account == nil || $0.accountEmail == account) && pitchVerdictsKnown[$0.key] == nil }.count
+        return unread.filter { (account == nil || $0.accountEmail == account) && !hiddenAccounts.contains($0.accountEmail)
+            && pitchVerdictsKnown[$0.key] == nil }.count
     }
 
     /// Which conversations have been sorted (observed, so the count follows as sorting goes).
@@ -1763,6 +1793,7 @@ final class AppModel {
         guard sortsPitches else { return 0 }
         return pitchKeys.compactMap(cachedThread).filter {
             $0.isUnread && $0.labelIds.contains("INBOX") && (account == nil || $0.accountEmail == account)
+                && !hiddenAccounts.contains($0.accountEmail)
         }.count
     }
 
@@ -1784,7 +1815,8 @@ final class AppModel {
         let token = MailThread.token("INBOX")
         let inbox = (try? context.fetch(FetchDescriptor<MailThread>(predicate: #Predicate { $0.labelTokens.contains(token) },
                                                                      sortBy: [SortDescriptor(\.lastDate, order: .reverse)]))) ?? []
-        let unseen = inbox.filter { pitchBook.verdicts[$0.key] == nil }.prefix(40).map(\.key)
+        let unseen = inbox.filter { pitchBook.verdicts[$0.key] == nil && !hiddenAccounts.contains($0.accountEmail) }
+            .prefix(40).map(\.key)
         guard !unseen.isEmpty else { return }
         let useModel = pitchModelAllowed
         // Holds the model weakly: if it goes away (tests), the sorting stops rather than reading a closed store.

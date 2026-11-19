@@ -121,16 +121,17 @@ struct AccountsSettings: View {
             SyncLimitPicker()
                 .padding(.top, 28)
         }
-        .confirmationDialog("Remove \(pendingRemoval ?? "")?",
-                            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } })) {
-            Button("Remove", role: .destructive) {
-                if let email = pendingRemoval { model.removeAccount(email) }
-                pendingRemoval = nil
+        .overlay {
+            if let email = pendingRemoval {
+                RemoveAccountCard(title: model.accountTitle(email)) {
+                    withAnimation(Motion.flow()) { model.removeAccount(email); pendingRemoval = nil }
+                } cancel: {
+                    withAnimation(Motion.flow()) { pendingRemoval = nil }
+                }
+                .transition(Motion.panel(false, anchor: .center))
             }
-            Button("Cancel", role: .cancel) { pendingRemoval = nil }
-        } message: {
-            Text("Its mail is removed from this Mac. Nothing is deleted from Gmail.")
         }
+        .animation(Motion.flow(), value: pendingRemoval)
     }
 }
 
@@ -278,6 +279,7 @@ struct AccountSettingsRow: View {
                     .font(Theme.font(13))
                     .foregroundStyle(palette.fg)
                     .lineLimit(1)
+                    .opacity(account.isHidden ? Theme.hiddenAccountOpacity : 1)
                 if !account.nickname.isEmpty {
                     Text(account.email)
                         .font(Theme.font(12))
@@ -295,10 +297,20 @@ struct AccountSettingsRow: View {
                         .padding(.leading, 8)
                 }
                 Spacer(minLength: 8)
-                Button("Remove", action: onRemove)
-                    .buttonStyle(QuietTextButtonStyle())
-                    .opacity(hovering ? 1 : 0)
-                    .accessibilityLabel("Remove \(account.email)")
+                // Hide (keeps it signed in, out of sight) and remove, at the card's top right.
+                HStack(spacing: Space.xs) {
+                    Button { withAnimation(Motion.flow()) { model.setHidden(!account.isHidden, for: account.email) } } label: {
+                        ChromeIcon(systemName: account.isHidden ? "eye.slash" : "eye")
+                    }
+                    .buttonStyle(ChromeIconButtonStyle())
+                    .help(account.isHidden ? "Show this account" : "Hide this account (it stays signed in)")
+                    .accessibilityLabel(account.isHidden ? "Show \(account.email)" : "Hide \(account.email)")
+                    Button(action: onRemove) { ChromeIcon(systemName: "trash") }
+                        .buttonStyle(ChromeIconButtonStyle())
+                        .help("Remove this account")
+                        .accessibilityLabel("Remove \(account.email)")
+                }
+                .alignmentGuide(.firstTextBaseline) { $0.height / 2 + SenderAvatar.nameOpticalMiddle }
             }
             VStack(alignment: .leading, spacing: Theme.accountRowSpacing) {
                 PlainTextField(text: account.nickname, color: NSColor(palette.fg), autoFocus: false,
@@ -329,6 +341,8 @@ struct AccountSettingsRow: View {
                 }
             }
             .padding(.leading, Theme.accountContentIndent)
+            .opacity(account.isHidden ? Theme.hiddenAccountOpacity : 1)
+            .allowsHitTesting(!account.isHidden)
         }
         // A faint rounded outline around each account; no fill, no shadow.
         .padding(Theme.settingsGroupPadding)
@@ -614,5 +628,37 @@ struct AccountColorPicker: View {
         }
         // Measured: the first swatch's colour lands on the shared edge (its ring sits in the margin).
         .padding(.leading, -2.5)
+    }
+}
+
+/// "Remove Work email? You can add it again later." Centred over Settings, on the popup surface.
+struct RemoveAccountCard: View {
+    let title: String
+    let confirm: () -> Void
+    let cancel: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text("Remove \(title)?")
+                .font(Theme.bodySerif(size: 17))
+                .foregroundStyle(palette.fg)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("You can add it again later. Its mail leaves this Mac; nothing is deleted from Gmail.")
+                .font(TypeScale.caption)
+                .foregroundStyle(palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: Space.l) {
+                Spacer(minLength: 0)
+                Button("Remove", action: confirm).buttonStyle(QuietTextButtonStyle(tint: palette.alert))
+                Button("Cancel", action: cancel).buttonStyle(QuietTextButtonStyle())
+            }
+            .padding(.top, Space.s)
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, Space.xl)
+        .frame(width: 340, alignment: .leading)
+        .popupSurface(palette)
+        .background(PanelEscapeCatcher(close: cancel))
     }
 }

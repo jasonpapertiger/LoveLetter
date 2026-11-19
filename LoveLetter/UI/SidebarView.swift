@@ -25,7 +25,7 @@ struct SidebarView: View {
                     }
                 }
 
-                ForEach(accounts) { account in
+                ForEach(accounts.filter { !$0.isHidden }) { account in
                     section(id: account.email, title: account.nickname.isEmpty ? account.email : account.nickname,
                             account: account.email, needsReauth: account.needsReauth) {
                         ForEach(Array(LabelCatalog.sorted(labels.filter {
@@ -43,8 +43,11 @@ struct SidebarView: View {
                         }
                     }
                     .contextMenu {
-                        Button("Remove \(account.email)") { model.removeAccount(account.email) }
+                        Button("Hide \(account.nickname.isEmpty ? account.email : account.nickname)") {
+                            withAnimation(Motion.flow(reduceMotion)) { model.setHidden(true, for: account.email) }
+                        }
                     }
+                    .transition(Motion.insertion(reduceMotion))
                 }
             }
             .padding(.horizontal, 10)

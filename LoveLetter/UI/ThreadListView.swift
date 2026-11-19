@@ -53,6 +53,8 @@ struct ThreadListView: View {
 
     /// The cards shown: the mailbox, or search matches (local, plus Gmail's results after Enter).
     private var threads: [MailThread] {
+        let hidden = model.hiddenAccounts
+        let cached = hidden.isEmpty ? self.cached : self.cached.filter { !hidden.contains($0.accountEmail) }
         guard let search else {
             switch labelId {
             case "INBOX" where model.sortsPitches: return cached.filter { !model.isPitch($0.key) }
