@@ -25,6 +25,11 @@ code (`LoveLetter/UI/Theme.swift` and `LoveLetter/UI/DesignSystem/`), so change 
 All colours come from `Palette` (`Theme.swift`), made from the Text size panel's Warmth (0 to 24) and Dark Mode.
 Light interpolates cream to sepia; dark interpolates neutral to warm.
 
+**Warmed newsletters** (designed email on its sheet; "Warm up newsletters", with "See original" per email): a multiply
+tint 80% of the way from white to the light paper's card tone (`htmlWarmStrength`), then sepia 0.14–0.26 and saturation
+0.82–0.72 following Warmth, contrast 0.93, brightness 1.01. The sheet's white lands a touch lighter than the paper:
+#F5F2E8 / #F4F1E3 / #F3EEDD at Warmth 0 / 8 / 24, against paper #F4EEE2 / #F0E7D6 / #E9DABF.
+
 | Stop | Background | Text | Muted | Line |
 |---|---|---|---|---|
 | Light, cream (warmth 0) | `#F4EEE2` | `#2E2922` | `#8C8273` | `#E4DACA` |

@@ -215,13 +215,13 @@ enum Theme {
     }
 
     /// Warming, from the least Warmth to the most.
-    static let htmlWarmSepia = 0.18...0.32
+    static let htmlWarmSepia = 0.14...0.26
     static let htmlWarmSaturation = 0.72...0.82
     static let htmlWarmContrast = 0.93
     static let htmlWarmBrightness = 1.01
 
     /// How far a warmed sheet's white moves toward the (light) paper's card tone: a little lighter than the card.
-    static let htmlWarmStrength = 1.0
+    static let htmlWarmStrength = 0.8
 
     /// The tint a warmed sheet is multiplied by: white becomes it, colours keep their hue. Always from the light
     /// paper (in Dark Mode the sheet stays a dimmed light page), at the reader's Warmth.
