@@ -50,10 +50,11 @@ struct SidebarView: View {
 
     // MARK: Account
 
-    /// Several accounts: a quiet select (a faint rounded outline) showing the chosen one. One account: its name.
+    /// A quiet select (a faint rounded outline) showing the chosen account, always (with one account too, so there's
+    /// a way to add another).
     @ViewBuilder
     private var accountHeader: some View {
-        if visibleAccounts.count > 1 {
+        if !visibleAccounts.isEmpty {
             Button { withAnimation(Motion.flow(reduceMotion)) { pickerOpen.toggle() } } label: {
                 // As sketched: the up/down chevron first, then the account's name.
                 HStack(alignment: .firstTextBaseline, spacing: Space.s) {
@@ -78,12 +79,6 @@ struct SidebarView: View {
             .focusable(false)
             .accessibilityLabel("Account: \(title(model.sidebarScope))")
             .accessibilityHint("Choose which account's mail to show")
-        } else if let only = visibleAccounts.first {
-            HStack(spacing: Space.s) {
-                accountMark(only.email)
-                Text(title(only.email)).font(TypeScale.caption).foregroundStyle(palette.muted).lineLimit(1)
-            }
-            .padding(.horizontal, Space.ms)
         }
     }
 
@@ -118,8 +113,12 @@ struct SidebarView: View {
                 Color.black.opacity(Tone.invisibleHitArea)
                     .onTapGesture { withAnimation(Motion.flow(reduceMotion)) { pickerOpen = false } }
                 VStack(alignment: .leading, spacing: Space.hair) {
-                    pickerRow(nil)
+                    // All accounts only when there's more than one (with one it's the same thing).
+                    if visibleAccounts.count > 1 { pickerRow(nil) }
                     ForEach(visibleAccounts) { pickerRow($0.email) }
+                    Rectangle().fill(palette.outline).frame(height: Line.hairline)
+                        .padding(.vertical, Space.xs)
+                    addAccountRow
                 }
                 .padding(Space.xs)
                 .panelSurface(palette, radius: Radius.panel, fill: palette.bg)
@@ -129,6 +128,26 @@ struct SidebarView: View {
                 .transition(Motion.panel(reduceMotion, anchor: .top))
             }
         }
+    }
+
+    /// "+ Add account": closes the menu and opens Settings on Accounts.
+    private var addAccountRow: some View {
+        Button {
+            withAnimation(Motion.flow(reduceMotion)) { pickerOpen = false; model.openSettings(.accounts) }
+        } label: {
+            HStack(spacing: Space.s) {
+                Image(systemName: "plus")
+                    .font(.system(size: Glyph.small, weight: .medium))
+                    .foregroundStyle(palette.muted)
+                    .frame(width: Dot.small)
+                Text("Add account").font(TypeScale.ui).foregroundStyle(palette.muted)
+                Spacer(minLength: Space.s)
+            }
+            .padding(.horizontal, Space.s)
+            .frame(height: Control.rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PickerRowStyle())
     }
 
     private func pickerRow(_ email: String?) -> some View {

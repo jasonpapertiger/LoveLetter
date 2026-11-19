@@ -156,6 +156,7 @@ popups from the softened backdrop.
 | `SenderAvatar` | rows (24), cards (20), open email (35) | oat with white initials, centred on the name's optical middle |
 | `UnreadDot` | rows and cards | 7pt, account colour, halfway between the card's edge and the avatar's |
 | `AccountColorPicker` | Settings › Accounts | swatches in a fixed box, ring never shifts the row |
+| Account picker | top of the sidebar | a quiet select (hairline outline): up/down chevron, then the account's name; always shown. Its in-app menu lists All accounts (only with two or more), each account with its dot, then a hairline and "+ Add account" (opens Settings › Accounts). One mailbox list below, Inbox / Starred / Sent / Drafts then More |
 | `settingsGroup` | each account in Settings | 16 padding, hairline at 70%, radius 12, no fill |
 | Settings form | each account card | name in the heading serif, address muted beneath; labels in a fixed 104pt column (`Form.labelWidth`), values on one edge, 12pt rows; hide / remove fade in on hover |
 | `FormField` | settings text fields | borderless; placeholder muted; faint underline on hover, the line drawn in on focus |
