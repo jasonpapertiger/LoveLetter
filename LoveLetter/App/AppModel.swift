@@ -1835,17 +1835,36 @@ final class AppModel {
             guard let url = Bundle.main.url(forResource: base, withExtension: ext) else { throw CocoaError(.fileNoSuchFile) }
             return url
         }
-        guard let messageId = attachment.gmailMessageId, let attachmentId = attachment.gmailAttachmentId,
-              let account = cachedThread(threadKey)?.accountEmail else { throw CocoaError(.fileNoSuchFile) }
+        guard let messageId = attachment.gmailMessageId else { throw CocoaError(.fileNoSuchFile) }
         let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Attachments/\(messageId)/\(attachment.gmailAttachmentId?.prefix(24) ?? "0")",
+            .appendingPathComponent("Attachments/\(messageId)/\((attachment.gmailAttachmentId ?? attachment.id).filter { $0.isLetter || $0.isNumber }.prefix(24))",
                                      isDirectory: true)
         let file = folder.appendingPathComponent(attachment.filename.replacingOccurrences(of: "/", with: "-"))
         if FileManager.default.fileExists(atPath: file.path) { return file }
-        let data = try await GmailClient(email: account).attachment(messageId: messageId, attachmentId: attachmentId)
+        let data: Data
+        if let inline = attachment.inlineData, let bytes = Data(base64URLEncoded: inline) {
+            data = bytes   // small parts arrive with the message
+        } else {
+            guard let attachmentId = attachment.gmailAttachmentId, let account = cachedThread(threadKey)?.accountEmail
+            else { throw CocoaError(.fileNoSuchFile) }
+            data = try await GmailClient(email: account).attachment(messageId: messageId, attachmentId: attachmentId)
+        }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try data.write(to: file)
         return file
+    }
+
+    /// Saves a received attachment to Downloads (a new name if one's taken) and says so quietly.
+    func saveAttachmentToDownloads(_ attachment: MessageAttachment, threadKey: String) async {
+        do {
+            let file = try await attachmentFile(attachment, threadKey: threadKey)
+            guard let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return }
+            let destination = AttachmentLayout.availableName(attachment.filename, in: downloads)
+            try FileManager.default.copyItem(at: file, to: destination)
+            showListNote("Saved \(destination.lastPathComponent) to Downloads")
+        } catch {
+            report("Couldn\u{2019}t save \(attachment.filename)", error)
+        }
     }
 
     /// Each account gets an Archive mailbox in the sidebar (a local entry; Gmail has no Archive label).

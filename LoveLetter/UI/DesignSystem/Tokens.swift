@@ -33,6 +33,8 @@ enum Radius {
     static let panel: CGFloat = Theme.panelRadius
     /// A card inside a card (an open message's surface, its collapsed line).
     static let cardInner: CGFloat = Theme.cardRadius - Space.xxs
+    /// Pictures in an email (inline images, attached photos).
+    static let image: CGFloat = 8
     /// Miniatures (the Settings layout preview's cards).
     static let thumb: CGFloat = 3
     /// Keycaps in the shortcuts list.

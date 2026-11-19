@@ -32,12 +32,18 @@ extension GmailMessage {
     var attachments: [MessageAttachment] {
         var found: [MessageAttachment] = []
         func walk(_ part: GmailMessagePart) {
-            if let name = part.filename, !name.isEmpty, let body = part.body,
-               body.attachmentId != nil || body.data != nil {
+            let contentId = part.headers?.first { $0.name.caseInsensitiveCompare("Content-ID") == .orderedSame }?.value
+                .trimmingCharacters(in: CharacterSet(charactersIn: "<> "))
+            let isImage = part.mimeType?.lowercased().hasPrefix("image/") ?? false
+            // Named parts, and pictures placed by Content-ID even without a name.
+            let name = (part.filename ?? "").isEmpty ? (isImage && contentId != nil ? "image" : "") : part.filename ?? ""
+            if !name.isEmpty, let body = part.body, body.attachmentId != nil || body.data != nil {
                 found.append(MessageAttachment(id: "\(id)-\(part.partId ?? name)", filename: name,
                                                mimeType: part.mimeType ?? "application/octet-stream",
                                                size: body.size ?? 0, gmailMessageId: id,
-                                               gmailAttachmentId: body.attachmentId))
+                                               gmailAttachmentId: body.attachmentId,
+                                               contentId: contentId?.isEmpty == false ? contentId : nil,
+                                               inlineData: body.attachmentId == nil ? body.data : nil))
             }
             part.parts?.forEach(walk)
         }

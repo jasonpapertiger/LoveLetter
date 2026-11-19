@@ -213,4 +213,54 @@ struct MessageAttachment: Identifiable, Hashable, Sendable {
     var gmailAttachmentId: String? = nil
     /// Demo only: a file in Resources/Samples.
     var bundledName: String? = nil
+    /// The part's Content-ID (without <>): HTML shows it with src="cid:…".
+    var contentId: String? = nil
+    /// Small parts come with their bytes (base64url) instead of an attachment id.
+    var inlineData: String? = nil
+
+    var isImage: Bool {
+        mimeType.lowercased().hasPrefix("image/")
+            || ["jpg", "jpeg", "png", "gif", "heic", "webp"].contains((filename as NSString).pathExtension.lowercased())
+    }
+}
+
+/// Where a message's attachments go: pictures the HTML already places (by cid) aren't repeated; other pictures
+/// show in the body at reading width; everything else is a chip at the end.
+enum AttachmentLayout {
+    static func referencedIds(in html: String?) -> Set<String> {
+        guard let html else { return [] }
+        var ids = Set<String>()
+        let pattern = try? NSRegularExpression(pattern: "cid:([^\"'\\s>)]+)", options: .caseInsensitive)
+        for match in pattern?.matches(in: html, range: NSRange(html.startIndex..., in: html)) ?? [] {
+            if let range = Range(match.range(at: 1), in: html) {
+                ids.insert(String(html[range]).removingPercentEncoding?.lowercased() ?? String(html[range]).lowercased())
+            }
+        }
+        return ids
+    }
+
+    static func split(_ attachments: [MessageAttachment], html: String?) -> (images: [MessageAttachment], files: [MessageAttachment]) {
+        let placed = referencedIds(in: html)
+        let unplaced = attachments.filter { !placed.contains(($0.contentId ?? "").lowercased()) || $0.contentId == nil }
+        return (unplaced.filter(\.isImage), unplaced.filter { !$0.isImage })
+    }
+
+    /// cid: references point at the app's own scheme, which serves the attachment (fetched on demand, cached).
+    static let scheme = "ll-cid"
+    static func rewritingContentIds(_ html: String) -> String {
+        html.replacingOccurrences(of: "([\"'(=])\\s*cid:", with: "$1\(scheme):", options: [.regularExpression, .caseInsensitive])
+    }
+
+    /// "Report.pdf", "Report 2.pdf"…: a name not yet taken in the folder.
+    static func availableName(_ name: String, in folder: URL, exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> URL {
+        let clean = name.replacingOccurrences(of: "/", with: "-")
+        var candidate = folder.appendingPathComponent(clean)
+        let base = (clean as NSString).deletingPathExtension, ext = (clean as NSString).pathExtension
+        var n = 2
+        while exists(candidate) {
+            candidate = folder.appendingPathComponent(ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)")
+            n += 1
+        }
+        return candidate
+    }
 }

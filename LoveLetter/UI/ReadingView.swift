@@ -353,7 +353,7 @@ struct MessageView: View {
                     .padding(.top, Theme.readingParagraphSpacing(bodySize))
             } else if let html = message.bodyHTML {
                 HTMLMessageView(html: html, bodySize: bodySize, bulk: message.unsubscribe != nil,
-                                senderDomain: senderDomain, state: htmlState)
+                                senderDomain: senderDomain, attachments: message.attachments, state: htmlState)
                     .onAppear {
                         guard !htmlStateReady else { return }
                         htmlStateReady = true
@@ -363,8 +363,14 @@ struct MessageView: View {
                 SelectableText(text: Theme.readingBodyText(message.paragraphs, size: bodySize, palette: palette),
                                highlight: palette.highlight)
             }
-            if !message.attachments.isEmpty {
-                ReceivedAttachments(attachments: message.attachments)
+            // Pictures the email doesn't already place show in the body; other files are chips at the end.
+            let laidOut = AttachmentLayout.split(message.attachments, html: message.bodyHTML)
+            if !laidOut.images.isEmpty {
+                InlineImages(images: laidOut.images)
+                    .padding(.top, Theme.readingParagraphSpacing(bodySize))
+            }
+            if !laidOut.files.isEmpty {
+                ReceivedAttachments(attachments: laidOut.files)
                     .padding(.top, Theme.readingParagraphSpacing(bodySize))
             }
             if message.bodyHTML == nil, let quoted = message.quotedHistory {
@@ -880,16 +886,47 @@ struct ReceivedAttachments: View {
     }
 
     private func save(_ attachment: MessageAttachment) {
-        Task {
-            do {
-                let file = try await model.attachmentFile(attachment, threadKey: threadKey)
-                let panel = NSSavePanel()
-                panel.nameFieldStringValue = attachment.filename
-                guard panel.runModal() == .OK, let destination = panel.url else { return }
-                if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
-                try FileManager.default.copyItem(at: file, to: destination)
-            } catch {
-                model.lastError = "Couldn't save \(attachment.filename): \(error.localizedDescription)"
+        Task { await model.saveAttachmentToDownloads(attachment, threadKey: threadKey) }
+    }
+}
+
+/// Attached pictures in the body, at reading width with soft corners (dimmed a little in Dark Mode, like an email's
+/// sheet). Each is fetched when shown and kept on this Mac; a click opens Quick Look.
+struct InlineImages: View {
+    let images: [MessageAttachment]
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var loaded: [String: (url: URL, image: NSImage)] = [:]
+    @State private var previewURL: URL?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            ForEach(images) { attachment in
+                if let item = loaded[attachment.id] {
+                    Image(nsImage: item.image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        // Never larger than its own pixels; at most the reading width.
+                        .frame(maxWidth: min(item.image.size.width, Theme.readingColumnWidth), alignment: .leading)
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.image, style: .continuous))
+                        .brightness(palette.colorScheme == .dark ? Theme.htmlSheetDarkBrightness - 1 : 0)
+                        .onTapGesture { previewURL = item.url }
+                        .help(attachment.filename)
+                        .accessibilityLabel(attachment.filename)
+                        .accessibilityAddTraits(.isImage)
+                        .transition(.opacity)
+                }
+            }
+        }
+        .animation(Motion.gentle(reduceMotion), value: loaded.count)
+        .quickLookPreview($previewURL)
+        .task(id: images.map(\.id)) {
+            let key = model.openThread?.key ?? ""
+            for attachment in images where loaded[attachment.id] == nil {
+                guard let url = try? await model.attachmentFile(attachment, threadKey: key),
+                      let image = NSImage(contentsOf: url) else { continue }
+                loaded[attachment.id] = (url, image)
             }
         }
     }
@@ -931,6 +968,7 @@ struct ReceivedAttachmentChip: View {
             .help("Quick Look")
             Spacer(minLength: 0)
             Button("Save", action: save)
+                .help("Save to Downloads")
                 .buttonStyle(QuietTextButtonStyle())
                 .font(TypeScale.small)
                 .opacity(hovering ? 1 : 0)

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import WebKit
 
 /// One HTML message's viewing choices, shared by its header (Load images, Reader view) and its body.
@@ -35,6 +36,8 @@ struct HTMLMessageView: View {
     var bulk = false
     /// The sender's domain, for "Always load images from …".
     var senderDomain: String?
+    /// The message's attachments: pictures the HTML places by cid: come from here.
+    var attachments: [MessageAttachment] = []
     let state: HTMLMessageState
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
@@ -51,7 +54,12 @@ struct HTMLMessageView: View {
         let reader = Self.isReader(html, bulk: bulk, state: state)
         // Reader view shows what's new; the signature and earlier replies fold away behind "…".
         let split = reader ? HTMLSanitizer.split(prepared.html) : nil
-        let source = split?.main ?? prepared.html
+        let source = AttachmentLayout.rewritingContentIds(split?.main ?? prepared.html)
+        let resolve: (String) async -> URL? = { [attachments, model] cid in
+            guard let attachment = attachments.first(where: { ($0.contentId ?? "").caseInsensitiveCompare(cid) == .orderedSame })
+            else { return nil }
+            return try? await model.attachmentFile(attachment, threadKey: model.openThread?.key ?? "")
+        }
         let warm = !reader && model.warmsNewsletters && !state.showsOriginalColors
         let variables = Theme.htmlVariables(palette: palette, size: bodySize, warmth: warm ? model.reader.warmth : nil)
         let littleText = reader && (state.readerTextLength ?? .max) < Theme.readerMinimumText
@@ -77,7 +85,7 @@ struct HTMLMessageView: View {
                 .transition(.opacity)
             }
             HTMLWebView(source: source, reader: reader, imagesAllowed: state.loadImages, variables: variables,
-                        height: $height) { imageShare, textLength in
+                        attachmentFile: resolve, height: $height) { imageShare, textLength in
                 state.imageShare = imageShare
                 state.readerTextLength = reader ? textLength : nil
             }
@@ -103,8 +111,9 @@ struct HTMLMessageView: View {
             if let folded = split?.folded, !littleText {
                 FoldPill(expanded: state.foldOpen) { withAnimation(Motion.reveal(reduceMotion)) { state.foldOpen.toggle() } }
                 if state.foldOpen {
-                    HTMLWebView(source: "<div id=\"ll-folded\">\(folded)</div>", reader: true, imagesAllowed: state.loadImages,
-                                variables: variables, foldedOpen: true, height: $foldedHeight)
+                    HTMLWebView(source: "<div id=\"ll-folded\">\(AttachmentLayout.rewritingContentIds(folded))</div>", reader: true,
+                                imagesAllowed: state.loadImages, variables: variables, foldedOpen: true,
+                                attachmentFile: resolve, height: $foldedHeight)
                         .frame(height: max(foldedHeight, 1))
                         .opacity(foldedHeight > 0 ? 1 : 0)
                         .animation(Motion.gentle(reduceMotion), value: foldedHeight)
@@ -184,11 +193,39 @@ struct HTMLWebView: NSViewRepresentable {
     let variables: [String: String]
     /// Reader view: whether the folded part (#ll-folded) shows; toggled without reloading.
     var foldedOpen = false
+    /// Pictures the email places with cid: (served by the app, fetched on demand and cached).
+    var attachmentFile: ((String) async -> URL?)? = nil
     @Binding var height: CGFloat
     /// After layout: the share of the page that is blocked images, and the visible text length.
     var onAnalysis: ((Double, Int) -> Void)? = nil
 
+    /// Serves ll-cid:<content id> from the message's attachments (the email's own placed pictures).
+    final class AttachmentScheme: NSObject, WKURLSchemeHandler {
+        var resolve: ((String) async -> URL?)?
+        private var stopped: Set<ObjectIdentifier> = []
+
+        func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+            let id = (task.request.url?.absoluteString ?? "").dropFirst(AttachmentLayout.scheme.count + 1)
+            let cid = String(id).removingPercentEncoding ?? String(id)
+            let key = ObjectIdentifier(task)
+            Task { @MainActor in
+                let file = await self.resolve?(cid)
+                guard !self.stopped.contains(key) else { self.stopped.remove(key); return }
+                guard let file, let data = try? Data(contentsOf: file), let url = task.request.url else {
+                    task.didFailWithError(URLError(.fileDoesNotExist)); return
+                }
+                let type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+                task.didReceive(URLResponse(url: url, mimeType: type, expectedContentLength: data.count, textEncodingName: nil))
+                task.didReceive(data)
+                task.didFinish()
+            }
+        }
+
+        func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) { stopped.insert(ObjectIdentifier(task)) }
+    }
+
     final class Coordinator: NSObject, WKNavigationDelegate {
+        let attachments = AttachmentScheme()
         var onAnalysis: ((Double, Int) -> Void)?
         /// What's loaded: the document identity (source, mode, images), not the whole string.
         var loaded: (source: Int, reader: Bool, images: Bool)?
@@ -309,6 +346,7 @@ struct HTMLWebView: NSViewRepresentable {
         Self.made += 1
         #endif
         let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(context.coordinator.attachments, forURLScheme: AttachmentLayout.scheme)
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         configuration.websiteDataStore = Self.dataStore
         configuration.suppressesIncrementalRendering = true
@@ -322,6 +360,7 @@ struct HTMLWebView: NSViewRepresentable {
 
     func updateNSView(_ view: WKWebView, context: Context) {
         let coordinator = context.coordinator
+        coordinator.attachments.resolve = attachmentFile
         coordinator.height = $height
         coordinator.onAnalysis = onAnalysis
         let identity = (source: source.hashValue, reader: reader, images: imagesAllowed)

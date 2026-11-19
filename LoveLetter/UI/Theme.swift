@@ -274,7 +274,8 @@ enum Theme {
             #ll-folded { display: \(foldedOpen ? "block" : "none"); margin-top: var(--ll-para); color: var(--ll-muted) !important; }
             #ll-folded blockquote { margin: 0 0 0 0.9em !important; padding-left: 0.9em !important;
                 border-left: 1px solid var(--ll-line) !important; }
-            img { max-width: 100% !important; height: auto !important; border-radius: 8px; }
+            img { max-width: 100% !important; height: auto !important; border-radius: \(Int(Radius.image))px;
+                  filter: brightness(var(--ll-dim)); }
             img[width="1"], img[height="1"] { display: none !important; }
             table { width: auto !important; border: 0 !important; border-collapse: collapse !important; font-size: 0.92em !important;
                     margin-left: auto !important; margin-right: auto !important; }
