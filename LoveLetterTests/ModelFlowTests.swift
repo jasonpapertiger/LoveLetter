@@ -815,7 +815,8 @@ final class ModelFlowTests: XCTestCase {
         let allAccounts = false
         do {
             model.select(.account(email: thread.accountEmail, labelId: "INBOX"))
-            let card = ThreadRow(thread: thread, isSelected: false, swipe: SwipeController(), flat: false) {}
+            // Selected, so the row's (soft) fill shows where its edge is: at rest rows have none.
+            let card = ThreadRow(thread: thread, isSelected: true, swipe: SwipeController(), flat: false) {}
                 .frame(width: 360)
                 .padding(40)
                 .background(Color.white)

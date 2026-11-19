@@ -78,11 +78,13 @@ struct ThreadListView: View {
         // List layout: flat rows with faint rules between them; side by side: cards.
         let flat = model.layout == .list
         let firstKey = threads.first?.key
+        // Each row's previous one (the rule between them fades when either is hovered or selected).
+        let previousKey = Dictionary(uniqueKeysWithValues: zip(threads.dropFirst().map(\.key), threads.map(\.key)))
         // List layout: quiet date groups (Yesterday, Earlier this week, August…) before each group's first row.
         let headings = flat ? DateGroups.headings(threads, key: \.key, date: \.lastDate) : [:]
         ScrollViewReader { proxy in
         ScrollView {
-            LazyVStack(spacing: flat ? 0 : Theme.cardGap) {
+            LazyVStack(spacing: flat ? 0 : Theme.ruledRowGap) {
                 ForEach(threads, id: \.key) { thread in
                     if let heading = headings[thread.key] {
                         DateGroupHeading(text: heading, first: thread.key == firstKey)
@@ -100,6 +102,10 @@ struct ThreadListView: View {
                     .overlay(alignment: .top) {
                         if flat, thread.key != firstKey, headings[thread.key] == nil {
                             MessageRule().padding(.horizontal, Theme.flatRowInset)
+                        } else if !flat, let previous = previousKey[thread.key] {
+                            RowRule(above: previous, below: thread.key)
+                                .padding(.horizontal, Theme.cardContentInset)
+                                .offset(y: -Theme.ruledRowGap / 2)
                         }
                     }
                     .transition(swipe.transition(for: thread.key, reduceMotion: reduceMotion))
@@ -576,7 +582,7 @@ struct ThreadRow: View {
             .padding(.horizontal, Theme.cardContentInset)
             .padding(.vertical, Space.m)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .cardSurface(isSelected: isSelected, isHovered: lit, restingFill: palette.card.opacity(Theme.cardRestOpacity),
+            .cardSurface(isSelected: isSelected, isHovered: lit, restingFill: .clear,
                          cornerRadius: Theme.cardRadius, palette: palette)
             .animation(Motion.hover, value: hovering)
             .animation(Motion.gentle(reduceMotion), value: isSelected)
@@ -1023,6 +1029,22 @@ struct UnreadDot: View {
             .accessibilityHidden(!unread)
             .accessibilityLabel("New")
             .allowsHitTesting(false)
+    }
+}
+
+/// The hairline between two rows in the cards layout; it fades while either row is hovered or selected, so a
+/// row's soft fill never sits between two lines.
+struct RowRule: View {
+    let above: String
+    let below: String
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let lit = [model.litListKey, model.selectedThreadKey]
+        let hidden = lit.contains(above) || lit.contains(below)
+        MessageRule()
+            .opacity(hidden ? 0 : 1)
+            .animation(Motion.hover, value: hidden)
     }
 }
 

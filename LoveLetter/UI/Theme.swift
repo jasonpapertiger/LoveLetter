@@ -712,6 +712,8 @@ enum Theme {
     /// A draft's words read a little quieter than sent mail.
     static let draftBodyOpacity: Double = 0.72
     static let cardGap: CGFloat = 12
+    /// Cards layout without cards: rows a little apart, a hairline centred in the gap (even space above and below).
+    static let ruledRowGap: CGFloat = Space.s
     /// Swipe a card past this fraction of its width (or flick it) to archive / delete.
     /// Paper grain: strength 0...10 to layer opacity. Light multiplies a warm brown at ~1% per step; dark soft-lights
     /// a warm tone a little stronger, since grain reads less on dark paper.

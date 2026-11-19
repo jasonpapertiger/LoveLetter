@@ -1141,9 +1141,12 @@ final class AppModel {
 
     /// The list row under the pointer (not observed: only read when a key is pressed).
     @ObservationIgnored private(set) var hoveredListKey: String?
+    /// The row under the pointer, observed (only the rules between rows read it: they fade beside it).
+    private(set) var litListKey: String?
 
     func reportListHover(_ key: String, _ inside: Bool) {
         if inside { hoveredListKey = key } else if hoveredListKey == key { hoveredListKey = nil }
+        if litListKey != hoveredListKey { litListKey = hoveredListKey }
         if inside { prefetch(key) }
     }
 
