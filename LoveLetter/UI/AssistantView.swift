@@ -20,12 +20,21 @@ struct AssistantView: View {
         VStack(spacing: Space.none) {
         // The reading pane's chrome ("Aa"), with the question field on its line.
         ReadingChrome()
-            .overlay(alignment: .trailing) { askField }
         ScrollView {
             VStack(spacing: Space.none) {
                 AssistantTitle(text: "Assistant", size: bodySize * Theme.assistantTitleScale)
                 Rectangle().fill(palette.line).frame(width: Theme.assistantRuleWidth, height: Line.hairline)
                     .padding(.top, Space.m)
+                askField
+                    .padding(.top, Theme.assistantAskTop)
+                if let note = model.assistantNote {
+                    Text(note)
+                        .font(TypeScale.caption)
+                        .foregroundStyle(palette.muted)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, Space.s)
+                        .transition(.opacity)
+                }
                 if model.assistantQuestion.isEmpty {
                     planner(page)
                 } else {
@@ -107,21 +116,15 @@ struct AssistantView: View {
 
     // MARK: Asking
 
+    /// The question field: wide, rounded, on the paper (a step lighter on hover), no shadow. ⌘F focuses it;
+    /// Return asks; Esc clears and goes back to the planner.
     private var askField: some View {
-        HStack(spacing: Space.s) {
-            Image(systemName: "magnifyingglass").font(.system(size: Glyph.small)).foregroundStyle(palette.muted)
-            TextField("", text: $question, prompt: Text("Ask about your mail").foregroundStyle(palette.muted))
-                .textFieldStyle(.plain)
-                .font(TypeScale.ui)
-                .focused($asking)
-                .onSubmit { withAnimation(Motion.flow(reduceMotion)) { model.askAssistant(question) } }
-                .onExitCommand {
-                    withAnimation(Motion.flow(reduceMotion)) { question = ""; model.clearAssistantQuestion() }
-                    asking = false
-                }
+        AskField(question: $question, focus: $asking, size: bodySize) {
+            withAnimation(Motion.flow(reduceMotion)) { model.askAssistant(question) }
+        } clear: {
+            withAnimation(Motion.flow(reduceMotion)) { question = ""; model.clearAssistantQuestion() }
+            asking = false
         }
-        .frame(width: Theme.assistantAskWidth)
-        .padding(.trailing, Theme.chromeTrailingInset + Theme.chromeIconBox + Space.m)
     }
 
     @ViewBuilder
@@ -160,6 +163,45 @@ struct AssistantView: View {
                 }
             }
         }
+    }
+}
+
+struct AskField: View {
+    @Binding var question: String
+    var focus: FocusState<Bool>.Binding
+    let size: Double
+    let ask: () -> Void
+    let clear: () -> Void
+    @Environment(\.palette) private var palette
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: Space.m) {
+            Image(systemName: "magnifyingglass").font(.system(size: Glyph.regular)).foregroundStyle(palette.muted)
+            TextField("", text: $question, prompt: Text("Ask about your mail").font(Theme.bodySerif(size: size)).foregroundStyle(palette.muted))
+                .textFieldStyle(.plain)
+                .font(Theme.bodySerif(size: size))
+                .foregroundStyle(palette.fg)
+                .focused(focus)
+                .onSubmit(ask)
+                .onExitCommand(perform: clear)
+            if !question.isEmpty {
+                Button(action: clear) { Image(systemName: "xmark").font(.system(size: Glyph.small, weight: .semibold)) }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(palette.muted)
+                    .help("Clear (Esc)")
+                    .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, Space.l)
+        .frame(height: Theme.assistantAskHeight)
+        .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+            .fill(hovering || focus.wrappedValue ? palette.cardHover : palette.card))
+        .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .onTapGesture { focus.wrappedValue = true }
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .animation(Motion.gentle(), value: question.isEmpty)
     }
 }
 

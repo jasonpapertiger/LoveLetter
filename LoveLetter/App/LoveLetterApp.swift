@@ -28,6 +28,7 @@ struct LoveLetterApp: App {
         AppDelegate.model = model
         #if DEBUG
         model.runThreadProbeIfRequested()
+        model.runClaudeProbeIfRequested()
         #endif
         #if PERF
         PerfProbe.runIfRequested(container: container, model: model)

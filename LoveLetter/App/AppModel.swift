@@ -100,6 +100,21 @@ final class AppModel {
     var assistantResults: [Assistant.Thread] = []
     var assistantAsking = false
     @ObservationIgnored var assistantModel: any AssistantModel = AppleAssistantModel()
+    /// Tests, demo and stress runs never start the real `claude` (a stand-in says it isn't there).
+    @ObservationIgnored var claudeAssistant = ClaudeAssistant(runner: LaunchMode.current.inMemory ? NoClaude() as any ClaudeRunning : ClaudeRunner())
+    /// Which AI does the Assistant's work (Settings › Privacy). Claude unless changed.
+    enum AssistantEngine: String, CaseIterable { case apple, claude }
+    private(set) var assistantEngine = LaunchMode.current.inMemory ? AssistantEngine.claude
+        : AssistantEngine(rawValue: AppDefaults.store.string(forKey: "AssistantEngine") ?? "") ?? .claude
+    /// Shown quietly on the page when Claude was chosen but couldn't be used (Apple stood in).
+    var assistantNote: String?
+
+    func setAssistantEngine(_ engine: AssistantEngine) {
+        assistantEngine = engine
+        if !LaunchMode.current.inMemory { AppDefaults.store.set(engine.rawValue, forKey: "AssistantEngine") }
+        assistantDigests = [:]   // never the other engine's wording, even for a moment
+        if isAssistantOpen { loadAssistant() }
+    }
     @ObservationIgnored var assistantCache = AssistantCache.shared
     @ObservationIgnored var assistantTask: Task<Void, Never>?
     @ObservationIgnored var assistantAskTask: Task<Void, Never>?

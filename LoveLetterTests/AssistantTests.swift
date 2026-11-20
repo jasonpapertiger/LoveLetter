@@ -125,6 +125,7 @@ final class AssistantFlowTests: XCTestCase {
         let fake = FakeAssistantModel()
         model.assistantModel = fake
         model.assistantCache = AssistantCache(directory: nil)
+        model.setAssistantEngine(.apple)
         model.openAssistant()
         XCTAssertTrue(model.isAssistantOpen)
         XCTAssertFalse(model.assistantThreads.isEmpty, "demo Inbox mail from the last two weeks")
@@ -150,6 +151,99 @@ final class AssistantFlowTests: XCTestCase {
         XCTAssertEqual(model.selection?.labelId, "INBOX")
         XCTAssertEqual(model.selectedThreadKey, key)
         // Selecting mailboxes started refreshes: let them finish while the store is still here.
+        try await Task.sleep(for: .milliseconds(300))
+        withExtendedLifetime(container) {}
+    }
+}
+
+/// Claude's part, with a stand-in runner (nothing is sent anywhere).
+final class StubClaude: ClaudeRunning, @unchecked Sendable {
+    private let lock = NSLock()
+    private var prompts: [String] = []
+    var calls: [String] { lock.withLock { prompts } }
+    var available = true
+
+    func run(prompt: String, system: String, schema: String?) async -> ClaudeResult {
+        lock.withLock { prompts.append(prompt) }
+        guard available else { return .unavailable("Not signed in") }
+        if schema == nil { return .ok("Antonella moved the launch to Friday.") }
+        // Every thread id in the prompt, with an action phrase.
+        let ids = prompt.components(separatedBy: "(id ").dropFirst().compactMap { $0.components(separatedBy: ")").first }
+        let threads = ids.map { #"{"id":"\#($0)","phrase":"Ana — confirm the new date","kind":"needsReply","items":[]}"# }
+        return .ok(#"{"threads":["# + threads.joined(separator: ",") + "]}")
+    }
+}
+
+final class ClaudeAssistantTests: XCTestCase {
+    func testRunsWithNoToolsNoServersAndNothingSaved() {
+        let arguments = ClaudeRunner.arguments(system: "S", schema: "{}")
+        XCTAssertEqual(arguments.first, "-p")
+        XCTAssertTrue(arguments.contains("--no-session-persistence"))
+        XCTAssertTrue(arguments.contains("--strict-mcp-config"))
+        let tools = try? XCTUnwrap(arguments.firstIndex(of: "--tools"))
+        XCTAssertEqual(tools.map { arguments[$0 + 1] }, "", "every tool off")
+        XCTAssertEqual(arguments[arguments.firstIndex(of: "--mcp-config")! + 1], #"{"mcpServers":{}}"#)
+        XCTAssertFalse(arguments.contains { $0.contains("dangerously") })
+    }
+
+    func testReadsClaudesOutput() {
+        XCTAssertEqual(ClaudeRunner.answer(fromOutput: Data(#"{"is_error":false,"result":"x","structured_output":{"a":1}}"#.utf8)), .ok(#"{"a":1}"#))
+        XCTAssertEqual(ClaudeRunner.answer(fromOutput: Data(#"{"is_error":false,"result":"Hello"}"#.utf8)), .ok("Hello"))
+        if case .unavailable = ClaudeRunner.answer(fromOutput: Data(#"{"is_error":true,"result":"Failed to authenticate"}"#.utf8)) {} else {
+            XCTFail("an error is unavailable")
+        }
+        if case .unavailable = ClaudeRunner.answer(fromOutput: Data("not json".utf8)) {} else { XCTFail() }
+    }
+
+    func testThreadTextNewestFirstAndCapped() {
+        let older = ThreadMessage(id: "1", from: "Ana", to: "me", date: Date(timeIntervalSince1970: 1_000), bodyText: "First note.")
+        let newer = ThreadMessage(id: "2", from: "Ana", to: "me", date: Date(timeIntervalSince1970: 2_000),
+                                  bodyText: Array(repeating: "word", count: 30).joined(separator: " "))
+        let text = ClaudeAssistant.text(of: [older, newer], limit: 20)
+        XCTAssertTrue(text.hasPrefix("From: Ana"), "the newest message first")
+        XCTAssertFalse(text.contains("First note."), "past the word limit, earlier messages are left out")
+        XCTAssertTrue(text.contains("…"))
+    }
+
+    /// In the app: Claude works in batches; when it can't be reached, Apple stands in with a quiet note and the
+    /// setting stays; each engine keeps its own cache.
+    @MainActor
+    func testClaudeBatchesAndFallsBack() async throws {
+        let container = try ModelContainer(for: MailAccount.self, MailLabel.self, MailThread.self, ReplyDraft.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let model = AppModel(container: container)
+        defer { model.stopBackgroundWork() }
+        let stub = StubClaude()
+        model.claudeAssistant = ClaudeAssistant(runner: stub)
+        model.assistantModel = FakeAssistantModel()
+        model.assistantCache = AssistantCache(directory: nil)
+        XCTAssertEqual(model.assistantEngine, .claude, "Claude unless changed")
+        model.openAssistant()
+        for _ in 0..<150 where model.assistantWorking || model.assistantDigests.count < model.assistantThreads.count {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let count = model.assistantThreads.count
+        XCTAssertEqual(stub.calls.count, (count + ClaudeAssistant.batchSize - 1) / ClaudeAssistant.batchSize, "a few calls, not one per email")
+        XCTAssertTrue(model.assistantDigests.values.allSatisfy { $0.phrase == "Ana — confirm the new date" })
+        XCTAssertNil(model.assistantNote)
+        XCTAssertTrue(stub.calls.first?.contains("From:") ?? false, "each thread's text is sent")
+
+        // Apple: its own cache, so nothing of Claude's wording shows; switching back is instant.
+        model.setAssistantEngine(.apple)
+        for _ in 0..<150 where model.assistantWorking || model.assistantDigests.count < count { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(model.assistantDigests.values.allSatisfy { $0.phrase.hasSuffix("— summary") })
+        let callsBefore = stub.calls.count
+        model.setAssistantEngine(.claude)
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(stub.calls.count, callsBefore, "Claude's work was kept")
+
+        // Claude unavailable: Apple stands in for new work, with a note; the setting stays Claude.
+        stub.available = false
+        model.askAssistant("Mara dinner")
+        for _ in 0..<100 where model.assistantAsking { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNotNil(model.assistantNote)
+        XCTAssertEqual(model.assistantEngine, .claude)
+        XCTAssertNotNil(model.assistantAnswer, "Apple answered instead")
         try await Task.sleep(for: .milliseconds(300))
         withExtendedLifetime(container) {}
     }

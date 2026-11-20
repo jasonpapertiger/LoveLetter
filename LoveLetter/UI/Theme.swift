@@ -56,8 +56,9 @@ enum Theme {
     static let assistantTopMargin: CGFloat = 72
     static let assistantSectionTop: CGFloat = 48
     static let assistantChapterTop: CGFloat = Space.xxl
-    /// The question field, on the chrome's line beside "Aa".
-    static let assistantAskWidth: CGFloat = 220
+    /// The question field under the title: as wide as the text, a comfortable height.
+    static let assistantAskHeight: CGFloat = 48
+    static let assistantAskTop: CGFloat = Space.xxl
     /// A little hyphenation keeps justified lines even.
     static let assistantHyphenation: Float = 0.3
     /// Leader dots: size, spacing, the gap before the number, and the least run worth drawing.

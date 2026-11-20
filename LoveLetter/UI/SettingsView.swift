@@ -632,6 +632,31 @@ struct PrivacySettings: View {
                 .foregroundStyle(palette.muted)
                 .padding(.top, Space.xs)
                 .padding(.bottom, Space.l)
+            Text("Assistant AI").font(TypeScale.uiMedium).foregroundStyle(palette.fg)
+                .padding(.bottom, Space.s)
+            HStack(spacing: Space.sm) {
+                ForEach([AppModel.AssistantEngine.apple, .claude], id: \.self) { engine in
+                    let selected = model.assistantEngine == engine
+                    Button(engine == .apple ? "Apple (on device)" : "Claude") {
+                        withAnimation(Motion.gentle(reduceMotion)) { model.setAssistantEngine(engine) }
+                    }
+                    .buttonStyle(.plain)
+                    .font(TypeScale.ui)
+                    .foregroundStyle(selected ? palette.fg : palette.muted)
+                    .padding(.horizontal, Space.ms)
+                    .frame(height: Control.height)
+                    .background(Capsule().fill(selected ? palette.cardSelected : .clear))
+                    .contentShape(Capsule())
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            Text(model.assistantEngine == .apple ? "Runs privately on this Mac."
+                 : "Sends each email\u{2019}s text to Claude using your subscription.")
+                .font(TypeScale.caption)
+                .foregroundStyle(palette.muted)
+                .padding(.top, Space.xs)
+                .padding(.bottom, Space.l)
+                .contentTransition(.opacity)
             QuietCheck(title: "Suggest people from Contacts on this Mac", isOn: model.suggestsMacContacts) {
                 withAnimation(Motion.gentle(reduceMotion)) { model.setSuggestsMacContacts(!model.suggestsMacContacts) }
             }

@@ -39,30 +39,82 @@ extension AppModel {
         return list.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.first { $0 != "me" && !$0.isEmpty } ?? ""
     }
 
-    /// Loads the page: cached digests at once, then the rest worked out one by one off the main thread.
+    /// Each engine keeps its own work (switching doesn't mix wording; switching back is instant).
+    static func assistantCacheKey(_ account: String, _ engine: AssistantEngine) -> String { account + "|" + engine.rawValue }
+
+    /// Loads the page: cached digests at once, then the rest worked out off the main thread and filled in as they
+    /// arrive. With Claude: each thread's full text, in batches; if Claude can't be used, Apple stands in (with a
+    /// quiet note) and the setting stays as it is.
     func loadAssistant(now: Date = Date()) {
         guard let account = sidebarScope else { return }
         let threads = assistantSourceThreads(account: account, now: now)
         assistantThreads = threads
         assistantTask?.cancel()
-        let model = assistantModel, cache = assistantCache
+        let engine = assistantEngine, cache = assistantCache
         assistantTask = Task {
-            let known = await cache.digests(for: threads, account: account)
+            var known = await cache.digests(for: threads, account: Self.assistantCacheKey(account, engine))
             guard !Task.isCancelled else { return }
             assistantDigests = known
-            let missing = threads.filter { known[$0.key] == nil }
+            assistantNote = nil
+            var missing = threads.filter { known[$0.key] == nil }
             guard !missing.isEmpty else { return }
             assistantWorking = true
             defer { assistantWorking = false }
-            for thread in missing {
-                guard !Task.isCancelled else { return }
-                let digest = await Task.detached(priority: .utility) {
-                    await model.digest(thread, now: now) ?? Assistant.fallbackDigest(thread, now: now)
-                }.value
-                guard !Task.isCancelled else { return }
-                assistantDigests[thread.key] = digest
-                await cache.save(digest, for: thread, account: account)
+            if engine == .claude {
+                missing = await digestWithClaude(missing, account: account, now: now)
+                guard !Task.isCancelled, !missing.isEmpty else { return }
+                // Claude couldn't do the rest: Apple stands in for those (kept under Apple's own cache).
+                let apple = await cache.digests(for: missing, account: Self.assistantCacheKey(account, .apple))
+                for (key, digest) in apple { assistantDigests[key] = digest }
+                known = apple
+                missing = missing.filter { known[$0.key] == nil }
             }
+            await digestWithApple(missing, account: account, now: now)
+        }
+    }
+
+    /// Threads Claude works out, a batch at a time; returns the ones it couldn't do.
+    private func digestWithClaude(_ threads: [Assistant.Thread], account: String, now: Date) async -> [Assistant.Thread] {
+        var remaining = threads
+        let claude = claudeAssistant, cache = assistantCache
+        while !remaining.isEmpty, !Task.isCancelled {
+            let batch = Array(remaining.prefix(ClaudeAssistant.batchSize))
+            var inputs: [(thread: Assistant.Thread, text: String)] = []
+            for thread in batch {
+                let messages = await loadThread(thread.key, quiet: true)
+                inputs.append((thread, messages.isEmpty ? thread.snippet : ClaudeAssistant.text(of: messages)))
+            }
+            let result = await Task.detached(priority: .utility) { await claude.digests(inputs, now: now) }.value
+            guard !Task.isCancelled else { return remaining }
+            switch result {
+            case .success(let digests):
+                for thread in batch {
+                    guard let digest = digests[thread.key] else { continue }
+                    assistantDigests[thread.key] = digest
+                    await cache.save(digest, for: thread, account: Self.assistantCacheKey(account, .claude))
+                }
+                // Any thread Claude left out is worked out by Apple below.
+                let skipped = batch.filter { digests[$0.key] == nil }
+                remaining = Array(remaining.dropFirst(batch.count))
+                if !skipped.isEmpty { return skipped + remaining }
+            case .failure(let unavailable):
+                assistantNote = "Claude isn\u{2019}t available (\(unavailable.reason.lowercasedFirst)). Using Apple on this Mac for now."
+                return remaining
+            }
+        }
+        return remaining
+    }
+
+    private func digestWithApple(_ threads: [Assistant.Thread], account: String, now: Date) async {
+        let model = assistantModel, cache = assistantCache
+        for thread in threads {
+            guard !Task.isCancelled else { return }
+            let digest = await Task.detached(priority: .utility) {
+                await model.digest(thread, now: now) ?? Assistant.fallbackDigest(thread, now: now)
+            }.value
+            guard !Task.isCancelled else { return }
+            assistantDigests[thread.key] = digest
+            await cache.save(digest, for: thread, account: Self.assistantCacheKey(account, .apple))
         }
     }
 
@@ -93,14 +145,31 @@ extension AppModel {
         let results = Assistant.search(trimmed, in: threads)
         assistantResults = results
         assistantAnswer = nil
-        guard assistantModel.isAvailable, !results.isEmpty else { return }
-        let model = assistantModel
+        guard !results.isEmpty else { return }
+        let model = assistantModel, claude = claudeAssistant, engine = assistantEngine
         assistantAsking = true
         assistantAskTask = Task {
+            defer { assistantAsking = false }
+            if engine == .claude {
+                var inputs: [(thread: Assistant.Thread, text: String)] = []
+                for thread in results.prefix(6) {
+                    let messages = await loadThread(thread.key, quiet: true)
+                    inputs.append((thread, messages.isEmpty ? thread.snippet : ClaudeAssistant.text(of: messages)))
+                }
+                let result = await Task.detached(priority: .userInitiated) { await claude.answer(trimmed, from: inputs, now: Date()) }.value
+                guard !Task.isCancelled else { return }
+                switch result {
+                case .success(let answer):
+                    assistantAnswer = answer
+                    return
+                case .failure(let unavailable):
+                    assistantNote = "Claude isn\u{2019}t available (\(unavailable.reason.lowercasedFirst)). Using Apple on this Mac for now."
+                }
+            }
+            guard model.isAvailable else { return }
             let answer = await Task.detached(priority: .userInitiated) { await model.answer(trimmed, from: results, now: Date()) }.value
             guard !Task.isCancelled else { return }
             assistantAnswer = answer
-            assistantAsking = false
         }
     }
 
@@ -111,4 +180,29 @@ extension AppModel {
         assistantResults = []
         assistantAsking = false
     }
+}
+
+#if DEBUG
+import OSLog
+extension AppModel {
+    /// `-ClaudeProbe YES`: runs Claude once with a fixed prompt (no mail) and logs whether it worked.
+    func runClaudeProbeIfRequested() {
+        guard UserDefaults.standard.bool(forKey: "ClaudeProbe") else { return }
+        Task {
+            let log = Logger(subsystem: "com.papertiger.loveletter", category: "Perf")
+            log.notice("claude probe: located \(ClaudeRunner.locate() ?? "nothing", privacy: .public)")
+            let start = Date()
+            let result = await ClaudeRunner().run(prompt: "Reply with the single word OK.", system: "Reply briefly.", schema: nil)
+            switch result {
+            case .ok(let text): log.notice("claude probe: ok in \(Int(Date().timeIntervalSince(start)))s: \(String(text.prefix(40)), privacy: .public)")
+            case .unavailable(let why): log.notice("claude probe: unavailable after \(Int(Date().timeIntervalSince(start)))s: \(why, privacy: .public)")
+            }
+        }
+    }
+}
+#endif
+
+extension String {
+    /// "Claude took too long" → "claude took too long" (for a note mid-sentence).
+    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
 }
