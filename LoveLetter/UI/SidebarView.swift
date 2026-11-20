@@ -227,6 +227,8 @@ struct SidebarView: View {
                 #if DEBUG
                 .modifier(LayoutProbe.FrameLogger(name: "sidebar-row-\(index)"))
                 #endif
+                // The Assistant a little apart from the mailboxes (the same gap as above More).
+                .padding(.bottom, item.id == LabelCatalog.assistant ? Space.sm : Space.none)
         }
         if !rest.isEmpty {
             MoreToggle(open: open) { withAnimation(Motion.reveal(reduceMotion)) { model.toggleSidebarMore() } }
@@ -255,8 +257,6 @@ struct SidebarView: View {
                           glyph: assistant ? "sparkles" : nil) {
             withAnimation(Motion.flow(reduceMotion)) { model.select(item.mailbox) }
         }
-        // A little apart from the mailboxes (the same gap as above More).
-        .padding(.bottom, assistant ? Space.sm : Space.none)
     }
 
     /// Inbox: unread, less the pitches sorted out of it. Pitches: its unread. Others: none.
