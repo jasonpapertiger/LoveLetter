@@ -250,9 +250,13 @@ struct SidebarView: View {
     }
 
     private func row(_ item: MailboxItem) -> some View {
-        SidebarRow(title: item.title, count: item.count, isSelected: isSelected(item)) {
+        let assistant = item.id == LabelCatalog.assistant
+        return SidebarRow(title: item.title, count: item.count, isSelected: isSelected(item),
+                          glyph: assistant ? "sparkles" : nil) {
             withAnimation(Motion.flow(reduceMotion)) { model.select(item.mailbox) }
         }
+        // A little apart from the mailboxes (the same gap as above More).
+        .padding(.bottom, assistant ? Space.sm : Space.none)
     }
 
     /// Inbox: unread, less the pitches sorted out of it. Pitches: its unread. Others: none.
@@ -271,6 +275,8 @@ struct SidebarRow: View {
     let title: String
     let count: Int
     let isSelected: Bool
+    /// A small glyph hanging just left of the title, in the row's own padding (the title stays on the labels' edge).
+    var glyph: String? = nil
     let action: () -> Void
     @State private var hovering = false
 
@@ -281,6 +287,16 @@ struct SidebarRow: View {
                     .font(Theme.body)
                     .foregroundStyle(isSelected ? palette.fg : palette.fgSoft)
                     .lineLimit(1)
+                    .overlay(alignment: .leading) {
+                        if let glyph {
+                            Image(systemName: glyph)
+                                .font(.system(size: Glyph.tiny, weight: .semibold))
+                                .foregroundStyle(palette.muted)
+                                .frame(width: Theme.sidebarGlyphWidth)
+                                .offset(x: -(Theme.sidebarGlyphWidth + Theme.sidebarGlyphGap))
+                                .accessibilityHidden(true)
+                        }
+                    }
                 Spacer()
                 if count > 0 {
                     Text("\(count)")

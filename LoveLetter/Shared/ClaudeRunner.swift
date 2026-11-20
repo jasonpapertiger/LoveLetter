@@ -75,9 +75,27 @@ struct ClaudeRunner: ClaudeRunning {
         return .unavailable("Claude gave no answer")
     }
 
+    /// The running claude, so cancelling the work stops it.
+    private final class Running: @unchecked Sendable {
+        private let lock = NSLock()
+        private var process: Process?
+        private var cancelled = false
+        func set(_ process: Process) -> Bool { lock.withLock { self.process = process; return !cancelled } }
+        func cancel() { lock.withLock { cancelled = true; process?.terminate() } }
+    }
+
     func run(prompt: String, system: String, schema: String?) async -> ClaudeResult {
         guard let path = Self.locate() else { return .unavailable("Claude Code isn\u{2019}t installed on this Mac") }
-        return await withCheckedContinuation { continuation in
+        let running = Running()
+        return await withTaskCancellationHandler {
+            await launch(path: path, prompt: prompt, system: system, schema: schema, running: running)
+        } onCancel: {
+            running.cancel()
+        }
+    }
+
+    private func launch(path: String, prompt: String, system: String, schema: String?, running: Running) async -> ClaudeResult {
+        await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 // An empty folder of its own: nothing for it to read or change.
                 let folder = FileManager.default.temporaryDirectory.appendingPathComponent("LoveLetterClaude-\(UUID().uuidString)")
@@ -97,6 +115,11 @@ struct ClaudeRunner: ClaudeRunning {
                 process.standardError = errors
                 do { try process.run() } catch {
                     continuation.resume(returning: .unavailable("Claude couldn\u{2019}t start"))
+                    return
+                }
+                guard running.set(process) else {
+                    process.terminate()
+                    continuation.resume(returning: .unavailable("cancelled"))
                     return
                 }
                 input.fileHandleForWriting.write(Data(prompt.utf8))
@@ -128,8 +151,9 @@ struct ClaudeRunner: ClaudeRunning {
 struct ClaudeAssistant: Sendable {
     let runner: any ClaudeRunning
 
-    /// Threads per call (a few calls rather than one per email).
+    /// Threads per call (a few calls rather than one per email); the first call takes fewer, to show something sooner.
     static let batchSize = 8
+    static let firstBatchSize = 4
     /// Each thread's text is capped at about this many words.
     static let wordLimit = 4000
 

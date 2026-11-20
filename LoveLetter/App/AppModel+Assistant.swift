@@ -48,9 +48,17 @@ extension AppModel {
     func loadAssistant(now: Date = Date()) {
         guard let account = sidebarScope else { return }
         let threads = assistantSourceThreads(account: account, now: now)
+        let engine = assistantEngine, cache = assistantCache
+        // Already working on this account with this engine (a sync, or reopening the page): let it finish rather
+        // than start over; the next load picks up anything new.
+        let job = Self.assistantCacheKey(account, engine)
+        if assistantWorking, assistantJob == job {
+            assistantThreads = threads
+            return
+        }
+        assistantJob = job
         assistantThreads = threads
         assistantTask?.cancel()
-        let engine = assistantEngine, cache = assistantCache
         assistantTask = Task {
             var known = await cache.digests(for: threads, account: Self.assistantCacheKey(account, engine))
             guard !Task.isCancelled else { return }
@@ -59,7 +67,8 @@ extension AppModel {
             var missing = threads.filter { known[$0.key] == nil }
             guard !missing.isEmpty else { return }
             assistantWorking = true
-            defer { assistantWorking = false }
+            assistantProgress = (0, missing.count)
+            defer { assistantWorking = false; assistantProgress = nil }
             if engine == .claude {
                 missing = await digestWithClaude(missing, account: account, now: now)
                 guard !Task.isCancelled, !missing.isEmpty else { return }
@@ -77,14 +86,17 @@ extension AppModel {
     private func digestWithClaude(_ threads: [Assistant.Thread], account: String, now: Date) async -> [Assistant.Thread] {
         var remaining = threads
         let claude = claudeAssistant, cache = assistantCache
+        var first = true
         while !remaining.isEmpty, !Task.isCancelled {
-            let batch = Array(remaining.prefix(ClaudeAssistant.batchSize))
+            // A smaller first batch, so the page starts filling in sooner.
+            let batch = Array(remaining.prefix(first ? ClaudeAssistant.firstBatchSize : ClaudeAssistant.batchSize))
+            first = false
             var inputs: [(thread: Assistant.Thread, text: String)] = []
             for thread in batch {
                 let messages = await loadThread(thread.key, quiet: true)
                 inputs.append((thread, messages.isEmpty ? thread.snippet : ClaudeAssistant.text(of: messages)))
             }
-            let result = await Task.detached(priority: .utility) { await claude.digests(inputs, now: now) }.value
+            let result = await claude.digests(inputs, now: now)
             guard !Task.isCancelled else { return remaining }
             switch result {
             case .success(let digests):
@@ -93,6 +105,7 @@ extension AppModel {
                     assistantDigests[thread.key] = digest
                     await cache.save(digest, for: thread, account: Self.assistantCacheKey(account, .claude))
                 }
+                if let progress = assistantProgress { assistantProgress = (progress.done + batch.count, progress.total) }
                 // Any thread Claude left out is worked out by Apple below.
                 let skipped = batch.filter { digests[$0.key] == nil }
                 remaining = Array(remaining.dropFirst(batch.count))
@@ -114,6 +127,7 @@ extension AppModel {
             }.value
             guard !Task.isCancelled else { return }
             assistantDigests[thread.key] = digest
+            if let progress = assistantProgress { assistantProgress = (min(progress.done + 1, progress.total), progress.total) }
             await cache.save(digest, for: thread, account: Self.assistantCacheKey(account, .apple))
         }
     }

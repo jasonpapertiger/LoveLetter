@@ -117,6 +117,10 @@ final class AppModel {
     }
     @ObservationIgnored var assistantCache = AssistantCache.shared
     @ObservationIgnored var assistantTask: Task<Void, Never>?
+    /// Quiet progress while the page fills in: emails read so far, and how many there are to read.
+    var assistantProgress: (done: Int, total: Int)?
+    /// What the running load is for (account and engine).
+    @ObservationIgnored var assistantJob: String?
     @ObservationIgnored var assistantAskTask: Task<Void, Never>?
 
     // Recipient suggestions (see AppModel+People).

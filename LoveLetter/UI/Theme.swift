@@ -660,6 +660,9 @@ enum Theme {
     /// The subject's gap before the top-right actions, and how far the actions hang past the column's edge (the
     /// trash's ink sits on the edge, its box beyond it).
     static let subjectTriageGap: CGFloat = 12
+    /// A sidebar row's hanging glyph (the Assistant's sparkle) sits this far left of its title.
+    static let sidebarGlyphGap: CGFloat = Space.xxs
+    static let sidebarGlyphWidth: CGFloat = Glyph.tiny
     static let triageOverhang: CGFloat = (chromeIconBox - chromeTrashInkWidth) / 2
     /// Icon rows in the reading column start this far left, so the first glyph sits on the text edge.
     static let iconRowLeadingInset: CGFloat = -7

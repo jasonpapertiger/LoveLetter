@@ -64,8 +64,16 @@ struct AssistantView: View {
     @ViewBuilder
     private func planner(_ page: Assistant.Page) -> some View {
         section("Today")
+        if let progress = model.assistantProgress, progress.total > 0, !(page.today.isEmpty && page.todayItems.isEmpty) {
+            Text("Reading \(progress.done) of \(progress.total)…")
+                .font(TypeScale.caption)
+                .foregroundStyle(palette.muted)
+                .padding(.top, Space.s)
+                .contentTransition(.numericText())
+                .transition(.opacity)
+        }
         if page.today.isEmpty && page.todayItems.isEmpty {
-            Text(model.assistantWorking ? "Reading today’s mail…" : "Nothing waiting today.")
+            Text(model.assistantProgress.map { "Reading \($0.done) of \($0.total)…" } ?? "Nothing waiting today.")
                 .font(Theme.bodySerif(size: bodySize))
                 .foregroundStyle(palette.muted)
                 .padding(.top, Space.m)

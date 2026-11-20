@@ -223,7 +223,9 @@ final class ClaudeAssistantTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         let count = model.assistantThreads.count
-        XCTAssertEqual(stub.calls.count, (count + ClaudeAssistant.batchSize - 1) / ClaudeAssistant.batchSize, "a few calls, not one per email")
+        let rest = max(0, count - ClaudeAssistant.firstBatchSize)
+        XCTAssertEqual(stub.calls.count, 1 + (rest + ClaudeAssistant.batchSize - 1) / ClaudeAssistant.batchSize,
+                       "a few calls, not one per email (a smaller first one)")
         XCTAssertTrue(model.assistantDigests.values.allSatisfy { $0.phrase == "Ana — confirm the new date" })
         XCTAssertNil(model.assistantNote)
         XCTAssertTrue(stub.calls.first?.contains("From:") ?? false, "each thread's text is sent")
