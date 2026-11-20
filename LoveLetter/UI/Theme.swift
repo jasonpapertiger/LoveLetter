@@ -43,6 +43,42 @@ enum Theme {
     static let displayTrackingLarge: (size: Double, amount: Double) = (40, -0.012)
 
     /// The tracking (in points) for serif type at this size.
+    // MARK: The Assistant (a contents page)
+
+    /// Spaced small caps: letter spacing as a share of the size.
+    static let smallCapsTracking: Double = 0.16
+    /// ASSISTANT, the section headings (TODAY, TOMORROW, UPCOMING) and the chapter lead-ins, against the body size.
+    static let assistantTitleScale: Double = 1.25
+    static let assistantSectionScale: Double = 1.0
+    static let assistantChapterScale: Double = 0.78
+    /// The short rule under ASSISTANT.
+    static let assistantRuleWidth: CGFloat = 48
+    static let assistantTopMargin: CGFloat = 72
+    static let assistantSectionTop: CGFloat = 48
+    static let assistantChapterTop: CGFloat = Space.xxl
+    /// The question field, on the chrome's line beside "Aa".
+    static let assistantAskWidth: CGFloat = 220
+    /// A little hyphenation keeps justified lines even.
+    static let assistantHyphenation: Float = 0.3
+    /// Leader dots: size, spacing, the gap before the number, and the least run worth drawing.
+    static let leaderDotSize: CGFloat = 1.5
+    static let leaderDotSpacing: CGFloat = 6
+    static let leaderGap: CGFloat = Space.s
+    static let leaderMinWidth: CGFloat = 24
+
+    /// The reading serif with its small capitals (capitals set as small caps), for contents headings.
+    static func smallCapsSerif(size: Double) -> Font {
+        guard let base = BodySerif.nsFont(size: size, weight: BodySerif.headingWeight) else {
+            return .system(size: size, design: .serif).smallCaps()
+        }
+        let features: [[NSFontDescriptor.FeatureKey: Int]] = [
+            [.typeIdentifier: kUpperCaseType, .selectorIdentifier: kUpperCaseSmallCapsSelector],
+            [.typeIdentifier: kLowerCaseType, .selectorIdentifier: kLowerCaseSmallCapsSelector],
+        ]
+        let descriptor = base.fontDescriptor.addingAttributes([.featureSettings: features])
+        return Font(NSFont(descriptor: descriptor, size: size) ?? base)
+    }
+
     static func displayTracking(_ size: Double) -> CGFloat {
         let (s1, a1) = displayTrackingHeading, (s2, a2) = displayTrackingLarge
         let amount: Double

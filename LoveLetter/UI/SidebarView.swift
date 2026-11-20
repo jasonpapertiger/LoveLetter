@@ -200,7 +200,10 @@ struct SidebarView: View {
     /// The chosen account's mailboxes (or all accounts'), in Gmail's order.
     private var items: [MailboxItem] {
         if let scope = model.sidebarScope {
-            return LabelCatalog.sorted(labels.filter { $0.accountEmail == scope && $0.labelId != LabelCatalog.pitches }).map {
+            // The Assistant first, above Inbox.
+            let assistant = MailboxItem(id: LabelCatalog.assistant, title: "Assistant",
+                                        mailbox: .account(email: scope, labelId: LabelCatalog.assistant), count: 0)
+            return [assistant] + LabelCatalog.sorted(labels.filter { $0.accountEmail == scope && $0.labelId != LabelCatalog.pitches }).map {
                 MailboxItem(id: $0.labelId, title: $0.name, mailbox: .account(email: scope, labelId: $0.labelId),
                             count: count($0.labelId, account: scope))
             }
@@ -213,7 +216,7 @@ struct SidebarView: View {
 
     /// Inbox, Starred, Sent and Drafts always show; the rest wait under "More" (remembered). The open mailbox stays
     /// in view even when More is closed.
-    static let alwaysShown: Set<String> = ["INBOX", "STARRED", "SENT", "DRAFT"]
+    static let alwaysShown: Set<String> = [LabelCatalog.assistant, "INBOX", "STARRED", "SENT", "DRAFT"]
 
     @ViewBuilder
     private func mailboxRows(_ items: [MailboxItem]) -> some View {

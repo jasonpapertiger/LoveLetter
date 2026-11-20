@@ -86,6 +86,17 @@ A 4pt rhythm with 2pt half-steps for tight optical spacing:
 Larger layout measures are named in `Theme` and `PaneLayout`: reading column 620 wide, reading margins that grow
 with the window, list widths 280 to 360, sidebar 210, rows 8 apart in the side-by-side list, List row 48 high, toast 30 high.
 
+## The Assistant (a contents page)
+
+The Assistant (sidebar, above Inbox) is one centred page in the reading serif, set like an old book's contents:
+ASSISTANT in spaced small caps (`smallCapsTracking` 0.16 of the size; Source Serif 4's own small caps) over a short
+hairline rule (`assistantRuleWidth` 48); TODAY, TOMORROW and UPCOMING as centred spaced-caps headings
+(`assistantSectionScale`); kinds of mail as smaller muted lead-ins (`assistantChapterScale`). Each kind is one
+justified paragraph of short phrases joined by em dashes, ending in dotted leaders to its count; dated items are
+contents lines with leaders to their time or date. Leaders: 1.5pt dots every 6pt (`leaderDotSize`,
+`leaderDotSpacing`), flush right so they line up down the page, at least 24pt long (`leaderMinWidth`). A phrase
+opens its email; on hover it gets a quiet muted underline.
+
 ## Sizes, tones and widths
 
 - `Dot.small` 6 (n/p focus mark, sidebar account mark, a collapsed message's unread mark), `Dot.mark` 7 (new-mail

@@ -27,6 +27,8 @@ enum LabelCatalog {
     static let archive = "ARCHIVE"
     /// LoveLetter's own: cold pitches sorted out of the Inbox on this Mac (Gmail never sees it).
     static let pitches = "PITCHES"
+    /// LoveLetter's own: the Assistant page (a day planner drawn from the Inbox).
+    static let assistant = "ASSISTANT"
     static let archiveQuery = "-in:inbox -in:trash -in:spam -in:drafts"
 
     /// What to ask Gmail for to fill a mailbox: a label, a search, or nothing (Scheduled is our own send-later
@@ -40,7 +42,7 @@ enum LabelCatalog {
         switch labelId {
         case "SCHEDULED": nil
         case archive: .query(archiveQuery)
-        case pitches: .label("INBOX")
+        case pitches, assistant: .label("INBOX")
         default: .label(labelId)
         }
     }

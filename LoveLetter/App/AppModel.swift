@@ -82,11 +82,27 @@ final class AppModel {
     var isConfigured: Bool { OAuthConfig.isConfigured }
 
     private let context: ModelContext
+    /// The store, for the Assistant's extension (in its own file).
+    var modelContextForAssistant: ModelContext { context }
     /// Syncing (internal so tests can give it a fake Gmail).
     let sync: SyncEngine
     private var signInTask: Task<Void, Never>?
     private var autoRefreshTask: Task<Void, Never>?
     private var threadLoadTask: Task<Void, Never>?
+
+    // The Assistant page (see AppModel+Assistant).
+    var assistantThreads: [Assistant.Thread] = []
+    var assistantDigests: [String: Assistant.Digest] = [:]
+    /// Working out digests (the page fills in as they come).
+    var assistantWorking = false
+    var assistantQuestion = ""
+    var assistantAnswer: String?
+    var assistantResults: [Assistant.Thread] = []
+    var assistantAsking = false
+    @ObservationIgnored var assistantModel: any AssistantModel = AppleAssistantModel()
+    @ObservationIgnored var assistantCache = AssistantCache.shared
+    @ObservationIgnored var assistantTask: Task<Void, Never>?
+    @ObservationIgnored var assistantAskTask: Task<Void, Never>?
 
     // Recipient suggestions (see AppModel+People).
     /// Everyone in the people book, per account; matched as you type.
@@ -300,6 +316,7 @@ final class AppModel {
         }
         if context.hasChanges { try? context.save() }
         sortPitches()
+        if isAssistantOpen { loadAssistant() }
         if !LaunchMode.current.inMemory { Task { await refreshGoogleContactsIfDue() } }
     }
 
@@ -339,6 +356,7 @@ final class AppModel {
         if !(tabs.contains(selection?.labelId ?? "") && tabs.contains(mailbox?.labelId ?? "")) { tabDirection = 0 }
         selection = mailbox
         closeThread()
+        if isAssistantOpen { clearAssistantQuestion(); loadAssistant() }
         Task { await refresh() }
     }
 
@@ -400,7 +418,8 @@ final class AppModel {
         guard let scope = sidebarScope else { return select(.unified(labelId: labelId)) }
         let key = MailLabel.key(scope, labelId)
         let exists = ((try? context.fetchCount(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == key }))) ?? 0) > 0
-        select(.account(email: scope, labelId: exists || labelId == LabelCatalog.pitches ? labelId : "INBOX"))
+        let local = [LabelCatalog.pitches, LabelCatalog.assistant].contains(labelId)
+        select(.account(email: scope, labelId: exists || local ? labelId : "INBOX"))
     }
 
     /// Keeps the open mailbox inside the sidebar's scope (an account hidden or added, or only one left).
@@ -2132,6 +2151,8 @@ final class AppModel {
         draftSaveTask?.cancel(); draftSaveTask = nil
         replyDraftTask?.cancel(); replyDraftTask = nil
         prefetchTask?.cancel(); prefetchTask = nil
+        assistantTask?.cancel(); assistantTask = nil
+        assistantAskTask?.cancel(); assistantAskTask = nil
     }
 
     /// Inbox or Pitches is open, and Pitches is on: the list's top shows the two as tabs.

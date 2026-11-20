@@ -37,7 +37,12 @@ struct MailView: View {
             .modifier(LayoutProbe.FrameLogger(name: "sidebar"))
             #endif
 
-            if model.layout == .list {
+            if model.isAssistantOpen {
+                // The Assistant is one centred page across the list and reading areas.
+                AssistantView()
+                    .environment(\.readingMargin, PaneLayout.margin(forArea: windowWidth - (collapsed ? 0 : PaneLayout.sidebarSpace)))
+                    .transition(.opacity)
+            } else if model.layout == .list {
                 stackedArea
                     .environment(\.readingMargin, PaneLayout.margin(forArea: windowWidth - (collapsed ? 0 : PaneLayout.sidebarSpace)))
             } else {
