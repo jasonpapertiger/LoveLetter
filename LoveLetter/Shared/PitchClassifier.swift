@@ -41,8 +41,33 @@ enum PitchClassifier {
     static func preFilter(_ input: Input) -> Verdict? {
         if input.forced { return Verdict(isPitch: true, confidence: 1, source: .rules) }
         if input.isBulk || input.isKnownSender { return Verdict(isPitch: false, confidence: 1, source: .rules) }
+        if isServiceMail(input) { return Verdict(isPitch: false, confidence: 1, source: .rules) }
         return nil
     }
+
+    /// Service mail that only looks like outreach: invitations and notifications from platforms and automated senders
+    /// ("Erin invited you to join their Workspace in Webflow").
+    static func isServiceMail(_ input: Input) -> Bool {
+        let address = input.senderAddress.lowercased()
+        let domain = address.split(separator: "@").last.map(String.init) ?? ""
+        // (Not hello@ / info@ / team@: cold outreach often comes from those.)
+        if PeopleRanking.isAutomated(address) || ["invite", "invites", "invitations", "invitation", "notify", "accounts"]
+            .contains(address.split(separator: "@").first.map(String.init) ?? "") {
+            return true
+        }
+        if platformDomains.contains(where: { domain == $0 || domain.hasSuffix("." + $0) }) { return true }
+        let subject = input.subject.lowercased()
+        return ["invited you", "has invited you", "invitation to", "join their", "join my", "shared a", "shared with you",
+                "verify your", "confirm your", "your account", "sign in to", "security alert", "password"]
+            .contains { subject.contains($0) }
+    }
+
+    /// Platforms whose own mail (invites, mentions, account notices) isn't cold outreach.
+    static let platformDomains = ["webflow.com", "slack.com", "google.com", "figma.com", "notion.so", "github.com",
+                                  "linkedin.com", "zoom.us", "calendly.com", "dropbox.com", "atlassian.com", "atlassian.net",
+                                  "asana.com", "apple.com", "microsoft.com", "docusign.net", "hubspot.com", "trello.com",
+                                  "miro.com", "loom.com", "airtable.com", "monday.com", "clickup.com", "canva.com",
+                                  "vercel.com", "stripe.com", "shopify.com", "squarespace.com", "wix.com", "framer.com"]
 
     static func classify(_ input: Input, useModel: Bool = true) async -> Verdict {
         if let ruled = preFilter(input) { return ruled }

@@ -620,6 +620,10 @@ enum Theme {
     static let stackedListRecede: CGFloat = 0.985
     /// Archive + trash on the subject line, and a little air before them.
     static let subjectTriageReserve: CGFloat = 3 * chromeIconBox + 12
+    /// The subject's gap before the top-right actions, and how far the actions hang past the column's edge (the
+    /// trash's ink sits on the edge, its box beyond it).
+    static let subjectTriageGap: CGFloat = 12
+    static let triageOverhang: CGFloat = (chromeIconBox - chromeTrashInkWidth) / 2
     /// Icon rows in the reading column start this far left, so the first glyph sits on the text edge.
     static let iconRowLeadingInset: CGFloat = -7
     // In-window panels

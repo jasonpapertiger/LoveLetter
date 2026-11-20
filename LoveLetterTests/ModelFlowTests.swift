@@ -556,6 +556,14 @@ final class ModelFlowTests: XCTestCase {
                          "A new sign-in to your account was detected on a Mac. If this was you, you don't need to do anything.")),
             (false, mail("Theo Park", "theo@printshop.example", "Print shop on Friday",
                          "Are we still on for the print shop visit on Friday? They close at four.")),
+            // Platform invites and notices read a little like outreach; they aren't pitches.
+            (false, mail("Webflow", "no-reply@webflow.com", "Robin Example invited you to join their Workspace in Webflow",
+                         "Robin Example has invited you to join their Workspace as a guest. Accept the invite to start collaborating on sites, grow your team.")),
+            (false, mail("Figma", "invitations@figma.com", "Sam shared a file with you",
+                         "Sam shared 'Homepage v3' with you. Open in Figma to see the latest and join the conversation. Book a call with your team.")),
+            // Outreach from a hello@ address still counts.
+            (true, mail("Growth Studio", "hello@growthstudio.example", "Partnership idea",
+                        "Hi Jason, we help agencies grow with white-label SEO and lead generation. Would you be open to a quick call?")),
         ]
     }()
 
@@ -1040,6 +1048,31 @@ final class ModelFlowTests: XCTestCase {
         XCTAssertFalse(isFill(card.maxX - 1, card.minY + 1), "and is rounded there, not cut off")
         XCTAssertTrue(isFill(card.minX + 1, mid))
         XCTAssertFalse(isFill(card.minX + 1, card.minY + 1))
+    }
+
+    /// A long subject on a pitch wraps before the whole action group ("…", star, archive, trash), with the gap.
+    func testLongSubjectWrapsBeforeTheActions() throws {
+        model.layout = .sideBySide
+        let thread = try XCTUnwrap(self.thread(key("demo-25")))
+        thread.subject = "Join Davis Furniture (Marketing) as a guest for the spring catalogue planning session next week"
+        model.chooseSidebarAccount(thread.accountEmail)
+        model.setPitch(thread.key, true)
+        model.showThread(thread.key)
+        LayoutProbe.frames = [:]
+        let host = NSHostingView(rootView: MailView().environment(model).modelContainer(container))
+        host.frame = NSRect(x: 0, y: 0, width: 1200, height: 760)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.titlebarAppearsTransparent = true
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.orderOut(nil); window.contentView = nil }
+        for _ in 0..<10 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        let subject = try XCTUnwrap(LayoutProbe.frames["subject"])
+        let actions = try XCTUnwrap(LayoutProbe.frames["triage"])
+        XCTAssertGreaterThan(actions.width, 3 * Theme.chromeIconBox, "four actions, measured")
+        XCTAssertLessThanOrEqual(subject.maxX, actions.minX - Theme.subjectTriageGap + 0.5,
+                                 "subject \(subject), actions \(actions)")
     }
 
     func testColumnsShareTheirFirstLines() throws {

@@ -76,6 +76,8 @@ struct ReadingColumn: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The top-right actions' measured width: the subject wraps before them.
+    @State private var triageWidth: CGFloat = 0
 
     /// Centre of the subject's first line, from its top: where the line's icons centre.
     private var subjectFirstLineOffset: CGFloat {
@@ -93,13 +95,20 @@ struct ReadingColumn: View {
             #if DEBUG
             .modifier(LayoutProbe.FrameLogger(name: "subject"))
             #endif
-            // Room for archive and trash, which sit on the subject's first line at the column's right edge.
-            .padding(.trailing, showsTriage ? Theme.subjectTriageReserve : 0)
+            // Room for the actions ("…", star, archive, trash) on the subject's first line at the column's right edge:
+            // their measured width (less how far they hang past the edge), plus the usual gap.
+            .padding(.trailing, showsTriage
+                     ? max(Theme.subjectTriageReserve, triageWidth - Theme.triageOverhang + Theme.subjectTriageGap) : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .topTrailing) {
                 if showsTriage {
                     ThreadTriageButtons()
-                        .offset(x: (Theme.chromeIconBox - Theme.chromeTrashInkWidth) / 2, y: subjectFirstLineOffset)
+                        .fixedSize()
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { triageWidth = $0 }
+                        #if DEBUG
+                        .modifier(LayoutProbe.FrameLogger(name: "triage"))
+                        #endif
+                        .offset(x: Theme.triageOverhang, y: subjectFirstLineOffset)
                         .transition(.opacity)
                 }
             }
@@ -562,17 +571,25 @@ struct ThreadTriageButtons: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var menuOpen = false
 
     var body: some View {
         HStack(spacing: Theme.chromeIconSpacing) {
-            if let key = model.openThread?.key, model.isPitch(key) {
-                Button("Not a pitch") { withAnimation(Motion.flow(reduceMotion)) { model.setPitch(key, false) } }
-                    .buttonStyle(QuietTextButtonStyle(emphasized: true))
-                    .help("Back to the Inbox, and trust this sender (\u{21E7}P)")
-                    .padding(.trailing, Space.sm)
-                    .transition(.opacity)
-            }
             if let key = model.openThread?.key {
+                // "…": the less common actions (Pitches, spam), in the app's own menu.
+                QuietIconButton(systemName: "ellipsis", label: "More") {
+                    withAnimation(Motion.flow(reduceMotion)) { menuOpen.toggle() }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if menuOpen {
+                        ThreadMoreMenu(threadKey: key) { withAnimation(Motion.flow(reduceMotion)) { menuOpen = false } }
+                            .fixedSize()
+                            .alignmentGuide(.top) { $0[.top] - Theme.chromeIconBox - Space.xs }
+                            .alignmentGuide(.trailing) { $0[.trailing] - Theme.chromeIconBox }
+                            .transition(Motion.panel(reduceMotion, anchor: .topTrailing))
+                    }
+                }
+                .zIndex(1)
                 let starred = model.isStarred(key)
                 Button { withAnimation(Motion.gentle(reduceMotion)) { model.toggleStar(key) } } label: {
                     ChromeIcon(systemName: starred ? "star.fill" : "star")
@@ -594,7 +611,73 @@ struct ThreadTriageButtons: View {
                 model.requestTriageOfOpenThread(.delete)
             }
         }
+        .onChange(of: model.openThread?.key) { menuOpen = false }
     }
+}
+
+/// The "…" menu on an open email: Not a pitch / Move to Pitches, and Mark as spam. In the popup style, each item
+/// with its shortcut; Esc or a click elsewhere closes it.
+struct ThreadMoreMenu: View {
+    let threadKey: String
+    let close: () -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let pitch = model.isPitch(threadKey)
+        VStack(alignment: .leading, spacing: Space.hair) {
+            if model.sortsPitches {
+                item(pitch ? "Not a pitch" : "Move to Pitches", shortcut: "\u{21E7}P") {
+                    withAnimation(Motion.flow(reduceMotion)) { model.setPitch(threadKey, !pitch) }
+                }
+            }
+            item("Mark as spam", shortcut: "\u{2318}!") { model.openSpamMenu(for: threadKey) }
+        }
+        .padding(Space.xs)
+        .popupSurface(palette)
+        .background(PanelEscapeCatcher(close: close))
+        .background(ClickOutsideCatcher(close: close))
+    }
+
+    private func item(_ title: String, shortcut: String, action: @escaping () -> Void) -> some View {
+        Button { close(); action() } label: {
+            HStack(spacing: Space.xl) {
+                Text(title).font(TypeScale.ui).foregroundStyle(palette.fg)
+                Spacer(minLength: Space.none)
+                Text(shortcut).font(TypeScale.caption).foregroundStyle(palette.muted)
+            }
+            .padding(.horizontal, Space.s)
+            .frame(height: Control.rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PickerRowStyle())
+    }
+}
+
+/// Calls `close` on a click anywhere outside this view's frame (for in-app menus).
+struct ClickOutsideCatcher: NSViewRepresentable {
+    let close: () -> Void
+
+    final class Catcher: NSView {
+        var close: (() -> Void)?
+        private var monitor: Any?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+                guard let self, event.window === self.window else { return event }
+                let point = self.convert(event.locationInWindow, from: nil)
+                if !self.bounds.contains(point) { DispatchQueue.main.async { self.close?() } }
+                return event
+            }
+        }
+        deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
+    }
+
+    func makeNSView(context: Context) -> Catcher { Catcher() }
+    func updateNSView(_ view: Catcher, context: Context) { view.close = close }
 }
 
 /// A quiet "Aa" button that opens the reading settings, laid out like a Kindle quick-settings panel.
