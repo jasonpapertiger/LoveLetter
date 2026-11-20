@@ -10,6 +10,23 @@ struct RichText: Codable, Equatable, Sendable {
         var link: String? = nil
         /// Shown muted (the signature); doesn't count as something written.
         var quiet = false
+        /// An inline picture (a file kept on this Mac): its text is the one object-replacement character.
+        var image: String? = nil
+    }
+
+    /// The character an inline picture stands on in the text.
+    static let imageCharacter = "\u{FFFC}"
+
+    /// The pictures in the body, in order (each once).
+    var inlineImages: [String] {
+        var seen = Set<String>()
+        return runs.compactMap(\.image).filter { seen.insert($0).inserted }
+    }
+
+    /// How the HTML refers to an inline picture (its MIME part's Content-ID).
+    static func contentId(_ path: String) -> String {
+        let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        return "ll-" + name.filter { $0.isLetter || $0.isNumber || $0 == "-" } + "@loveletter"
     }
 
     var runs: [Run] = []
@@ -19,7 +36,8 @@ struct RichText: Codable, Equatable, Sendable {
     var string: String { runs.map(\.text).joined() }
     /// Nothing written yet (a signature alone doesn't count).
     var isBlank: Bool {
-        runs.filter { !$0.quiet }.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !runs.contains { $0.image != nil }
+            && runs.filter { !$0.quiet }.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// A fresh body: an empty first line for writing, then the signature (quiet, still editable).
@@ -32,6 +50,7 @@ struct RichText: Codable, Equatable, Sendable {
     /// Text for the text/plain part: bullets become "- ", links keep their URL in parentheses.
     var plainText: String {
         let text = runs.map { run in
+            if run.image != nil { return "" }   // pictures are in the HTML (and the message's parts)
             guard let link = run.link, link != run.text else { return run.text }
             return "\(run.text) (\(link))"
         }.joined()
@@ -55,12 +74,15 @@ struct RichText: Codable, Equatable, Sendable {
                 if index > 0 { lines.append([]) }
                 if !piece.isEmpty {
                     lines[lines.count - 1].append(Run(text: piece, bold: run.bold, italic: run.italic, link: run.link,
-                                                      quiet: run.quiet))
+                                                      quiet: run.quiet, image: run.image))
                 }
             }
         }
         func inline(_ runs: [Run]) -> String {
             runs.map { run in
+                if let image = run.image {
+                    return "<img src=\"cid:\(Self.contentId(image))\" alt=\"\" style=\"max-width:100%;height:auto;border-radius:8px\">"
+                }
                 var html = Self.escape(run.text)
                 if run.bold { html = "<b>\(html)</b>" }
                 if run.italic { html = "<i>\(html)</i>" }

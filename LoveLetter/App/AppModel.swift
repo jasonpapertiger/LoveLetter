@@ -2859,10 +2859,14 @@ final class AppModel {
             html += "<br><blockquote style=\"margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex\">"
                 + RichText.escape(quoted).replacingOccurrences(of: "\n", with: "<br>") + "</blockquote>"
         }
+        let pictures = try composer.body.inlineImages.map { path in
+            MIMEMessage.InlineImage(contentId: RichText.contentId(path), filename: (path as NSString).lastPathComponent,
+                                    data: try Data(contentsOf: URL(fileURLWithPath: path)))
+        }
         return MIMEMessage(from: MIMEMessage.addressList([senderContact(for: composer.accountEmail)]),
                            to: composer.toContacts, cc: composer.ccContacts,
                            subject: composer.subject, inReplyTo: composer.inReplyTo, references: composer.references,
-                           plainText: plain, html: html, attachments: attachments)
+                           plainText: plain, html: html, attachments: attachments, inlineImages: pictures)
     }
 
     private func makeComposer(_ mode: Composer.Mode, thread: MailThread, open: OpenThread,

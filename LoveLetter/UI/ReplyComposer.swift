@@ -719,6 +719,7 @@ struct ComposerEditor: NSViewRepresentable {
         view.onSend = { withAnimation(Motion.flow(reduceMotion)) { model.sendComposer() } }
         view.onEscape = { withAnimation(Motion.flow(reduceMotion)) { model.collapseComposer() } }
         view.onRequestLink = { controller.startLinkEditing() }
+        view.onAttachFiles = { urls in withAnimation(Motion.gentle(reduceMotion)) { model.addAttachments(urls) } }
         view.onSelectionRect = { rect in
             withAnimation(Motion.gentle(reduceMotion)) {
                 controller.selectionRect = rect
@@ -799,6 +800,8 @@ final class ComposerTextView: ReadingTextView {
     var onEscape: (() -> Void)?
     var onRequestLink: (() -> Void)?
     var onSelectionRect: ((CGRect?) -> Void)?
+    /// Files dropped or pasted into the body that aren't pictures: they become attachment chips.
+    var onAttachFiles: (([URL]) -> Void)?
     private var lastReportedRect: CGRect?
 
     static func makeComposer() -> ComposerTextView {
@@ -852,6 +855,69 @@ final class ComposerTextView: ReadingTextView {
         let italic = typingAttributes[.llItalic] as? Bool ?? false
         typingAttributes = Theme.composerAttributes(size: bodySize, palette: palette, bold: bold, italic: italic,
                                                     bullet: currentLineIsBullet)
+    }
+
+    // MARK: Pictures and files
+
+    /// Picture data and files can be pasted too (the text view doesn't take graphics on its own).
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        [.fileURL, .png, .tiff] + super.readablePasteboardTypes
+    }
+
+    /// Dropped or pasted files: pictures go in at the caret (never their path as text); other files attach.
+    override func readSelection(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        if takePicturesAndFiles(from: pboard) { return true }
+        return super.readSelection(from: pboard, type: type)
+    }
+
+    override func readSelection(from pboard: NSPasteboard) -> Bool {
+        if takePicturesAndFiles(from: pboard) { return true }
+        return super.readSelection(from: pboard)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let pboard = sender.draggingPasteboard
+        if pboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) {
+            // At the drop point, not wherever the caret was.
+            let point = convert(sender.draggingLocation, from: nil)
+            let index = characterIndexForInsertion(at: point)
+            setSelectedRange(NSRange(location: index, length: 0))
+            return takePicturesAndFiles(from: pboard)
+        }
+        return super.performDragOperation(sender)
+    }
+
+    private func takePicturesAndFiles(from pboard: NSPasteboard) -> Bool {
+        let urls = (pboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        if !urls.isEmpty {
+            let pictures = urls.filter(InlineImageStore.isImage)
+            insertPictures(pictures.compactMap(InlineImageStore.store(fileAt:)))
+            let files = urls.filter { !InlineImageStore.isImage($0) }
+            if !files.isEmpty { onAttachFiles?(files) }
+            return true
+        }
+        // Picture data on the clipboard (a screenshot, an image copied from a page).
+        for type in [NSPasteboard.PasteboardType.png, .tiff] {
+            if let data = pboard.data(forType: type), let stored = InlineImageStore.store(data: data) {
+                insertPictures([stored])
+                return true
+            }
+        }
+        return false
+    }
+
+    private func insertPictures(_ files: [URL]) {
+        guard !files.isEmpty else { return }
+        let width = min(Theme.readingColumnWidth, textContainer?.size.width ?? Theme.readingColumnWidth)
+        let text = NSMutableAttributedString()
+        for file in files {
+            text.append(Theme.composerImage(file.path, size: bodySize, palette: palette, maxWidth: width))
+        }
+        let range = selectedRange()
+        guard shouldChangeText(in: range, replacementString: text.string) else { return }
+        textStorage?.replaceCharacters(in: range, with: text)
+        didChangeText()
+        setSelectedRange(NSRange(location: range.location + text.length, length: 0))
     }
 
     // MARK: Placeholder

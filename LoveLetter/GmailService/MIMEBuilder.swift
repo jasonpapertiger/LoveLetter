@@ -2,13 +2,23 @@ import Foundation
 import UniformTypeIdentifiers
 
 /// Builds an RFC 5322 / MIME message for Gmail's messages.send.
-/// multipart/alternative (text/plain + text/html), wrapped in multipart/mixed when there are attachments.
+/// multipart/alternative (text/plain + text/html), with its inline pictures in a multipart/related, wrapped in
+/// multipart/mixed when there are attachments.
 struct MIMEMessage {
     struct Attachment {
         let filename: String
         let data: Data
         var mimeType: String {
             UTType(filenameExtension: (filename as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        }
+    }
+
+    struct InlineImage {
+        let contentId: String
+        let filename: String
+        let data: Data
+        var mimeType: String {
+            UTType(filenameExtension: (filename as NSString).pathExtension)?.preferredMIMEType ?? "image/jpeg"
         }
     }
 
@@ -21,6 +31,8 @@ struct MIMEMessage {
     var plainText: String
     var html: String
     var attachments: [Attachment] = []
+    /// Pictures the HTML shows by cid:, sent as parts of a multipart/related with the body.
+    var inlineImages: [InlineImage] = []
     var boundarySeed = UUID().uuidString.replacingOccurrences(of: "-", with: "")
 
     /// "Re: "/"Fwd: " prefixed once.
@@ -57,19 +69,36 @@ struct MIMEMessage {
             "--\(alternativeBoundary)--",
         ].joined(separator: "\r\n")
 
+        // The body: the alternative, wrapped with its pictures in a multipart/related when it has any.
+        var bodyType = "multipart/alternative; boundary=\"\(alternativeBoundary)\""
+        var body = alternative
+        if !inlineImages.isEmpty {
+            let relatedBoundary = "rel-\(boundarySeed)"
+            var parts = ["--\(relatedBoundary)", "Content-Type: \(bodyType)", "", alternative]
+            for image in inlineImages {
+                let name = Self.encodedWord(image.filename).replacingOccurrences(of: "\"", with: "")
+                parts += ["--\(relatedBoundary)", "Content-Type: \(image.mimeType); name=\"\(name)\"",
+                          "Content-Transfer-Encoding: base64", "Content-ID: <\(image.contentId)>",
+                          "Content-Disposition: inline; filename=\"\(name)\"", "", Self.base64Lines(image.data)]
+            }
+            parts.append("--\(relatedBoundary)--")
+            bodyType = "multipart/related; type=\"multipart/alternative\"; boundary=\"\(relatedBoundary)\""
+            body = parts.joined(separator: "\r\n")
+        }
+
         var lines = headers
         if attachments.isEmpty {
-            lines.append("Content-Type: multipart/alternative; boundary=\"\(alternativeBoundary)\"")
+            lines.append("Content-Type: \(bodyType)")
             lines.append("")
-            lines.append(alternative)
+            lines.append(body)
         } else {
             let mixedBoundary = "mixed-\(boundarySeed)"
             lines.append("Content-Type: multipart/mixed; boundary=\"\(mixedBoundary)\"")
             lines.append("")
             lines.append("--\(mixedBoundary)")
-            lines.append("Content-Type: multipart/alternative; boundary=\"\(alternativeBoundary)\"")
+            lines.append("Content-Type: \(bodyType)")
             lines.append("")
-            lines.append(alternative)
+            lines.append(body)
             for attachment in attachments {
                 let name = Self.encodedWord(attachment.filename).replacingOccurrences(of: "\"", with: "")
                 lines.append("--\(mixedBoundary)")

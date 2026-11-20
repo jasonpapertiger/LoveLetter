@@ -413,6 +413,10 @@ enum Theme {
     static func composerText(_ rich: RichText, size: Double, palette: Palette) -> NSAttributedString {
         let result = NSMutableAttributedString()
         for run in rich.runs {
+            if let image = run.image {
+                result.append(composerImage(image, size: size, palette: palette))
+                continue
+            }
             result.append(NSAttributedString(string: run.text,
                                              attributes: composerAttributes(size: size, palette: palette, bold: run.bold,
                                                                             italic: run.italic, link: run.link,
@@ -430,26 +434,56 @@ enum Theme {
             let paragraph = string.paragraphRange(for: NSRange(location: location, length: 0))
             let isBullet = string.substring(with: paragraph).hasPrefix(RichText.bulletPrefix)
             text.enumerateAttributes(in: paragraph) { attributes, range, _ in
-                text.setAttributes(composerAttributes(size: size, palette: palette,
-                                                      bold: attributes[.llBold] as? Bool ?? false,
-                                                      italic: attributes[.llItalic] as? Bool ?? false,
-                                                      link: attributes[.link].map { "\($0)" },
-                                                      bullet: isBullet,
-                                                      quiet: attributes[.llQuiet] as? Bool ?? false), range: range)
+                var restyled = composerAttributes(size: size, palette: palette,
+                                                  bold: attributes[.llBold] as? Bool ?? false,
+                                                  italic: attributes[.llItalic] as? Bool ?? false,
+                                                  link: attributes[.link].map { "\($0)" },
+                                                  bullet: isBullet,
+                                                  quiet: attributes[.llQuiet] as? Bool ?? false)
+                // Inline pictures keep their attachment.
+                if let attachment = attributes[.attachment] { restyled[.attachment] = attachment }
+                if let image = attributes[.llImage] { restyled[.llImage] = image }
+                text.setAttributes(restyled, range: range)
             }
             location = NSMaxRange(paragraph)
         }
     }
 
+    /// An inline picture in the editor: at its own size, or the reading width if it's wider, with soft corners.
+    static func composerImage(_ path: String, size: Double, palette: Palette, maxWidth: CGFloat = readingColumnWidth) -> NSAttributedString {
+        let attachment = NSTextAttachment()
+        if let source = NSImage(contentsOfFile: path), source.size.width > 0 {
+            let scale = min(1, maxWidth / source.size.width)
+            let shown = NSSize(width: (source.size.width * scale).rounded(), height: (source.size.height * scale).rounded())
+            let rounded = NSImage(size: shown, flipped: false) { rect in
+                NSBezierPath(roundedRect: rect, xRadius: Radius.image, yRadius: Radius.image).addClip()
+                source.draw(in: rect)
+                return true
+            }
+            attachment.image = rounded
+            attachment.bounds = CGRect(origin: .zero, size: shown)
+        }
+        let text = NSMutableAttributedString(attachment: attachment)
+        let range = NSRange(location: 0, length: text.length)
+        text.addAttributes(composerAttributes(size: size, palette: palette), range: range)
+        text.addAttributes([.attachment: attachment, .llImage: path], range: range)
+        return text
+    }
+
     static func richText(from text: NSAttributedString) -> RichText {
         var runs: [RichText.Run] = []
         text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
+            if let image = attributes[.llImage] as? String {
+                // One run per picture (never merged with text or another picture).
+                for _ in 0..<range.length { runs.append(RichText.Run(text: RichText.imageCharacter, image: image)) }
+                return
+            }
             let run = RichText.Run(text: (text.string as NSString).substring(with: range),
                                    bold: attributes[.llBold] as? Bool ?? false,
                                    italic: attributes[.llItalic] as? Bool ?? false,
                                    link: attributes[.link].map { "\($0)" },
                                    quiet: attributes[.llQuiet] as? Bool ?? false)
-            if var last = runs.last, last.bold == run.bold, last.italic == run.italic, last.link == run.link,
+            if var last = runs.last, last.image == nil, last.bold == run.bold, last.italic == run.italic, last.link == run.link,
                last.quiet == run.quiet {
                 last.text += run.text
                 runs[runs.count - 1] = last
@@ -1653,6 +1687,8 @@ extension NSAttributedString.Key {
     static let llItalic = NSAttributedString.Key("LLItalic")
     /// The signature: muted, and not counted as written text.
     static let llQuiet = NSAttributedString.Key("LLQuiet")
+    /// An inline picture's file (on its attachment character).
+    static let llImage = NSAttributedString.Key("LLImage")
 }
 
 extension Color {
