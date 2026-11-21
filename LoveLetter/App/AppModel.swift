@@ -86,6 +86,10 @@ final class AppModel {
     var modelContextForAssistant: ModelContext { context }
     /// Syncing (internal so tests can give it a fake Gmail).
     let sync: SyncEngine
+    /// Where triage and label changes go (Gmail; tests use a fake that behaves like Gmail).
+    @ObservationIgnored var makeWriter: (String) -> any GmailThreadWriter = { GmailClient(email: $0) }
+    /// Deleting for good asks for full Gmail access first; tests answer it themselves.
+    @ObservationIgnored var fullAccessCheck: ((String) async -> Bool)?
     private var signInTask: Task<Void, Never>?
     private var autoRefreshTask: Task<Void, Never>?
     private var threadLoadTask: Task<Void, Never>?
@@ -964,7 +968,8 @@ final class AppModel {
             case .trash: previous.filter { $0 != "INBOX" && $0 != "STARRED" } + ["TRASH"]
             case .restore: previous.filter { $0 != "TRASH" } + (previous.contains("INBOX") ? [] : ["INBOX"])
             case .deleteForever: []
-            case .spam: previous.filter { $0 != "INBOX" && $0 != "SPAM" } + ["SPAM"]
+            // From Trash too: it leaves Trash (in one place only, never both).
+            case .spam: previous.filter { $0 != "INBOX" && $0 != "SPAM" && $0 != "TRASH" } + ["SPAM"]
             case .notSpam: previous.filter { $0 != "SPAM" } + (previous.contains("INBOX") ? [] : ["INBOX"])
             }
         }
@@ -1023,9 +1028,13 @@ final class AppModel {
         }
         let email = thread.accountEmail, threadId = thread.threadId
         Task {
-            guard await ensureFullMailAccess(email) else { return }
+            if let check = fullAccessCheck {
+                guard await check(email) else { return }
+            } else {
+                guard await ensureFullMailAccess(email) else { return }
+            }
             do {
-                try await GmailClient(email: email).deleteThread(id: threadId)
+                try await makeWriter(email).deleteThread(id: threadId)
                 if let thread = cachedThread(key) { context.delete(thread); try? context.save() }
                 showListNote("Deleted forever")
             } catch {
@@ -1445,7 +1454,7 @@ final class AppModel {
         guard !DemoData.isDemo(email) else { return }
         Task {
             try? await Task.sleep(for: .seconds(1.5))
-            guard pendingTriage == nil, let label = try? await GmailClient(email: email).label(id: "INBOX"),
+            guard pendingTriage == nil, let label = try? await makeWriter(email).label(id: "INBOX"),
                   let unread = label.threadsUnread else { return }
             let key = MailLabel.key(email, "INBOX")
             guard let inbox = try? context.fetch(FetchDescriptor<MailLabel>(predicate: #Predicate { $0.key == key })).first,
@@ -1479,20 +1488,22 @@ final class AppModel {
         guard let thread = cachedThread(pending.threadKey) else { return }
         if let block = pending.block { blockSender(block, account: thread.accountEmail) }
         guard !DemoData.isDemo(thread.accountEmail) else { return }
-        let client = GmailClient(email: thread.accountEmail)
+        let client = makeWriter(thread.accountEmail)
         let id = thread.threadId, email = thread.accountEmail
         let key = pending.threadKey
         Task {
             do {
                 switch pending.action {
-                case .archive: try await client.modifyThread(id: id, remove: ["INBOX"])
-                case .moveToInbox: try await client.modifyThread(id: id, add: ["INBOX"])
+                case .archive: try await client.modifyThread(id: id, add: [], remove: ["INBOX"])
+                case .moveToInbox: try await client.modifyThread(id: id, add: ["INBOX"], remove: [])
                 case .trash: try await client.trashThread(id: id)
                 case .restore:
                     try await client.untrashThread(id: id)
-                    try await client.modifyThread(id: id, add: ["INBOX"])
+                    try await client.modifyThread(id: id, add: ["INBOX"], remove: [])
                 case .deleteForever: break
-                case .spam: try await client.modifyThread(id: id, add: ["SPAM"], remove: ["INBOX"])
+                case .spam:
+                    if pending.previousLabels.contains("TRASH") { try await client.untrashThread(id: id) }
+                    try await client.modifyThread(id: id, add: ["SPAM"], remove: ["INBOX"])
                 case .notSpam: try await client.modifyThread(id: id, add: ["INBOX"], remove: ["SPAM"])
                 }
                 reconcileInboxCount(email)
@@ -1543,7 +1554,7 @@ final class AppModel {
     /// Tells Gmail about a label change already made in the cache; rolls it back if Gmail says no.
     private func syncLabels(_ thread: MailThread, previous: [String], add: [String], remove: [String]) {
         guard !DemoData.isDemo(thread.accountEmail) else { return }
-        let client = GmailClient(email: thread.accountEmail)
+        let client = makeWriter(thread.accountEmail)
         let id = thread.threadId
         let key = thread.key
         Task {

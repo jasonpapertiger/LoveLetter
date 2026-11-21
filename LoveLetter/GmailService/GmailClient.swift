@@ -211,3 +211,14 @@ protocol GmailThreadSource: Sendable {
 }
 
 extension GmailClient: GmailThreadSource {}
+
+/// What triage and label changes write to Gmail (so tests can stand in a fake that behaves like Gmail).
+protocol GmailThreadWriter: Sendable {
+    func modifyThread(id: String, add: [String], remove: [String]) async throws
+    func trashThread(id: String) async throws
+    func untrashThread(id: String) async throws
+    func deleteThread(id: String) async throws
+    func label(id: String) async throws -> GmailLabel
+}
+
+extension GmailClient: GmailThreadWriter {}
