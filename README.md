@@ -25,3 +25,11 @@ Native macOS Gmail client (SwiftUI, macOS 14+). Personal use.
 - `scripts/relaunch.sh` quits every running copy and opens the fresh build.
 - `scripts/lint-design.sh` (a build step) fails the build on unnamed numbers in view code.
 - `scripts/render-screens.sh` replaces `build/screens` with one current screenshot set (both layouts, light and dark).
+- `scripts/bench.sh` benchmarks a Release build on a 5,000-conversation stress inbox (launch time, inbox scroll frame
+  times, email render time, dropped frames during animations, memory while scrolling) and adds the run to
+  `Benchmarks/history.jsonl`. `scripts/coverage.sh` runs the tests with coverage. Both redraw
+  `Benchmarks/report.html`: the per-build charts, the coverage map (views and sync paths), and bugs and crashes by area.
+  `scripts/bench.sh --report` only redraws it. A window shows for a few seconds while the animations are measured.
+- `SyncStateGraphTests` walks every state of a conversation (read/unread × Inbox, Archive, Trash, Spam, deleted)
+  through every action against a fake Gmail, online, offline and with Undo; `AppStateGraphTests` walks every
+  three-step path through the app's screens.

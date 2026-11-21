@@ -7,3 +7,9 @@ DerivedData/
 build/
 *.xcuserstate
 .DS_Store
+
+# Benchmarks: the history (history.jsonl) is kept; the rest is redrawn each run
+Benchmarks/latest.json
+Benchmarks/coverage.json
+Benchmarks/report.html
+Benchmarks/.verdict

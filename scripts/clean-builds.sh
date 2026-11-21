@@ -18,6 +18,8 @@ if [ -d "$BUILD" ]; then
     for entry in "$BUILD"/*; do
         [ -e "$entry" ] || continue
         name="$(basename "$entry")"
+        # A build a script is still using (scripts/coverage.sh marks its own; it deletes it when done).
+        [ -e "$entry/.in-use" ] && continue
         case "$keep" in *" $name "*) ;; *) rm -rf "${entry:?}" ;; esac
     done
     # Only the newest test result bundle.
